@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>정보시스템설계 · 팀 매칭 시연</title><link rel="stylesheet" href="/demo-assets/style.css">
+<script defer src="/demo-assets/demo.js"></script></head>
+<body><header><strong>정보시스템설계 테스트</strong><span>팀 매칭 테스트</span><a href="/docs">API 문서 ↗</a></header>
+<main><h1>팀 매칭 시연</h1><p>8명의 포트폴리오를 등록하고, 제안 점수와 최종 팀 구성을 확인하세요.</p>
+<section><h2>시연 계정</h2><label>시드 계정 공통 비밀번호 <input id="password" type="password" autocomplete="off"></label>
+<button id="login">8명 로그인</button> <span id="session">로그인 전</span></section>
+<section><h2>포트폴리오</h2><p>portfolio_demo 폴더의 01.txt부터 08.txt까지 함께 선택하세요. 각 파일은 같은 번호의 계정에 저장됩니다. 다시 등록하면 이 화면에서 만든 항목을 갱신합니다.</p>
+<label>포트폴리오 파일 <input id="files" type="file" multiple accept=".txt,text/plain"></label>
+<button id="save">정제 및 저장</button> <button id="load">DB 저장본 조회</button>
+<div id="projects" class="grid"></div></section>
+<section><h2>매칭과 팀 확정</h2><label>프로젝트 키워드 <input id="keyword" value="campus-map"></label>
+<button id="submit">8명 매칭 신청</button> <button id="refresh">진행 상황 조회</button> <button id="vote">미응답 대표 모두 수락</button>
+<p id="progress">다시 매칭하면 이전 시연의 미확정 신청과 제안을 종료하고 8명이 새로 신청합니다.</p><div id="teams" class="grid"></div>
+<details><summary>이전 시연 결과</summary><button id="history">계정별 최근 확정 팀 조회</button><div id="previous" class="grid"></div></details></section>
+<section><h2>계정별 API 실습</h2><p>학생 또는 검수자로 로그인해 프로필, 학교 인증, 친구, 파티 초대, 알림을 직접 조작합니다.</p>
+<label>계정 <select id="actor"></select></label> <button id="actorLogin">선택 계정 로그인</button>
+<label>기능 <select id="operation"></select></label>
+<div id="params"></div><label id="bodyLabel">요청 본문 (JSON)<textarea id="body" rows="4"></textarea></label>
+<button id="send">요청 보내기</button><pre id="response">응답이 여기에 표시됩니다.</pre></section>
+<section><h2>최근 요청</h2><ol id="log"></ol></section></main>
+<aside id="status" role="status" aria-live="polite">준비됨</aside></body></html>

@@ -1,0 +1,112 @@
+name: Deploy PRO Z to OCI
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-oci-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build Frontend & Deploy to OCI
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify required OCI secrets
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
+        run: |
+          missing=0
+          for var in OCI_HOST OCI_USER OCI_SSH_KEY; do
+            if [ -z "${!var}" ]; then
+              echo "::error::GitHub Actions Secret '${var}' is not configured. Add it under Settings -> Secrets and variables -> Actions."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Analyze, test, and build Flutter Web
+        working-directory: frontend
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build web --release
+
+      - name: Configure SSH key
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$OCI_SSH_KEY" | tr -d '\r' > ~/.ssh/oci_key
+          chmod 600 ~/.ssh/oci_key
+          ssh-keyscan -H "$OCI_HOST" >> ~/.ssh/known_hosts
+
+      - name: Sync backend and frontend build to OCI VM
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+        run: |
+          ssh -i ~/.ssh/oci_key "${OCI_USER}@${OCI_HOST}" "mkdir -p ~/pro-z/backend ~/pro-z/web"
+
+          rsync -az --delete \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='__pycache__' \
+            --exclude='.venv' \
+            --exclude='.local' \
+            --exclude='supabase/.temp' \
+            --exclude='supabase/.branches' \
+            -e "ssh -i ~/.ssh/oci_key" \
+            ./backend/ "${OCI_USER}@${OCI_HOST}:~/pro-z/backend/"
+
+          rsync -az --delete \
+            -e "ssh -i ~/.ssh/oci_key" \
+            ./frontend/build/web/ "${OCI_USER}@${OCI_HOST}:~/pro-z/web/"
+
+      - name: Rebuild and restart services on OCI VM
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+        run: |
+          ssh -i ~/.ssh/oci_key "${OCI_USER}@${OCI_HOST}" '
+            set -euo pipefail
+            bash ~/pro-z/start.sh
+            SITE_ADDRESS=$(grep -E "^SITE_ADDRESS=" ~/pro-z/.env | tail -n 1 | cut -d "=" -f 2- | tr -d "\r" | xargs || true)
+            if [ -n "$SITE_ADDRESS" ]; then
+              ok=0
+              for i in 1 2 3 4 5; do
+                sleep 3
+                if curl -fsS "https://${SITE_ADDRESS}/health"; then
+                  echo ""
+                  ok=1
+                  break
+                fi
+              done
+              [ "$ok" -eq 1 ]
+            fi
+          '
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/oci_key

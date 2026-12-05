@@ -1,0 +1,53 @@
+*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#182b30;font:15px/1.6 "Malgun Gothic",sans-serif}header{display:flex;gap:18px;align-items:center;padding:14px max(5vw,20px);background:#153639;color:white}header strong{font-size:21px}header a{margin-left:auto;color:#bdece2}main{max-width:1060px;margin:auto;padding:24px 18px 100px}h1{margin-bottom:0}h2{margin:0 0 12px;font-size:19px}p{color:#496165;margin:6px 0 14px}section{background:white;border:1px solid #d3dfe0;border-radius:10px;padding:20px;margin-top:16px}label{display:inline-grid;gap:3px;margin:5px 6px 5px 0;color:#385257;font-size:14px}button,input,select,textarea{font:inherit;padding:7px 10px;border:1px solid #aebfc0;border-radius:5px;max-width:100%}button{cursor:pointer;color:#14524b;background:#ecf5f2;margin:3px 0}button:hover{background:#d7ebe4}button:disabled{opacity:.5;cursor:wait}#bodyLabel,textarea{width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px}article{border-left:3px solid #5d9c8b;background:#f6f9f8;padding:12px;margin-top:10px;overflow-wrap:anywhere}article h3{margin:0 0 6px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:380px;overflow:auto;background:#f4f6f7;padding:12px}#status{position:fixed;bottom:0;width:100%;background:#193b40;color:white;padding:8px 5vw;max-height:22vh;overflow:auto}#log{font:13px/1.6 monospace;max-height:210px;overflow:auto}
+
+#projects {
+  align-items: start;
+}
+
+#projects article {
+  border-left-width: 1px;
+}
+
+.portfolio-details {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-top: 8px;
+}
+
+.portfolio-details th,
+.portfolio-details td {
+  border-top: 1px solid #d3dfe0;
+  padding: 8px 6px;
+  text-align: left;
+  vertical-align: top;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.portfolio-details th {
+  width: 4.75rem;
+  color: #385257;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.portfolio-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portfolio-keywords li {
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #e4efeb;
+  color: #24574c;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+

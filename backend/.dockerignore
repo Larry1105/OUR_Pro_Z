@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+portfolio_test.txt
+portfolio_demo
+.local
+.venv
+**/__pycache__
+.pytest_cache
+supabase

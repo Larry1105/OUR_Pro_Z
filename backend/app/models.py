@@ -1,0 +1,290 @@
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index
+from sqlalchemy import LargeBinary, String, Text, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("grade BETWEEN 1 AND 6", name="user_grade_range"),
+        CheckConstraint(
+            "academic_status IN ('ENROLLED', 'LEAVE_OF_ABSENCE', 'GRADUATED')",
+            name="user_academic_status_valid",
+        ),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    email: Mapped[str] = mapped_column(String(320))
+    school: Mapped[str | None] = mapped_column(String(40))
+    department: Mapped[str | None] = mapped_column(String(100))
+    grade: Mapped[int | None]
+    bio: Mapped[str | None] = mapped_column(Text)
+    academic_status: Mapped[str | None] = mapped_column(String(24))
+    primary_role: Mapped[str | None] = mapped_column(String(40))
+    friend_code: Mapped[str] = mapped_column(String(24), unique=True)
+    is_reviewer: Mapped[bool] = mapped_column(default=False)
+    consents: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class SchoolVerification(Base):
+    __tablename__ = "school_verifications"
+    __table_args__ = (
+        Index("uq_school_pending", "user_id", unique=True, postgresql_where=text("status = 'PENDING'")),
+        Index("ix_school_review_queue", "status", "requested_at"),
+    )
+
+    verification_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
+    school: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(16), default="PENDING")
+    evidence: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewer_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.user_id"))
+    review_note: Mapped[str | None] = mapped_column(String(500))
+
+
+class PortfolioItem(Base):
+    __tablename__ = "portfolio_items"
+
+    item_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    source_file_ref: Mapped[str | None] = mapped_column(String(500))
+    raw_text: Mapped[str] = mapped_column(Text)
+    normalized_text: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    revision: Mapped[UUID] = mapped_column(default=uuid4)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PortfolioSummary(Base):
+    __tablename__ = "portfolio_summary"
+    __table_args__ = (
+        CheckConstraint("personal_score BETWEEN 0 AND 100", name="personal_score_range"),
+        CheckConstraint("peer_rating BETWEEN 1 AND 5", name="peer_rating_range"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
+    keywords: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    personal_score: Mapped[float] = mapped_column(default=50)
+    peer_rating: Mapped[float | None]
+    keywords_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    score_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserCertification(Base):
+    __tablename__ = "user_certifications"
+    __table_args__ = (
+        CheckConstraint("difficulty_score >= 1 AND difficulty_score <= 5", name="certification_difficulty_range"),
+    )
+
+    certification_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(60), default="기타", server_default="기타")
+    difficulty_score: Mapped[float]
+    acquired_at: Mapped[str | None] = mapped_column(String(10))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Friendship(Base):
+    __tablename__ = "friendships"
+    __table_args__ = (
+        CheckConstraint("user_a_id < user_b_id", name="ordered_friend_pair"),
+        CheckConstraint("requester_user_id IN (user_a_id, user_b_id)", name="friend_requester_in_pair"),
+        Index("ix_friendships_user_b", "user_b_id"),
+    )
+
+    user_a_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
+    user_b_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
+    requester_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    status: Mapped[str] = mapped_column(String(16), default="PENDING")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class MatchRequest(Base):
+    __tablename__ = "match_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "min_team_size >= 2 AND max_team_size <= 8 AND min_team_size <= max_team_size",
+            name="match_team_size_range",
+        ),
+        CheckConstraint(
+            "min_personal_score IS NULL OR (min_personal_score BETWEEN 0 AND 100)",
+            name="match_min_personal_score_range",
+        ),
+        CheckConstraint(
+            "max_personal_score IS NULL OR (max_personal_score BETWEEN 0 AND 100)",
+            name="match_max_personal_score_range",
+        ),
+        CheckConstraint(
+            "min_personal_score IS NULL OR max_personal_score IS NULL OR min_personal_score <= max_personal_score",
+            name="match_personal_score_order",
+        ),
+        Index("ix_match_queue", "status", "next_attempt_at", "requested_at"),
+        Index("ix_match_leases", "status", "lease_until"),
+    )
+
+    request_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    requester_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
+    region_filter: Mapped[str] = mapped_column(String(16))
+    grade_filter: Mapped[list[int]] = mapped_column(JSONB)
+    department_filter: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    role_filter: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    min_personal_score: Mapped[int | None]
+    max_personal_score: Mapped[int | None]
+    keywords: Mapped[list[str]] = mapped_column(JSONB)
+    min_team_size: Mapped[int]
+    max_team_size: Mapped[int]
+    status: Mapped[str] = mapped_column(String(16), default="DRAFT")
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_token: Mapped[UUID | None]
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(default=0)
+    failure_reason: Mapped[str | None] = mapped_column(String(64))
+
+
+class MatchMember(Base):
+    __tablename__ = "match_request_members"
+
+    request_id: Mapped[UUID] = mapped_column(ForeignKey("match_requests.request_id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True, index=True)
+
+
+class ActiveReservation(Base):
+    __tablename__ = "active_match_reservations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["request_id", "user_id"], ["match_request_members.request_id", "match_request_members.user_id"]
+        ),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    request_id: Mapped[UUID] = mapped_column(index=True)
+
+
+class MatchInvite(Base):
+    __tablename__ = "match_request_invites"
+
+    request_id: Mapped[UUID] = mapped_column(ForeignKey("match_requests.request_id"), primary_key=True)
+    invitee_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True, index=True)
+    status: Mapped[str] = mapped_column(String(16), default="PENDING")
+    invited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MatchProposal(Base):
+    __tablename__ = "match_proposals"
+    __table_args__ = (Index("ix_proposal_expiry", "status", "expires_at"),)
+
+    proposal_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    status: Mapped[str] = mapped_column(String(16), default="PENDING")
+    proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str] = mapped_column(String(300))
+
+
+class ProposalRequest(Base):
+    __tablename__ = "match_proposal_requests"
+
+    proposal_id: Mapped[UUID] = mapped_column(ForeignKey("match_proposals.proposal_id"), primary_key=True)
+    request_id: Mapped[UUID] = mapped_column(ForeignKey("match_requests.request_id"), primary_key=True, unique=True)
+    response_status: Mapped[str] = mapped_column(String(16), default="PENDING")
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Team(Base):
+    __tablename__ = "teams"
+
+    team_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    proposal_id: Mapped[UUID] = mapped_column(ForeignKey("match_proposals.proposal_id"), unique=True)
+    keywords: Mapped[list[str]] = mapped_column(JSONB)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TeamMember(Base):
+    __tablename__ = "team_members"
+
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.team_id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True, index=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TeamRating(Base):
+    __tablename__ = "team_ratings"
+    __table_args__ = (
+        UniqueConstraint("team_id", "rater_user_id", "ratee_user_id", name="uq_team_rating_users"),
+        CheckConstraint("score BETWEEN 1 AND 5", name="team_rating_score_range"),
+        CheckConstraint("rater_user_id <> ratee_user_id", name="team_rating_distinct_users"),
+    )
+
+    rating_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.team_id"), index=True)
+    rater_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    ratee_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
+    score: Mapped[int]
+    comment: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProposalMessage(Base):
+    __tablename__ = "proposal_messages"
+    __table_args__ = (Index("ix_proposal_messages_created_at", "proposal_id", "created_at"),)
+
+    message_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    proposal_id: Mapped[UUID] = mapped_column(ForeignKey("match_proposals.proposal_id"), index=True)
+    sender_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    content: Mapped[str] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TeamMessage(Base):
+    __tablename__ = "team_messages"
+    __table_args__ = (Index("ix_team_messages_created_at", "team_id", "created_at"),)
+
+    message_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.team_id"), index=True)
+    sender_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    content: Mapped[str] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TeamReport(Base):
+    __tablename__ = "team_reports"
+    __table_args__ = (
+        CheckConstraint("reporter_user_id <> reported_user_id", name="team_report_distinct_users"),
+    )
+
+    report_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.team_id"), index=True)
+    reporter_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    reported_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
+    reason: Mapped[str] = mapped_column(String(120))
+    keywords: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    description: Mapped[str] = mapped_column(String(2000))
+    status: Mapped[str] = mapped_column(String(24), default="RECEIVED", server_default="RECEIVED")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        Index("ix_notification_inbox", "user_id", "created_at"),
+        Index("uq_notification_event", "user_id", "proposal_id", "kind", unique=True),
+    )
+
+    notification_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    proposal_id: Mapped[UUID] = mapped_column(ForeignKey("match_proposals.proposal_id"))
+    team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.team_id"))
+    kind: Mapped[str] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
