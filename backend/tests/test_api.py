@@ -528,3 +528,82 @@ def test_remote_failure_preserves_raw_text_and_requeues(env, monkeypatch, respon
         assert run_once(factory) is None
     request = call(client, a, "GET", paths[0])
     assert (request["status"], request["failure_reason"], request["proposal_id"]) == ("QUEUED", reason, None)
+
+
+def test_admin_console_endpoints_and_report_resolution(env):
+    client, _, (a, b, c, d, reviewer) = env
+    # HTML page loads cleanly with PRO Z admin login gate
+    html = client.get("/admin")
+    assert html.status_code == 200
+    assert "PRO Z 관리자 페이지" in html.text
+    assert 'id="login-gate"' in html.text
+
+    # Confirm a 4-person team, send a message, add a rating, and create a report
+    queue_team(env)
+    prop = proposal_path(env)
+    for leader in (a, c, d):
+        res = vote(client, leader, prop)
+    team_id = res["team_id"]
+    assert team_id is not None
+
+    call(client, a, "POST", f"/teams/{team_id}/messages", 201, json={"content": "첫 회의 시간 정해요"})
+    call(client, a, "POST", f"/teams/{team_id}/ratings", 201, json={
+        "ratee_user_id": str(b), "score": 5, "comment": "협업이 빨라요",
+    })
+    created_report = call(client, a, "POST", f"/teams/{team_id}/reports", 201, json={
+        "reported_user_id": str(b), "reason": "연락 두절", "keywords": ["무단 불참"], "description": "회의 불참",
+    })
+    report_id = created_report["report_id"]
+
+    # Non-reviewers are blocked on all admin endpoints
+    call(client, a, "GET", "/admin/overview", 403)
+    call(client, a, "GET", "/admin/reports", 403)
+    call(client, a, "PUT", f"/admin/reports/{report_id}", 403, json={"status": "RESOLVED"})
+    call(client, a, "GET", "/admin/users", 403)
+    call(client, a, "GET", "/admin/teams", 403)
+    call(client, a, "GET", f"/admin/teams/{team_id}", 403)
+
+    # Overview reflects users, open report, and confirmed team
+    summary = call(client, reviewer, "GET", "/admin/overview")
+    assert summary["total_users"] == 5
+    assert summary["open_reports"] == 1
+    assert summary["total_reports"] == 1
+    assert summary["total_teams"] == 1
+
+    # Team list & detail expose activity status, messages, ratings, and reports
+    team_list = call(client, reviewer, "GET", "/admin/teams?status_filter=REPORTED")
+    assert len(team_list) == 1
+    assert team_list[0]["activity_status"] == "REPORTED"
+    assert team_list[0]["message_count"] == 1
+    assert team_list[0]["rating_count"] == 1
+    assert team_list[0]["open_report_count"] == 1
+
+    detail = call(client, reviewer, "GET", f"/admin/teams/{team_id}")
+    assert len(detail["members"]) == 4
+    assert len(detail["recent_messages"]) == 1
+    assert detail["recent_messages"][0]["content"] == "첫 회의 시간 정해요"
+    assert len(detail["ratings"]) == 1
+    assert detail["ratings"][0]["score"] == 5
+    assert len(detail["reports"]) == 1
+
+    # User profile detail includes participating teams and received reports
+    user_info = call(client, reviewer, "GET", f"/admin/users/{b}")
+    assert len(user_info["teams"]) == 1
+    assert user_info["teams"][0]["team_id"] == team_id
+    assert len(user_info["received_reports"]) == 1
+
+    # Resolving the report records reviewer, note, timestamp and updates status
+    resolved = call(client, reviewer, "PUT", f"/admin/reports/{report_id}", json={
+        "status": "RESOLVED", "resolution_note": "경고 안내 완료",
+    })
+    assert resolved["status"] == "RESOLVED"
+    assert resolved["resolution_note"] == "경고 안내 완료"
+    assert resolved["reviewer_id"] == str(reviewer)
+    assert resolved["resolved_at"] is not None
+
+    after_summary = call(client, reviewer, "GET", "/admin/overview")
+    assert after_summary["open_reports"] == 0
+    after_team = call(client, reviewer, "GET", f"/admin/teams/{team_id}")
+    assert after_team["open_report_count"] == 0
+    assert after_team["activity_status"] == "ACTIVE"
+

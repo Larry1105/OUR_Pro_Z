@@ -91,6 +91,9 @@ jobs:
         run: |
           ssh -i ~/.ssh/oci_key "${OCI_USER}@${OCI_HOST}" '
             set -euo pipefail
+            if [ -f ~/pro-z/Caddyfile ] && ! grep -q "/admin" ~/pro-z/Caddyfile; then
+              sed -i "s|/demo-assets/\*|/admin /admin/* /demo-assets/*|" ~/pro-z/Caddyfile
+            fi
             bash ~/pro-z/start.sh
             SITE_ADDRESS=$(grep -E "^SITE_ADDRESS=" ~/pro-z/.env | tail -n 1 | cut -d "=" -f 2- | tr -d "\r" | xargs || true)
             if [ -n "$SITE_ADDRESS" ]; then

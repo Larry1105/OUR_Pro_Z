@@ -16,7 +16,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PROXY_PREFIXES = ("/v1/", "/v1", "/health", "/openapi.json", "/docs", "/redoc")
+PROXY_PREFIXES = (
+    "/v1/",
+    "/v1",
+    "/health",
+    "/openapi.json",
+    "/docs",
+    "/redoc",
+    "/admin",
+    "/demo-assets/",
+)
 HOP_BY_HOP_HEADERS = {
     "connection",
     "keep-alive",

@@ -3,87 +3,183 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>달리기 운영 콘솔</title>
+  <title>PRO Z 관리자 페이지</title>
   <link rel="stylesheet" href="/demo-assets/admin.css">
   <script defer src="/demo-assets/admin.js"></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <h1>달리기 운영 콘솔</h1>
-      <form id="login-form" class="login-form">
+  <!-- 관리자 전용 로그인 게이트: 미인증 상태에서는 이 영역만 노출 -->
+  <section id="login-gate" class="login-gate" aria-label="관리자 로그인">
+    <div class="login-card">
+      <div class="login-badge">ADMIN ONLY</div>
+      <h1>PRO Z 관리자 페이지</h1>
+      <p class="login-desc">관리자(검수자) 권한이 부여된 계정으로 로그인해야 접속할 수 있습니다.</p>
+      <p id="login-notice" class="notice" role="status"></p>
+      <form id="login-form" class="login-form-vertical">
         <label>이메일
-          <input id="email" name="email" type="email" value="reviewer@dalrigi.example" autocomplete="username" required>
+          <input id="email" name="email" type="email" placeholder="reviewer@dalrigi.example" autocomplete="username" required>
         </label>
         <label>비밀번호
-          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <input id="password" name="password" type="password" placeholder="비밀번호 입력" autocomplete="current-password" required>
         </label>
-        <button class="primary" type="submit">로그인</button>
+        <button id="login-submit" class="primary full-width" type="submit">관리자 로그인</button>
       </form>
-      <div id="session" class="session" hidden>
-        <span id="reviewer"></span>
-        <button id="logout" type="button">로그아웃</button>
+    </div>
+  </section>
+
+  <!-- 관리자 인증 완료 후에만 표시되는 운영 콘솔 -->
+  <div id="console-app" hidden>
+    <header class="site-header">
+      <div class="container header-inner">
+        <div class="brand-wrap">
+          <h1>PRO Z 관리자 페이지</h1>
+          <span class="badge badge-dark">관리자 콘솔</span>
+        </div>
+        <div class="session">
+          <span id="reviewer" class="reviewer-info"></span>
+          <button id="refresh-all" type="button">새로고침</button>
+          <button id="logout" type="button">로그아웃</button>
+        </div>
       </div>
-    </div>
-  </header>
-  <main class="container">
-    <p id="notice" class="notice" role="status">검수자 계정으로 로그인해 주세요.</p>
+    </header>
 
-    <div id="tabs" class="tabs" role="tablist" aria-label="운영 메뉴">
-      <button id="reports-tab" type="button" role="tab" aria-controls="reports-panel" aria-selected="true">신고 조회</button>
-      <button id="users-tab" type="button" role="tab" aria-controls="users-panel" aria-selected="false" tabindex="-1">사용자 포트폴리오 · 점수</button>
-      <button id="teams-tab" type="button" role="tab" aria-controls="teams-panel" aria-selected="false" tabindex="-1">확정 팀 (날짜·시간별)</button>
-      <button id="schools-tab" type="button" role="tab" aria-controls="schools-panel" aria-selected="false" tabindex="-1">학교 인증 검수</button>
-    </div>
+    <main class="container">
+      <p id="notice" class="notice" role="status"></p>
 
-    <section id="reports-panel" class="panel" role="tabpanel" aria-labelledby="reports-tab">
-      <form id="reports-form">
-        <fieldset class="filters" disabled>
-          <label class="wide-field">신고 대상 사용자 ID
-            <input id="reported-user-id" type="text" placeholder="사용자 UUID" spellcheck="false"
-              pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" required>
+      <!-- 상단 요약 지표 -->
+      <section class="summary-grid" aria-label="운영 현황 요약">
+        <button type="button" class="summary-card" data-jump="reports-tab">
+          <span class="summary-label">미처리 신고</span>
+          <strong id="kpi-open-reports" class="summary-value">0</strong>
+          <span id="kpi-total-reports" class="summary-sub">전체 0건</span>
+        </button>
+        <button type="button" class="summary-card" data-jump="users-tab">
+          <span class="summary-label">전체 사용자</span>
+          <strong id="kpi-users" class="summary-value">0</strong>
+          <span class="summary-sub">프로필 · 점수 조회</span>
+        </button>
+        <button type="button" class="summary-card" data-jump="teams-tab">
+          <span class="summary-label">확정 팀</span>
+          <strong id="kpi-teams" class="summary-value">0</strong>
+          <span class="summary-sub">팀 활동 · 채팅 · 별점</span>
+        </button>
+        <button type="button" class="summary-card" data-jump="schools-tab">
+          <span class="summary-label">대기 학교 인증</span>
+          <strong id="kpi-pending-schools" class="summary-value">0</strong>
+          <span class="summary-sub">증빙 검토 · 승인</span>
+        </button>
+      </section>
+
+      <!-- 메인 메뉴 탭 (매칭 큐 제외) -->
+      <div id="tabs" class="tabs" role="tablist" aria-label="관리자 메뉴">
+        <button id="reports-tab" type="button" role="tab" aria-controls="reports-panel" aria-selected="true">신고 처리</button>
+        <button id="users-tab" type="button" role="tab" aria-controls="users-panel" aria-selected="false" tabindex="-1">개인 프로필 조회</button>
+        <button id="teams-tab" type="button" role="tab" aria-controls="teams-panel" aria-selected="false" tabindex="-1">팀 조회 및 상황</button>
+        <button id="schools-tab" type="button" role="tab" aria-controls="schools-panel" aria-selected="false" tabindex="-1">학교 인증 검수</button>
+      </div>
+
+      <!-- 탭 1: 신고 처리 -->
+      <section id="reports-panel" class="panel" role="tabpanel" aria-labelledby="reports-tab">
+        <form id="reports-form" class="filters">
+          <label>처리 상태
+            <select id="report-status-filter">
+              <option value="">전체 상태</option>
+              <option value="RECEIVED">접수 (미처리)</option>
+              <option value="IN_REVIEW">검토 중</option>
+              <option value="RESOLVED">조치 완료</option>
+              <option value="DISMISSED">기각</option>
+            </select>
+          </label>
+          <label class="wide-field">검색 (대상자 · 신고자 · 팀 · 사유 · UUID)
+            <input id="report-query" type="search" placeholder="이름, 팀명, 사유 또는 사용자 ID">
           </label>
           <button class="primary" type="submit">조회</button>
-          <button id="all-reports" type="button">전체 보기</button>
-        </fieldset>
-      </form>
-      <div id="reports-results" class="results"></div>
-    </section>
+          <button id="reset-reports" type="button">초기화</button>
+        </form>
 
-    <section id="users-panel" class="panel" role="tabpanel" aria-labelledby="users-tab" hidden>
-      <form id="users-form">
-        <fieldset class="filters" disabled>
+        <!-- 신고 처리 패널 -->
+        <section id="report-action-panel" class="detail-panel" aria-labelledby="report-action-title" hidden>
+          <div class="detail-heading">
+            <h2 id="report-action-title" tabindex="-1">신고 처리</h2>
+            <button id="close-report-action" type="button">닫기</button>
+          </div>
+          <div id="report-action-summary" class="detail-summary"></div>
+          <form id="report-resolve-form" class="resolve-form">
+            <label>변경할 상태
+              <select id="resolve-status" required>
+                <option value="IN_REVIEW">검토 중</option>
+                <option value="RESOLVED">조치 완료</option>
+                <option value="DISMISSED">기각</option>
+                <option value="RECEIVED">접수 (되돌리기)</option>
+              </select>
+            </label>
+            <label class="wide-field">관리자 처리 메모 (선택, 최대 500자)
+              <input id="resolve-note" type="text" maxlength="500" placeholder="예: 경고 안내 발송 및 팀 채팅 확인 완료">
+            </label>
+            <button class="primary" type="submit">처리 저장</button>
+          </form>
+        </section>
+
+        <div id="reports-results" class="results"></div>
+      </section>
+
+      <!-- 탭 2: 개인 프로필 조회 -->
+      <section id="users-panel" class="panel" role="tabpanel" aria-labelledby="users-tab" hidden>
+        <form id="users-form" class="filters">
           <label class="wide-field">사용자 검색
-            <input id="user-query" type="search" placeholder="이름, 이메일 또는 사용자 ID">
+            <input id="user-query" type="search" placeholder="이름, 이메일, 학과, 학교 또는 사용자 ID">
+          </label>
+          <label class="checkbox-label">
+            <input id="user-has-reports" type="checkbox">
+            <span>신고 이력 있는 사용자만</span>
           </label>
           <button class="primary" type="submit">검색</button>
-        </fieldset>
-      </form>
-      <div id="users-results" class="results"></div>
-      <section id="user-detail" class="user-detail" aria-labelledby="user-detail-title" hidden>
-        <div class="detail-heading">
-          <h2 id="user-detail-title" tabindex="-1"></h2>
-          <button id="close-detail" type="button">상세 닫기</button>
-        </div>
-        <div id="user-detail-content"></div>
+          <button id="reset-users" type="button">초기화</button>
+        </form>
+        <div id="users-results" class="results"></div>
+
+        <section id="user-detail" class="detail-panel" aria-labelledby="user-detail-title" hidden>
+          <div class="detail-heading">
+            <h2 id="user-detail-title" tabindex="-1"></h2>
+            <button id="close-user-detail" type="button">상세 닫기</button>
+          </div>
+          <div id="user-detail-content"></div>
+        </section>
       </section>
-    </section>
 
-    <section id="teams-panel" class="panel" role="tabpanel" aria-labelledby="teams-tab" hidden>
-      <form id="teams-form">
-        <fieldset class="filters" disabled>
-          <legend>확정일 범위 (UTC)</legend>
-          <label>시작일 <input id="date-from" type="date"></label>
-          <label>종료일 <input id="date-to" type="date"></label>
+      <!-- 탭 3: 팀 조회 및 상황 -->
+      <section id="teams-panel" class="panel" role="tabpanel" aria-labelledby="teams-tab" hidden>
+        <form id="teams-form" class="filters">
+          <label class="wide-field">팀 · 팀원 검색
+            <input id="team-query" type="search" placeholder="팀 키워드, 팀원 이름·이메일 또는 팀 ID">
+          </label>
+          <label>팀 상황
+            <select id="team-status-filter">
+              <option value="ALL">전체 팀</option>
+              <option value="REPORTED">미처리 신고 발생</option>
+              <option value="ACTIVE">활동 중 (대화 있음)</option>
+              <option value="QUIET">대화 없음</option>
+            </select>
+          </label>
+          <label>확정 시작일 <input id="date-from" type="date"></label>
+          <label>확정 종료일 <input id="date-to" type="date"></label>
           <button class="primary" type="submit">조회</button>
-        </fieldset>
-      </form>
-      <div id="teams-results" class="results"></div>
-    </section>
+          <button id="reset-teams" type="button">초기화</button>
+        </form>
+        <div id="teams-results" class="results"></div>
 
-    <section id="schools-panel" class="panel" role="tabpanel" aria-labelledby="schools-tab" hidden>
-      <form id="schools-form">
-        <fieldset class="filters" disabled>
+        <section id="team-detail" class="detail-panel" aria-labelledby="team-detail-title" hidden>
+          <div class="detail-heading">
+            <h2 id="team-detail-title" tabindex="-1"></h2>
+            <button id="close-team-detail" type="button">상세 닫기</button>
+          </div>
+          <div id="team-detail-content"></div>
+        </section>
+      </section>
+
+      <!-- 탭 4: 학교 인증 검수 -->
+      <section id="schools-panel" class="panel" role="tabpanel" aria-labelledby="schools-tab" hidden>
+        <form id="schools-form" class="filters">
           <label>검수 상태
             <select id="school-status">
               <option value="PENDING">검수 대기</option>
@@ -91,11 +187,14 @@
               <option value="REJECTED">반려</option>
             </select>
           </label>
+          <label class="wide-field">검수 메모 (승인/반려 시 함께 저장, 선택)
+            <input id="school-review-note" type="text" maxlength="500" placeholder="예: 학생증 확인 완료 / 학교명 식별 불가">
+          </label>
           <button class="primary" type="submit">조회</button>
-        </fieldset>
-      </form>
-      <div id="schools-results" class="results"></div>
-    </section>
-  </main>
+        </form>
+        <div id="schools-results" class="results"></div>
+      </section>
+    </main>
+  </div>
 </body>
 </html>

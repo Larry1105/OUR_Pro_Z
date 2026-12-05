@@ -262,6 +262,11 @@ class TeamReport(Base):
     __tablename__ = "team_reports"
     __table_args__ = (
         CheckConstraint("reporter_user_id <> reported_user_id", name="team_report_distinct_users"),
+        CheckConstraint(
+            "status IN ('RECEIVED', 'IN_REVIEW', 'RESOLVED', 'DISMISSED')",
+            name="team_report_status_valid",
+        ),
+        Index("ix_team_reports_status_created_at", "status", "created_at"),
     )
 
     report_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -273,6 +278,9 @@ class TeamReport(Base):
     description: Mapped[str] = mapped_column(String(2000))
     status: Mapped[str] = mapped_column(String(24), default="RECEIVED", server_default="RECEIVED")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewer_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.user_id"))
+    resolution_note: Mapped[str | None] = mapped_column(String(500))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Notification(Base):
