@@ -243,3 +243,259 @@ class LocalCalendarEvent {
     );
   }
 }
+
+class ProjectIdea {
+  ProjectIdea({
+    required this.id,
+    required this.title,
+    required this.summary,
+    required this.description,
+    required this.matchReason,
+    required List<String> tags,
+    required List<String> recommendedRoles,
+    required this.teamSizeLabel,
+    required this.durationLabel,
+  }) : tags = List.unmodifiable(tags),
+       recommendedRoles = List.unmodifiable(recommendedRoles);
+
+  final String id;
+  final String title;
+  final String summary;
+  final String description;
+  final String matchReason;
+  final List<String> tags;
+  final List<String> recommendedRoles;
+  final String teamSizeLabel;
+  final String durationLabel;
+}
+
+class LocalNotificationItem {
+  const LocalNotificationItem({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.body,
+    required this.timeLabel,
+    this.isRead = false,
+    required this.actionType,
+  });
+
+  final String id;
+  final String category;
+  final String title;
+  final String body;
+  final String timeLabel;
+  final bool isRead;
+  final String actionType;
+
+  LocalNotificationItem copyWith({bool? isRead}) {
+    return LocalNotificationItem(
+      id: id,
+      category: category,
+      title: title,
+      body: body,
+      timeLabel: timeLabel,
+      isRead: isRead ?? this.isRead,
+      actionType: actionType,
+    );
+  }
+}
+
+class CommunityApplication {
+  const CommunityApplication({
+    required this.id,
+    required this.postId,
+    required this.postTitle,
+    required this.applicantName,
+    required this.applicantRole,
+    required this.applicantSchool,
+    this.applicantGrade,
+    required this.applicantDepartment,
+    this.peerRating,
+    required this.insightSummary,
+    required this.motivation,
+    required this.portfolioSummary,
+    this.status = 'PENDING',
+    required this.createdAt,
+  });
+
+  final String id;
+  final String postId;
+  final String postTitle;
+  final String applicantName;
+  final String applicantRole;
+  final String applicantSchool;
+  final int? applicantGrade;
+  final String applicantDepartment;
+  final double? peerRating;
+  final String insightSummary;
+  final String motivation;
+  final String portfolioSummary;
+  final String status;
+  final DateTime createdAt;
+
+  CommunityApplication copyWith({String? status}) {
+    return CommunityApplication(
+      id: id,
+      postId: postId,
+      postTitle: postTitle,
+      applicantName: applicantName,
+      applicantRole: applicantRole,
+      applicantSchool: applicantSchool,
+      applicantGrade: applicantGrade,
+      applicantDepartment: applicantDepartment,
+      peerRating: peerRating,
+      insightSummary: insightSummary,
+      motivation: motivation,
+      portfolioSummary: portfolioSummary,
+      status: status ?? this.status,
+      createdAt: createdAt,
+    );
+  }
+}
+
+class LocalChatMessage {
+  const LocalChatMessage({
+    required this.id,
+    required this.senderName,
+    required this.isMe,
+    required this.content,
+    this.attachmentName,
+    this.attachmentType,
+    required this.timeLabel,
+    this.isRead = false,
+  });
+
+  final String id;
+  final String senderName;
+  final bool isMe;
+  final String content;
+  final String? attachmentName;
+  final String? attachmentType;
+  final String timeLabel;
+  final bool isRead;
+}
+
+class LocalPreChatRoom {
+  const LocalPreChatRoom({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.status,
+    this.applicationId,
+    this.postId,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final String status;
+  final String? applicationId;
+  final String? postId;
+}
+
+class ActivityRecord {
+  const ActivityRecord({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.period,
+    required this.description,
+    required this.role,
+    required this.contribution,
+    required this.result,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String kind;
+  final String title;
+  final String period;
+  final String description;
+  final String role;
+  final String contribution;
+  final String result;
+  final DateTime createdAt;
+}
+
+class LocalProjectProgress {
+  LocalProjectProgress({
+    required this.id,
+    required this.title,
+    required this.statusLabel,
+    required this.memberCount,
+    required this.stageLabel,
+    required this.isCompleted,
+    this.evaluationDone = false,
+    required List<String> teammates,
+  }) : teammates = List.unmodifiable(teammates);
+
+  final String id;
+  final String title;
+  final String statusLabel;
+  final int memberCount;
+  final String stageLabel;
+  final bool isCompleted;
+  final bool evaluationDone;
+  final List<String> teammates;
+
+  LocalProjectProgress copyWith({bool? evaluationDone}) {
+    return LocalProjectProgress(
+      id: id,
+      title: title,
+      statusLabel: statusLabel,
+      memberCount: memberCount,
+      stageLabel: stageLabel,
+      isCompleted: isCompleted,
+      evaluationDone: evaluationDone ?? this.evaluationDone,
+      teammates: teammates,
+    );
+  }
+}
+
+class LocalCertSubmission {
+  const LocalCertSubmission({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.field,
+    required this.grade,
+    this.acquiredYear,
+    required this.evidenceFileName,
+    required this.evidenceMethod,
+    this.status = 'PENDING',
+    this.rejectionReason,
+    required this.applicantName,
+    required this.submittedAt,
+  });
+
+  final String id;
+  final String name;
+  final String category;
+  final String field;
+  final String grade;
+  final int? acquiredYear;
+  final String evidenceFileName;
+  final String evidenceMethod;
+  final String status;
+  final String? rejectionReason;
+  final String applicantName;
+  final DateTime submittedAt;
+
+  LocalCertSubmission withReview(String status, {String? reason}) {
+    return LocalCertSubmission(
+      id: id,
+      name: name,
+      category: category,
+      field: field,
+      grade: grade,
+      acquiredYear: acquiredYear,
+      evidenceFileName: evidenceFileName,
+      evidenceMethod: evidenceMethod,
+      status: status,
+      rejectionReason: status == 'REJECTED' ? reason : null,
+      applicantName: applicantName,
+      submittedAt: submittedAt,
+    );
+  }
+}

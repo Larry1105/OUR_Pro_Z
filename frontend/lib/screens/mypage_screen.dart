@@ -1,7 +1,8 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
 import '../core/config.dart';
@@ -13,6 +14,12 @@ import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'certifications_screen.dart';
+import 'community_screen.dart';
+import 'friends_screen.dart';
+import 'invites_screen.dart';
+import 'onboarding_screen.dart';
+import 'settings_screen.dart';
 import 'teams_screen.dart';
 
 const _academicStatusLabels = {
@@ -21,1463 +28,2359 @@ const _academicStatusLabels = {
   'GRADUATED': '졸업',
 };
 
-/// Figma 16 마이페이지 (+ 16-A 프로필 수정, 16-C 자기소개서/포트폴리오, 학교 인증, 검수자 관리)
-class MyPageScreen extends StatefulWidget {
+String _schoolLabel(String? school) =>
+    AppConfig.serverSchoolLabels[school] ?? school ?? '학교 미등록';
+
+String _affiliation(UserProfile me) => [
+  _schoolLabel(me.school),
+  ?me.department,
+  if (me.grade case final grade?) '$grade학년',
+  ?_academicStatusLabels[me.academicStatus],
+].join(' · ');
+
+class MyPageScreen extends StatelessWidget {
   const MyPageScreen({
     super.key,
     required this.appState,
     required this.demoState,
+    this.onReplayOnboarding,
   });
-
   final AppState appState;
   final DemoUiState demoState;
+  final VoidCallback? onReplayOnboarding;
 
   @override
-  State<MyPageScreen> createState() => _MyPageScreenState();
-}
-
-class _MyPageScreenState extends State<MyPageScreen> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.appState.loadPortfolio();
-      widget.appState.loadSchoolVerifications();
-      widget.demoState.ensureAssetsLoaded();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([widget.appState, widget.demoState]),
-      builder: (context, _) {
-        final me = widget.appState.me;
-        if (me == null) {
-          return const Center(child: CircularProgressIndicator());
-        }
-
-        final peerText = me.peerRating == null
-            ? '평가 없음'
-            : '${me.peerRating!.toStringAsFixed(1)} / 5.0';
-
-        return Column(
-          children: [
-            WireframeTabHeader(
-              title: '마이페이지',
-              subtitle: '프로필과 프로젝트 기록을 관리해요',
-              trailing: TextButton(
-                key: const Key('mypage-logout-button'),
-                onPressed: () => widget.appState.logout(),
-                child: const Text('로그아웃'),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([appState, demoState]),
+    builder: (context, _) {
+      final me = appState.me;
+      if (me == null) {
+        return const Center(child: Text('로그인 후 마이페이지를 확인할 수 있어요.'));
+      }
+      final team = appState.teams.firstOrNull;
+      final current = demoState.localProjectProgress
+          .where((project) => !project.isCompleted)
+          .firstOrNull;
+      final localRoom = demoState.localPreChatRooms.firstOrNull;
+      final friendCount = appState.pendingIncomingFriendsCount;
+      final inviteCount = appState.pendingIncomingInvitesCount;
+      void go(Widget screen) => openSection<void>(context, screen);
+      Widget progress() =>
+          ProjectProgressScreen(appState: appState, demoState: demoState);
+      void settings() => go(
+        SettingsScreen(
+          appState: appState,
+          demoState: demoState,
+          onReplayOnboarding:
+              onReplayOnboarding ??
+              () {
+                demoState.startOnboardingReplay();
+                go(
+                  OnboardingScreen(
+                    demoState: demoState,
+                    appState: appState,
+                    displayName: me.name,
+                    onComplete: () => Navigator.maybePop(context),
+                    onWriteIntroduction: () => go(
+                      PortfolioScreen(appState: appState, demoState: demoState),
+                    ),
+                  ),
+                );
+              },
+        ),
+      );
+      return Column(
+        children: [
+          FigmaTabHeader(
+            title: '마이페이지',
+            trailing: SizedBox(
+              height: 32,
+              child: IconButton(
+                tooltip: '설정',
+                onPressed: settings,
+                icon: const Icon(Icons.settings_outlined, size: 21),
               ),
             ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  await Future.wait([
-                    widget.appState.refreshMe(),
-                    widget.appState.loadPortfolio(),
-                    widget.appState.loadSchoolVerifications(),
-                  ]);
-                },
-                child: ListView(
-                  padding: const EdgeInsets.all(18),
-                  children: [
-                    // Profile summary card matching Figma 16
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 24,
-                                  backgroundColor: AppColors.surfaceMuted,
-                                  child: Text(
-                                    me.name.isNotEmpty ? me.name[0] : '?',
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        me.name,
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        [
-                                          me.school ?? '학교 미등록',
-                                          me.grade != null ? '${me.grade}학년' : '학년 미등록',
-                                          me.department ?? '학과 미등록',
-                                          ?_academicStatusLabels[me.academicStatus],
-                                        ].join(' · '),
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => ProfileEditScreen(
-                                        appState: widget.appState,
-                                      ),
-                                    ),
-                                  ),
-                                  child: const Text('수정 →'),
-                                ),
-                              ],
-                            ),
-                            if (me.bio case final bio? when bio.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              Text(bio, style: const TextStyle(fontSize: 13)),
-                            ],
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                if (me.primaryRole case final role? when role.isNotEmpty)
-                                  StatusPill(label: role),
-                                StatusPill(
-                                  label:
-                                      '학교 인증 ${me.schoolVerificationStatus != null ? statusLabel(me.schoolVerificationStatus!) : "미신청"}',
-                                  filled:
-                                      me.schoolVerificationStatus == 'APPROVED',
-                                ),
-                                StatusPill(
-                                  label: '친구 코드 ${me.friendCode}',
-                                ),
-                                if (me.isReviewer)
-                                  const StatusPill(label: '검수자', filled: true),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Two-column summary matching Figma 16 (personal_score + peer_rating)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    '개인 점수',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${me.personalScore.toStringAsFixed(0)} / 100',
-                                    style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    '팀원 별점',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    peerText,
-                                    style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-
-                    const SectionHeader(title: '나의 기록과 관리'),
-                    const SizedBox(height: 8),
-                    Card(
-                      child: Column(
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+              children: [
+                FigmaCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         children: [
-                          _MyPageTile(
-                            key: const Key('mypage-portfolio-tile'),
-                            title: '스펙 · 포트폴리오',
-                            subtitle:
-                                '등록된 경험 ${widget.appState.portfolioItems.length}건 · 자격증',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => PortfolioScreen(
-                                  appState: widget.appState,
-                                  demoState: widget.demoState,
+                          CircleAvatar(
+                            radius: 25,
+                            backgroundColor: AppColors.avatarBg,
+                            foregroundColor: AppColors.textPrimary,
+                            child: Text(me.name.characters.firstOrNull ?? '나'),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: sectionTitle(me.name, size: 19),
+                                    ),
+                                    TextButton(
+                                      key: const Key(
+                                        'mypage-edit-profile-tile',
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        minimumSize: const Size(48, 32),
+                                      ),
+                                      onPressed: () => go(
+                                        ProfileEditScreen(
+                                          appState: appState,
+                                          demoState: demoState,
+                                        ),
+                                      ),
+                                      child: sectionNote('수정 →', size: 12),
+                                    ),
+                                  ],
                                 ),
-                              ),
+                                sectionNote(_affiliation(me), size: 12),
+                              ],
                             ),
                           ),
-                          const Divider(height: 1),
-                          _MyPageTile(
-                            title: '프로젝트 진행 기록 · 팀원 평가',
-                            subtitle: '확정 팀과 제출한 별점 확인',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => TeamsScreen(appState: widget.appState),
-                              ),
-                            ),
-                          ),
-                          const Divider(height: 1),
-                          _MyPageTile(
-                            key: const Key('mypage-edit-profile-tile'),
-                            title: '프로필 · 학적 정보 수정',
-                            subtitle: '기본 정보·학적 상태·대표 역할·자기소개',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => ProfileEditScreen(
-                                  appState: widget.appState,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const Divider(height: 1),
-                          _MyPageTile(
-                            key: const Key('mypage-school-verify-tile'),
-                            title: '학교 인증 신청 및 이력',
-                            subtitle:
-                                '최근 상태: ${me.schoolVerificationStatus != null ? statusLabel(me.schoolVerificationStatus!) : "미신청"}',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => SchoolVerificationScreen(
-                                  appState: widget.appState,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (me.isReviewer) ...[
-                            const Divider(height: 1),
-                            _MyPageTile(
-                              key: const Key('mypage-reviewer-tile'),
-                              title: '검수자 학교 인증 심사',
-                              subtitle: '학생 증빙 확인 및 승인·반려',
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => AdminVerificationScreen(
-                                    appState: widget.appState,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    CollapsibleDemoInfo(
-                      title: '시연 정보 · 친구 코드 및 키워드',
-                      children: [
-                        InfoKeyValueRow(label: '이메일', value: me.email),
-                        InfoKeyValueRow(label: 'user_id', value: me.userId),
-                        InfoKeyValueRow(
-                          label: '키워드',
-                          value: me.keywords.isEmpty
-                              ? '-'
-                              : me.keywords.join(', '),
-                        ),
-                        const SizedBox(height: 6),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: OutlinedButton(
-                            onPressed: () {
-                              Clipboard.setData(
-                                ClipboardData(text: me.friendCode),
-                              );
-                              showAppSnackBar(
-                                context,
-                                '친구 코드(${me.friendCode})를 복사했습니다.',
-                              );
-                            },
-                            child: Text('친구 코드 복사 (${me.friendCode})'),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _profileAction(
+                              '나의 경험치 ${me.personalScore.toStringAsFixed(0)} / 100',
+                              () => go(
+                                ExperienceScoreScreen(
+                                  appState: appState,
+                                  demoState: demoState,
+                                ),
+                              ),
+                            ),
                           ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _profileAction(
+                              '공개 범위 설정',
+                              () => go(
+                                ProfilePrivacyScreen(
+                                  demoState: demoState,
+                                  profile: me,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FigmaCard(
+                  onTap: () => go(
+                    ProfileAnalysisScreen(
+                      demoState: demoState,
+                      appState: appState,
+                    ),
+                  ),
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      sectionTitle('자기소개서 분석', size: 16),
+                      const SizedBox(height: 7),
+                      sectionNote(
+                        '강점 역할: ${demoState.strengthRoles.join(' · ')}',
+                        size: 12,
+                      ),
+                      sectionNote(
+                        '관심 프로젝트: ${demoState.interestProjects.join(' · ')}',
+                        size: 12,
+                      ),
+                      const SizedBox(height: 6),
+                      sectionTitle('분석 결과 확인 · 수정 →', size: 13),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(child: sectionTitle('진행 중 프로젝트', size: 16)),
+                    TextButton(
+                      onPressed: () => go(progress()),
+                      child: sectionNote('전체 보기 →', size: 12),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                FigmaCard(
+                  onTap: () {
+                    if (team != null) {
+                      go(
+                        TeamDetailScreen(
+                          appState: appState,
+                          teamId: team.teamId,
+                          demoState: demoState,
+                        ),
+                      );
+                    } else if (localRoom != null) {
+                      go(
+                        LocalContactScreen(
+                          room: localRoom,
+                          appState: appState,
+                          demoState: demoState,
+                        ),
+                      );
+                    } else {
+                      go(progress());
+                    }
+                  },
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      sectionTitle(
+                        team == null
+                            ? current?.title ?? '캠퍼스 생활 서비스 만들기'
+                            : teamDisplayTitle(team),
+                        size: 16,
+                      ),
+                      const SizedBox(height: 7),
+                      sectionNote(
+                        team == null
+                            ? '현재 ${current?.memberCount ?? 3}명 참여 중 · ${current?.stageLabel ?? '기획 단계'}'
+                            : '현재 ${team.members.length}명 참여 중 · 팀 확정',
+                        size: 12,
+                      ),
+                      const SizedBox(height: 6),
+                      sectionTitle('팀 채팅 열기 →', size: 13),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 15),
+                sectionTitle('나의 기록과 관리', size: 16),
+                const SizedBox(height: 7),
+                _profileRow(
+                  '자기소개서 · 활동 이력',
+                  () => go(
+                    PortfolioScreen(appState: appState, demoState: demoState),
+                  ),
+                  key: const Key('mypage-portfolio-tile'),
+                ),
+                _profileRow(
+                  '자격증',
+                  () => go(
+                    CertificationsScreen(
+                      appState: appState,
+                      demoState: demoState,
+                    ),
+                  ),
+                ),
+                _profileRow('프로젝트 진행 기록 · 팀원 평가', () => go(progress())),
+                const Divider(height: 24),
+                sectionTitle('연동 기능 관리'),
+                _profileRow(
+                  '친구 관리',
+                  () => go(FriendsScreen(appState: appState)),
+                  count: friendCount,
+                ),
+                _profileRow(
+                  '받은 파티 초대',
+                  () => go(InvitesScreen(appState: appState)),
+                  count: inviteCount,
+                ),
+                _profileRow(
+                  '학교 인증 관리',
+                  () => go(
+                    SchoolVerificationScreen(
+                      appState: appState,
+                      demoState: demoState,
+                    ),
+                  ),
+                  key: const Key('mypage-school-verify-tile'),
+                ),
+                if (me.isReviewer) ...[
+                  _profileRow(
+                    '관리자 · 학교 인증 심사',
+                    () => go(AdminVerificationScreen(appState: appState)),
+                    key: const Key('mypage-reviewer-tile'),
+                  ),
+                  _profileRow(
+                    '관리자 · 자격증 심사',
+                    () => go(
+                      AdminCertReviewScreen(
+                        appState: appState,
+                        demoState: demoState,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                CollapsibleDemoInfo(
+                  title: '시연 정보 · 친구 코드 및 키워드',
+                  children: [
+                    InfoKeyValueRow(label: '이메일', value: me.email),
+                    InfoKeyValueRow(label: 'user_id', value: me.userId),
+                    InfoKeyValueRow(
+                      label: '키워드',
+                      value: me.keywords.isEmpty ? '—' : me.keywords.join(', '),
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: me.friendCode),
+                            );
+                            if (context.mounted) {
+                              showAppSnackBar(context, '친구 코드를 복사했어요.');
+                            }
+                          },
+                          child: Text('친구 코드 복사 (${me.friendCode})'),
+                        ),
+                        TextButton(
+                          key: const Key('mypage-logout-button'),
+                          onPressed: appState.logout,
+                          child: const Text('로그아웃'),
                         ),
                       ],
                     ),
                   ],
                 ),
-              ),
+              ],
             ),
-          ],
-        );
-      },
-    );
-  }
+          ),
+        ],
+      );
+    },
+  );
 }
 
-class _MyPageTile extends StatelessWidget {
-  const _MyPageTile({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
+Widget _profileAction(String label, VoidCallback click) => FigmaMutedBox(
+  bordered: false,
+  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+  onTap: click,
+  child: Center(child: sectionNote(label, size: 11)),
+);
 
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+Widget _profileRow(
+  String label,
+  VoidCallback onTap, {
+  Key? key,
+  int count = 0,
+  String? description,
+}) => ListTile(
+  key: key,
+  contentPadding: EdgeInsets.zero,
+  minTileHeight: 49,
+  visualDensity: VisualDensity.compact,
+  title: Text(label, style: const TextStyle(fontSize: 13)),
+  subtitle: description == null ? null : sectionNote(description),
+  trailing: Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (count > 0) ...[
+        FigmaDarkBadge(label: '$count'),
+        const SizedBox(width: 8),
+      ],
+      const Icon(Icons.arrow_forward, size: 15, color: AppColors.textSecondary),
+    ],
+  ),
+  onTap: onTap,
+);
+
+class ExperienceScoreScreen extends StatefulWidget {
+  const ExperienceScoreScreen({
+    super.key,
+    required this.appState,
+    required this.demoState,
+  });
+  final AppState appState;
+  final DemoUiState demoState;
+  @override
+  State<ExperienceScoreScreen> createState() => _ExperienceScoreScreenState();
+}
+
+class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
+  List<Certification>? _certs;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final certificates = await widget.appState.api.getCertifications();
+      await widget.appState.loadPortfolio();
+      if (mounted) {
+        setState(() {
+          _certs = certificates;
+          _error = null;
+        });
+      }
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.appState,
+    builder: (context, _) {
+      final me = widget.appState.me;
+      if (me == null) return const SectionPage(title: '나의 경험치', children: []);
+      final score = me.personalScore.clamp(0, 100);
+      final bio = (me.bio ?? '').trim().runes.length;
+      final certificatePoints = _certs?.fold<double>(
+        0,
+        (total, cert) => total + cert.difficultyScore,
+      );
+      final activity = widget.appState.portfolioItems.length;
+      final teams = widget.appState.teams.length;
+      final rating = me.peerRating;
+      return SectionPage(
+        title: '나의 경험치',
+        children: [
+          FigmaMutedBox(
+            bordered: false,
+            radius: 11,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    children: [
+                      TextSpan(
+                        text: score.toStringAsFixed(0),
+                        style: const TextStyle(fontSize: 40),
+                      ),
+                      const TextSpan(
+                        text: ' / 100',
+                        style: TextStyle(
+                          fontSize: 18,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: score / 100,
+                    minHeight: 8,
+                    color: AppColors.primary,
+                    backgroundColor: AppColors.border,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                sectionNote(
+                  '기본 50점에 자기소개서, 활동 이력, 자격증, 팀원 평가가 반영돼요.',
+                  size: 12,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          sectionNote('✓ 채웠어요    △ 일부 채웠어요    ○ 아직 없어요', size: 12),
+          const SizedBox(height: 12),
+          if (_error case final error?)
+            ErrorBanner(message: error, onRetry: _load),
+          _scoreRow(
+            '학교 인증',
+            me.schoolVerificationStatus == 'APPROVED'
+                ? '인증 완료'
+                : '학교 인증 상태를 확인해 주세요.',
+            '인증 상태',
+            me.schoolVerificationStatus == 'APPROVED'
+                ? 2
+                : me.schoolVerificationStatus == 'PENDING'
+                ? 1
+                : 0,
+            () => openSection<void>(
+              context,
+              SchoolVerificationScreen(
+                appState: widget.appState,
+                demoState: widget.demoState,
+              ),
+            ),
+          ),
+          _scoreRow(
+            '자기소개서',
+            '$bio자 작성 · 500자 이상이면 5점',
+            '${bio >= 500 ? 5 : 0} / 5',
+            bio >= 500
+                ? 2
+                : bio == 0
+                ? 0
+                : 1,
+            () => openSection<void>(
+              context,
+              PortfolioScreen(
+                appState: widget.appState,
+                demoState: widget.demoState,
+              ),
+            ).then((_) => _load()),
+          ),
+          _scoreRow(
+            '자격증 등록',
+            _certs == null ? '자격증 점수를 불러오는 중이에요.' : '${_certs!.length}개 등록',
+            certificatePoints == null
+                ? '— / 10'
+                : '${math.min(10, certificatePoints).toStringAsFixed(0)} / 10',
+            certificatePoints == null || certificatePoints == 0
+                ? 0
+                : certificatePoints >= 10
+                ? 2
+                : 1,
+            () => openSection<void>(
+              context,
+              CertificationsScreen(
+                appState: widget.appState,
+                demoState: widget.demoState,
+              ),
+            ).then((_) => _load()),
+          ),
+          _scoreRow(
+            '프로젝트 참여',
+            '참여 $teams건 · 등록한 활동 $activity건',
+            '${math.min(20, activity * 2)} / 20',
+            activity >= 10
+                ? 2
+                : activity > 0 || teams > 0
+                ? 1
+                : 0,
+            () => openSection<void>(
+              context,
+              ProjectProgressScreen(
+                appState: widget.appState,
+                demoState: widget.demoState,
+              ),
+            ),
+          ),
+          _scoreRow(
+            '팀원 평가',
+            rating == null ? '아직 받은 평가가 없어요.' : '받은 평가가 경험치에 반영돼요.',
+            rating == null ? '평가 대기' : '평가 반영',
+            rating == null ? 0 : 2,
+            () => openSection<void>(
+              context,
+              ProjectProgressScreen(
+                appState: widget.appState,
+                demoState: widget.demoState,
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+Widget _scoreRow(
+  String name,
+  String detail,
+  String score,
+  int state,
+  VoidCallback onTap,
+) => Padding(
+  padding: const EdgeInsets.only(bottom: 10),
+  child: FigmaCard(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+    onTap: onTap,
+    child: Row(
+      children: [
+        CircleAvatar(
+          radius: 14,
+          backgroundColor: state == 2 ? AppColors.primary : AppColors.border,
+          foregroundColor: state == 2 ? Colors.white : AppColors.textPrimary,
+          child: Text(['○', '△', '✓'][state]),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              sectionTitle(name, size: 14),
+              const SizedBox(height: 3),
+              sectionNote(detail, size: 12),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        sectionTitle(score, size: 13),
+      ],
+    ),
+  ),
+);
+
+class ProfilePrivacyScreen extends StatefulWidget {
+  const ProfilePrivacyScreen({
+    super.key,
+    required this.demoState,
+    required this.profile,
+  });
+  final DemoUiState demoState;
+  final UserProfile profile;
+  @override
+  State<ProfilePrivacyScreen> createState() => _ProfilePrivacyScreenState();
+}
+
+class _ProfilePrivacyScreenState extends State<ProfilePrivacyScreen> {
+  late final _draft = {...widget.demoState.profilePrivacy};
+  static const _fields = {
+    'department': '학과',
+    'grade': '학년',
+    'academicStatus': '학적 상태',
+    'bio': '자기소개',
+    'activities': '활동 이력',
+    'certifications': '자격증',
+    'experienceScore': '경험치',
+  };
+
+  @override
+  Widget build(BuildContext context) => SectionPage(
+    title: '프로필 공개 범위',
+    bottom: FilledButton(
+      onPressed: () {
+        final current = widget.demoState.profilePrivacy;
+        for (final key in _fields.keys) {
+          if (current[key] != _draft[key]) {
+            widget.demoState.togglePrivacyField(key);
+          }
+        }
+        Navigator.pop(context);
+      },
+      child: const Text('저장'),
+    ),
+    children: [
+      sectionNote('공개로 설정한 정보만 팀원이 내 프로필에서 볼 수 있어요.'),
+      const SizedBox(height: 14),
+      FigmaCard(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  sectionTitle('학교'),
+                  sectionNote(_schoolLabel(widget.profile.school)),
+                ],
+              ),
+            ),
+            const FigmaTagPill(label: '항상 공개'),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      sectionTitle('공개 여부 선택'),
+      for (final entry in _fields.entries)
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(entry.value),
+          value: _draft[entry.key] ?? false,
+          onChanged: (checked) => setState(() => _draft[entry.key] = checked),
+        ),
+    ],
+  );
+}
+
+class ProfileAnalysisScreen extends StatefulWidget {
+  const ProfileAnalysisScreen({
+    super.key,
+    required this.demoState,
+    required this.appState,
+  });
+  final DemoUiState demoState;
+  final AppState appState;
+  @override
+  State<ProfileAnalysisScreen> createState() => _ProfileAnalysisScreenState();
+}
+
+class _ProfileAnalysisScreenState extends State<ProfileAnalysisScreen> {
+  late final _groups = {
+    '강점 역할': [...widget.demoState.strengthRoles],
+    '관심 프로젝트': [...widget.demoState.interestProjects],
+    '협업 스타일': [...widget.demoState.collaborationStyles],
+  };
+
+  Future<void> _add(String title, List<String> tags) async {
+    final value = await showDialog<String>(
+      context: context,
+      builder: (_) => _TextPrompt(title: title, label: '태그'),
+    );
+    if (mounted && value != null && !tags.contains(value)) {
+      setState(() => tags.add(value));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      title: Text(
-        title,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+    final profile = widget.appState.me;
+    final certCount = widget.demoState.certSubmissions
+        .where((item) => item.applicantName == profile?.name)
+        .length;
+    final sources = [
+      profile?.bio?.trim().isNotEmpty == true ? '자기소개서' : '자기소개서 미작성',
+      '자격증 $certCount개',
+      profile?.peerRating == null ? '팀원 평가 대기' : '팀원 평가',
+    ];
+    return SectionPage(
+      title: '자기소개서 분석',
+      backLabel: '마이페이지',
+      bottom: FilledButton(
+        onPressed: () {
+          widget.demoState.saveProfileAnalysis(
+            strengthRoles: _groups['강점 역할']!,
+            interestProjects: _groups['관심 프로젝트']!,
+            collaborationStyles: _groups['협업 스타일']!,
+          );
+          Navigator.pop(context);
+        },
+        child: const Text('저장하기'),
       ),
-      subtitle: Text(
-        subtitle,
-        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-      ),
-      trailing: const Text('→', style: TextStyle(fontSize: 14)),
-      onTap: onTap,
+      children: [
+        sectionNote(
+          '자기소개서 · 활동 이력 · 자격증 · 팀원 평가를 분석한 결과예요.\n잘못된 태그는 지우고, 빠진 태그는 직접 추가할 수 있어요.',
+        ),
+        for (final entry in _groups.entries) ...[
+          const SizedBox(height: 12),
+          sectionTitle(entry.key),
+          const SizedBox(height: 7),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final tag in entry.value)
+                FigmaTagPill(
+                  label: tag,
+                  selected: true,
+                  onRemove: () => setState(() => entry.value.remove(tag)),
+                ),
+              FigmaTagPill(
+                label: '추가 +',
+                onTap: () => _add(entry.key, entry.value),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 14),
+        sectionBlock('분석에 쓰인 정보', sources.join(' · ')),
+        const SizedBox(height: 13),
+        sectionNote('AI 분석 결과는 팀원 추천에만 쓰이고, 다른 사용자에게 그대로 공개되지 않아요.', size: 12),
+      ],
     );
   }
 }
 
-/// Figma 16-A 프로필·학적 정보 수정 (`PATCH /v1/me`)
+class _TextPrompt extends StatefulWidget {
+  const _TextPrompt({
+    required this.title,
+    required this.label,
+    this.confirm = '추가',
+  });
+  final String title;
+  final String label;
+
+  final String confirm;
+  @override
+  State<_TextPrompt> createState() => _TextPromptState();
+}
+
+class _TextPromptState extends State<_TextPrompt> {
+  String _value = '';
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextFormField(
+      autofocus: true,
+      maxLength: 100,
+      decoration: InputDecoration(labelText: widget.label),
+      onChanged: (value) => setState(() => _value = value.trim()),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('취소'),
+      ),
+      FilledButton(
+        onPressed: _value.isEmpty ? null : () => Navigator.pop(context, _value),
+        child: Text(widget.confirm),
+      ),
+    ],
+  );
+}
+
 class ProfileEditScreen extends StatefulWidget {
-  const ProfileEditScreen({super.key, required this.appState});
-
+  const ProfileEditScreen({super.key, required this.appState, this.demoState});
   final AppState appState;
-
+  final DemoUiState? demoState;
   @override
   State<ProfileEditScreen> createState() => _ProfileEditScreenState();
 }
 
 class _ProfileEditScreenState extends State<ProfileEditScreen> {
-  late final TextEditingController _nameController;
-  late final TextEditingController _deptController;
-  late String? _selectedSchool;
-  late int? _selectedGrade;
-  bool _recordConsent = false;
-  bool _consentAccepted = true;
-
-  late final TextEditingController _bioController;
-  late String? _academicStatus;
-  late String? _primaryRole;
-
-  bool _saving = false;
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.appState.me?.name);
+  late final _department = TextEditingController(
+    text: widget.appState.me?.department,
+  );
+  late String? _school = widget.appState.me?.school;
+  late int? _grade = widget.appState.me?.grade;
+  late String? _academic = widget.appState.me?.academicStatus;
+  late String? _role = widget.appState.me?.primaryRole;
+  bool _busy = false;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    final me = widget.appState.me;
-    _nameController = TextEditingController(text: me?.name ?? '');
-    _deptController = TextEditingController(text: me?.department ?? '');
-    _selectedSchool = me?.school;
-    _selectedGrade = me?.grade;
-    _bioController = TextEditingController(text: me?.bio ?? '');
-    _academicStatus = me?.academicStatus;
-    _primaryRole = me?.primaryRole;
-  }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _deptController.dispose();
-    _bioController.dispose();
+    _name.dispose();
+    _department.dispose();
     super.dispose();
   }
 
-  Future<void> _saveProfile() async {
-    final me = widget.appState.me;
-    if (me == null || _saving) return;
-
-    final patch = <String, dynamic>{};
-    final name = _nameController.text.trim();
-    final dept = _deptController.text.trim();
-
-    if (name.isNotEmpty && name != me.name) patch['name'] = name;
-    if (_selectedSchool != null && _selectedSchool != me.school) {
-      patch['school'] = _selectedSchool;
-    }
-    if (dept.isNotEmpty && dept != (me.department ?? '')) {
-      patch['department'] = dept;
-    }
-    if (_selectedGrade != null && _selectedGrade != me.grade) {
-      patch['grade'] = _selectedGrade;
-    }
-    final bio = _bioController.text.trim();
-    if (bio != (me.bio ?? '')) patch['bio'] = bio.isEmpty ? null : bio;
-    if (_academicStatus != me.academicStatus) {
-      patch['academic_status'] = _academicStatus;
-    }
-    if (_primaryRole != me.primaryRole) patch['primary_role'] = _primaryRole;
-    if (_recordConsent) {
-      patch['consent'] = {
-        'policy_version': 'v1',
-        'accepted': _consentAccepted,
-      };
-    }
-
-    if (patch.isEmpty) {
-      showAppSnackBar(context, '변경된 항목이 없습니다.');
-      return;
-    }
-
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-
-    try {
-      await widget.appState.updateProfile(patch);
-      if (!mounted) return;
-      setState(() => _recordConsent = false);
-      showAppSnackBar(context, '프로필이 서버에 저장되었습니다.');
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      if (e.code == 'school_change_requires_verification') {
-        setState(() => _error = e.message);
-        showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('새 학교 인증 필요'),
-            content: Text(e.message),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('닫기'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          SchoolVerificationScreen(appState: widget.appState),
-                    ),
-                  );
-                },
-                child: const Text('학교 인증으로 이동'),
-              ),
-            ],
-          ),
-        );
-      } else {
-        setState(() => _error = e.message);
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final me = widget.appState.me;
-    return Scaffold(
-      appBar: AppBar(title: const Text('프로필·학적 정보 수정')),
-      body: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          if (_error != null) ...[
-            ErrorBanner(
-              message: _error!,
-              onDismiss: () => setState(() => _error = null),
-            ),
-            const SizedBox(height: 12),
-          ],
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SectionHeader(title: '기본 프로필'),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(labelText: '닉네임 / 이름'),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: AppConfig.serverSchools.contains(_selectedSchool)
-                        ? _selectedSchool
-                        : null,
-                    decoration: const InputDecoration(labelText: '학교'),
-                    items: AppConfig.serverSchools
-                        .map(
-                          (s) => DropdownMenuItem(
-                            value: s,
-                            child: Text(AppConfig.serverSchoolLabels[s] ?? s),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) => setState(() => _selectedSchool = v),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _deptController,
-                    decoration: const InputDecoration(labelText: '학과'),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<int>(
-                    initialValue: _selectedGrade,
-                    decoration: const InputDecoration(labelText: '학년 (1~6)'),
-                    items: [1, 2, 3, 4, 5, 6]
-                        .map((g) => DropdownMenuItem(value: g, child: Text('$g학년')))
-                        .toList(),
-                    onChanged: (v) => setState(() => _selectedGrade = v),
-                  ),
-                  const SizedBox(height: 10),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _recordConsent,
-                    onChanged: (v) =>
-                        setState(() => _recordConsent = v ?? false),
-                    title: const Text(
-                      '약관 동의 이력(v1) 함께 기록',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                  ),
-                  if (_recordConsent)
-                    SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(value: true, label: Text('동의')),
-                        ButtonSegment(value: false, label: Text('철회')),
-                      ],
-                      selected: {_consentAccepted},
-                      onSelectionChanged: (s) =>
-                          setState(() => _consentAccepted = s.first),
-                    ),
-                  const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    initialValue: _academicStatus,
-                    decoration: const InputDecoration(labelText: '학적 상태'),
-                    items: [
-                      const DropdownMenuItem(value: null, child: Text('선택 안 함')),
-                      for (final status in _academicStatusLabels.entries)
-                        DropdownMenuItem(value: status.key, child: Text(status.value)),
-                    ],
-                    onChanged: _saving ? null : (value) => setState(() => _academicStatus = value),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: _primaryRole,
-                    decoration: const InputDecoration(labelText: '대표 역할'),
-                    items: [
-                      const DropdownMenuItem(value: null, child: Text('선택 안 함')),
-                      for (final role in {
-                        ...AppConfig.primaryRoles,
-                        ?me?.primaryRole,
-                      })
-                        DropdownMenuItem(value: role, child: Text(role)),
-                    ],
-                    onChanged: _saving ? null : (value) => setState(() => _primaryRole = value),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _bioController,
-                    maxLines: 2,
-                    maxLength: 3000,
-                    decoration: const InputDecoration(labelText: '자기소개'),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton(
-                    onPressed: _saving ? null : _saveProfile,
-                    child: _saving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('저장'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (me != null && me.consents.isNotEmpty) ...[
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SectionHeader(title: '약관 동의 이력'),
-                    const SizedBox(height: 6),
-                    for (final c in me.consents.take(5))
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${c.key.split('/').first} · ${c.accepted ? "동의" : "철회"}',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                            Text(
-                              formatDateTime(c.recordedAt),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Figma 16-C 자기소개서·활동 이력 (포트폴리오 CRUD + 자격증 CSV)
-class PortfolioScreen extends StatefulWidget {
-  const PortfolioScreen({
-    super.key,
-    required this.appState,
-    required this.demoState,
-  });
-
-  final AppState appState;
-  final DemoUiState demoState;
-
-  @override
-  State<PortfolioScreen> createState() => _PortfolioScreenState();
-}
-
-class _PortfolioScreenState extends State<PortfolioScreen> {
-  String _certQuery = '';
-  List<Certification> _certifications = [];
-  bool _certBusy = false;
-  String? _certError;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.appState.loadPortfolio();
-    widget.demoState.ensureAssetsLoaded();
-    _loadCertifications();
-  }
-
-  Future<void> _loadCertifications() async {
-    setState(() {
-      _certBusy = true;
-      _certError = null;
-    });
-    try {
-      final items = await widget.appState.api.getCertifications();
-      if (mounted) setState(() => _certifications = items);
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _certError = e.message);
-    } finally {
-      if (mounted) setState(() => _certBusy = false);
-    }
-  }
-
-  Future<void> _addCertification([CertificationCatalogItem? catalogItem]) async {
-    final certification = await showDialog<Certification>(
+  Future<void> _chooseSchool() async {
+    final next = await showFigmaBottomSheet<String>(
       context: context,
-      barrierDismissible: false,
-      builder: (_) => _CertificationEditor(
-        appState: widget.appState,
-        catalogItem: catalogItem,
-      ),
+      title: '학교·학과 설정',
+      subtitle: '학교를 먼저 선택한 뒤 학과를 입력해 주세요.',
+      builder: (_) => _SchoolPicker(current: _school),
     );
-    if (!mounted || certification == null) return;
-    setState(() => _certifications.insert(0, certification));
-    await _refreshCertificationScore();
+    if (!mounted || next == null || next == _school) return;
+    setState(() {
+      _school = next;
+      final current = widget.appState.me;
+      _department.text = next == current?.school
+          ? current?.department ?? ''
+          : '';
+    });
   }
 
-  Future<void> _deleteCertification(Certification certification) async {
-    setState(() => _certBusy = true);
-    try {
-      await widget.appState.api.deleteCertification(certification.certificationId);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      showAppSnackBar(context, e.message, isError: true);
-      if (!e.isNotFound) {
-        setState(() => _certBusy = false);
-        return;
-      }
-    }
-    if (!mounted) return;
-    setState(() => _certifications.removeWhere(
-      (item) => item.certificationId == certification.certificationId,
-    ));
-    await _refreshCertificationScore();
-  }
-
-  Future<void> _refreshCertificationScore() async {
-    setState(() => _certBusy = true);
-    try {
-      await widget.appState.refreshMe();
-    } on ApiException catch (e) {
-      if (mounted) {
-        showAppSnackBar(context, '개인 점수 새로고침에 실패했습니다. ${e.message}', isError: true);
-      }
-    } finally {
-      if (mounted) setState(() => _certBusy = false);
-    }
-  }
-
-  Future<void> _openEditor({PortfolioItem? existing}) async {
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
-    final rawCtrl = TextEditingController(text: existing?.rawText ?? '');
-    final refCtrl = TextEditingController(text: existing?.sourceFileRef ?? '');
-    String? dialogError;
-    bool saving = false;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 18,
-            right: 18,
-            top: 18,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  existing == null ? '포트폴리오 경험 등록' : '포트폴리오 경험 수정',
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 12),
-                if (dialogError != null) ...[
-                  ErrorBanner(message: dialogError!),
-                  const SizedBox(height: 10),
-                ],
-                TextField(
-                  controller: titleCtrl,
-                  maxLength: 120,
-                  decoration: const InputDecoration(labelText: '제목 (1~120자)'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: rawCtrl,
-                  maxLines: 5,
-                  maxLength: 8000,
-                  decoration: const InputDecoration(
-                    labelText: '경험 원문 (1~8,000자)',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: refCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '파일 참조 문자열 (선택)',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                FilledButton(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          final title = titleCtrl.text.trim();
-                          final raw = rawCtrl.text.trim();
-                          final ref = refCtrl.text.trim();
-                          if (title.isEmpty || raw.isEmpty) {
-                            setModalState(() {
-                              dialogError = '제목과 경험 원문을 모두 입력해 주세요.';
-                            });
-                            return;
-                          }
-                          setModalState(() {
-                            saving = true;
-                            dialogError = null;
-                          });
-                          try {
-                            if (existing == null) {
-                              await widget.appState.addPortfolioItem(
-                                title: title,
-                                rawText: raw,
-                                sourceFileRef: ref.isEmpty ? null : ref,
-                              );
-                            } else {
-                              final patch = <String, dynamic>{
-                                'title': title,
-                                'raw_text': raw,
-                              };
-                              if (ref.isNotEmpty) {
-                                patch['source_file_ref'] = ref;
-                              }
-                              await widget.appState.editPortfolioItem(
-                                itemId: existing.itemId,
-                                patchFields: patch,
-                              );
-                            }
-                            if (ctx.mounted) Navigator.of(ctx).pop();
-                            if (mounted) {
-                              showAppSnackBar(
-                                context,
-                                existing == null
-                                    ? '경험이 등록되고 정제 키워드가 갱신되었습니다.'
-                                    : '경험이 수정되고 정제 키워드가 갱신되었습니다.',
-                              );
-                            }
-                          } on ApiException catch (e) {
-                            setModalState(() => dialogError = e.message);
-                          } finally {
-                            setModalState(() => saving = false);
-                          }
-                        },
-                  child: saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(existing == null ? '등록하기' : '수정하기'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  Future<void> _chooseRole() async {
+    final next = await openSection<String>(
+      context,
+      _PrimaryRoleEditor(current: _role),
     );
+    if (mounted && next != null) setState(() => _role = next);
   }
-
-  Future<void> _deleteItem(PortfolioItem item) async {
-    try {
-      await widget.appState.removePortfolioItem(item.itemId);
-      if (mounted) {
-        showAppSnackBar(context, '경험이 삭제되고 키워드가 갱신되었습니다.');
-      }
-    } on ApiException catch (e) {
-      if (mounted) showAppSnackBar(context, e.message, isError: true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([widget.appState, widget.demoState]),
-      builder: (context, _) {
-        final items = widget.appState.portfolioItems;
-        final certs = widget.demoState.certifications.where((c) {
-          if (_certQuery.trim().isEmpty) return true;
-          final q = _certQuery.toLowerCase();
-          return c.name.toLowerCase().contains(q) ||
-              c.field.toLowerCase().contains(q) ||
-              c.category.toLowerCase().contains(q);
-        }).toList();
-
-        return DefaultTabController(
-          length: 2,
-          child: Scaffold(
-            appBar: AppBar(
-              title: const Text('스펙 · 포트폴리오'),
-              bottom: const TabBar(
-                tabs: [
-                  Tab(text: '활동 이력'),
-                  Tab(text: '자격증'),
-                ],
-              ),
-            ),
-            body: TabBarView(
-              children: [
-                Column(
-                  children: [
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.all(18),
-                        children: [
-                          if (items.isEmpty)
-                            const Card(
-                              child: Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Text(
-                                  '등록된 활동 이력이 없습니다.',
-                                  textAlign: TextAlign.center,
-                                  style:
-                                      TextStyle(color: AppColors.textSecondary),
-                                ),
-                              ),
-                            ),
-                          for (final item in items) ...[
-                            Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            item.title,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.edit_outlined,
-                                              size: 18),
-                                          onPressed: () =>
-                                              _openEditor(existing: item),
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.delete_outline,
-                                              size: 18),
-                                          onPressed: () => _deleteItem(item),
-                                        ),
-                                      ],
-                                    ),
-                                    if (item.normalizedText != null) ...[
-                                      Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.all(10),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.surfaceMuted,
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              '역할: ${item.normalizedText!.role}',
-                                              style:
-                                                  const TextStyle(fontSize: 12),
-                                            ),
-                                            Text(
-                                              '기여: ${item.normalizedText!.contribution}',
-                                              style:
-                                                  const TextStyle(fontSize: 12),
-                                            ),
-                                            Text(
-                                              '결과: ${item.normalizedText!.result}',
-                                              style:
-                                                  const TextStyle(fontSize: 12),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ] else
-                                      Text(
-                                        item.rawText,
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.textSecondary,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                        ],
-                      ),
-                    ),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
-                      decoration: const BoxDecoration(
-                        color: AppColors.surface,
-                        border: Border(
-                          top: BorderSide(color: AppColors.borderLight),
-                        ),
-                      ),
-                      child: FilledButton(
-                        onPressed: () => _openEditor(),
-                        child: const Text('+ 활동 이력 추가하기'),
-                      ),
-                    ),
-                  ],
-                ),
-                ListView(
-                  padding: const EdgeInsets.all(18),
-                  children: [
-                    SectionHeader(
-                      title: '등록한 자격증',
-                      trailing: TextButton(
-                        onPressed: _certBusy ? null : () => _addCertification(),
-                        child: const Text('직접 입력'),
-                      ),
-                    ),
-                    if (_certError case final error?)
-                      ErrorBanner(message: error, onRetry: _loadCertifications),
-                    if (_certBusy) const LinearProgressIndicator(),
-                    if (_certifications.isEmpty && !_certBusy && _certError == null)
-                      const Text('등록한 자격증이 없습니다.'),
-                    for (final certification in _certifications)
-                      Card(
-                        child: ListTile(
-                          title: Text(certification.name),
-                          subtitle: Text([
-                            certification.category,
-                            '난이도 ${certification.difficultyScore}점',
-                            ?certification.acquiredAt,
-                          ].join(' · ')),
-                          trailing: IconButton(
-                            tooltip: '${certification.name} 삭제',
-                            onPressed: _certBusy ? null : () => _deleteCertification(certification),
-                            icon: const Icon(Icons.delete_outline, size: 18),
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      decoration: const InputDecoration(
-                        labelText: '자격증 검색 (nationalCerti.csv)',
-                        prefixIcon: Icon(Icons.search, size: 18),
-                      ),
-                      onChanged: (v) => setState(() => _certQuery = v),
-                    ),
-                    const SizedBox(height: 12),
-                    for (final cert in certs.take(40)) ...[
-                      Card(
-                        child: ListTile(
-                          title: Text(
-                            cert.name,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${cert.field} · ${cert.category} · 난이도 ${cert.difficulty} (${cert.difficultyScore}점)',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          trailing: OutlinedButton(
-                            onPressed: _certBusy ? null : () => _addCertification(cert),
-                            child: const Text('추가'),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _CertificationEditor extends StatefulWidget {
-  const _CertificationEditor({required this.appState, this.catalogItem});
-
-  final AppState appState;
-  final CertificationCatalogItem? catalogItem;
-
-  @override
-  State<_CertificationEditor> createState() => _CertificationEditorState();
-}
-
-class _CertificationEditorState extends State<_CertificationEditor> {
-  final _form = GlobalKey<FormState>();
-  String _name = '';
-  String _category = '';
-  double? _difficulty;
-  String? _acquiredAt;
-  bool _saving = false;
-  String? _error;
 
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
-    _form.currentState!.save();
+    final app = widget.appState;
+    final original = app.me;
+    if (_busy || original == null || !_form.currentState!.validate()) return;
+    final school = _school;
+    final schoolChanged = school != null && school != original.school;
+    final needsReview =
+        schoolChanged && original.schoolVerificationStatus == 'APPROVED';
     setState(() {
-      _saving = true;
+      _busy = true;
       _error = null;
     });
     try {
-      final item = await widget.appState.api.createCertification(
-        name: _name,
-        category: _category,
-        difficultyScore: _difficulty,
-        acquiredAt: _acquiredAt,
-      );
-      if (mounted) Navigator.of(context).pop(item);
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (needsReview) {
+        final submitted = await openSection<bool>(
+          context,
+          SchoolVerificationScreen(
+            appState: app,
+            demoState: widget.demoState,
+            initialSchool: school,
+            affiliationChange: true,
+          ),
+        );
+        if (!mounted || submitted != true) return;
+      }
+      final name = _name.text.trim();
+      final department = _department.text.trim();
+      final patch = <String, dynamic>{
+        if (name != original.name) 'name': name,
+        if (schoolChanged && !needsReview) 'school': school,
+        if (!needsReview &&
+            original.department != (department.isEmpty ? null : department))
+          'department': department.isEmpty ? null : department,
+        if (_grade != original.grade) 'grade': _grade,
+        if (_academic != original.academicStatus) 'academic_status': _academic,
+        if (_role != original.primaryRole) 'primary_role': _role,
+      };
+      if (patch.isNotEmpty) await app.updateProfile(patch);
+      if (!mounted) return;
+      if (needsReview) {
+        showAppSnackBar(context, '학교 변경 인증을 요청했어요. 승인 후 학과를 저장할 수 있어요.');
+      }
+      Navigator.pop(context);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final catalog = widget.catalogItem;
-    return PopScope(
-      canPop: !_saving,
-      child: AlertDialog(
-        title: const Text('자격증 등록'),
-        scrollable: true,
-        content: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_error case final error?) ErrorBanner(message: error),
-              TextFormField(
-                initialValue: catalog?.name,
-                readOnly: catalog != null,
-                maxLength: 120,
-                decoration: const InputDecoration(labelText: '자격증명'),
-                validator: (value) => value!.trim().isEmpty ? '자격증명을 입력해 주세요.' : null,
-                onSaved: (value) => _name = value!.trim(),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                initialValue: catalog?.category ?? '기타',
-                readOnly: catalog != null,
-                maxLength: 60,
-                decoration: const InputDecoration(labelText: '자격 구분'),
-                validator: (value) => value!.trim().isEmpty ? '자격 구분을 입력해 주세요.' : null,
-                onSaved: (value) => _category = value!.trim(),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                initialValue: (catalog?.difficultyScore ?? 1).toString(),
-                readOnly: catalog != null,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: '난이도 점수 (1~5)'),
-                validator: (value) {
-                  final score = double.tryParse(value!.trim());
-                  return score != null && score >= 1 && score <= 5
-                      ? null : '1~5 사이의 점수를 입력해 주세요.';
-                },
-                onSaved: (value) => _difficulty = double.parse(value!.trim()),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                decoration: const InputDecoration(
-                  labelText: '취득일 (선택)',
-                  hintText: 'YYYY-MM-DD',
-                ),
-                validator: (value) {
-                  final date = value!.trim();
-                  if (date.isEmpty) return null;
-                  final parsed = DateTime.tryParse(date);
-                  return RegExp(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}$').hasMatch(date) &&
-                          !date.startsWith('0000') &&
-                          (parsed?.toIso8601String().startsWith('${date}T') ?? false)
-                      ? null
-                      : '취득일을 YYYY-MM-DD 형식으로 확인해 주세요.';
-                },
-                onSaved: (value) {
-                  final date = value!.trim();
-                  _acquiredAt = date.isEmpty ? null : date;
-                },
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => Form(
+    key: _form,
+    child: SectionPage(
+      title: '프로필·학적 정보 수정',
+      topSpacing: 42,
+      bottom: FilledButton(
+        onPressed: _busy ? null : _save,
+        child: Text(_busy ? '저장 중…' : '저장'),
+      ),
+      children: [
+        TextFormField(
+          controller: _name,
+          maxLength: 100,
+          decoration: const InputDecoration(labelText: '닉네임'),
+          validator: (value) => value!.trim().isEmpty ? '닉네임을 입력해 주세요.' : null,
         ),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: const Text('등록'),
+        const SizedBox(height: 8),
+        sectionNote('학교·학과를 누르면 검색해서 변경할 수 있어요.'),
+        _profileRow(
+          '학교 · 캠퍼스',
+          _chooseSchool,
+          description: _schoolLabel(_school),
+        ),
+        TextFormField(
+          controller: _department,
+          maxLength: 100,
+          decoration: const InputDecoration(labelText: '학과 · 학부 · 전공'),
+          validator: (value) =>
+              _school != widget.appState.me?.school && value!.trim().isEmpty
+              ? '학과를 입력해 주세요.'
+              : null,
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<int>(
+          initialValue: _grade,
+          decoration: const InputDecoration(labelText: '학년'),
+          items: [
+            for (final grade in {
+              ...List.generate(6, (index) => index + 1),
+              ?_grade,
+            })
+              DropdownMenuItem(value: grade, child: Text('$grade학년')),
+          ],
+          onChanged: (value) => setState(() => _grade = value),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _academic,
+          decoration: const InputDecoration(labelText: '학적 상태'),
+          items: [
+            for (final entry in _academicStatusLabels.entries)
+              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+          ],
+          onChanged: (value) => setState(() => _academic = value),
+        ),
+        _profileRow(
+          '전문 분야 편집',
+          _chooseRole,
+          description: _role ?? '전문 분야를 선택해 주세요.',
+        ),
+        if (widget.demoState case final demo?) ...[
+          _profileRow(
+            '계정 정보',
+            () => openSection<void>(
+              context,
+              _ProfileAccount(app: widget.appState, demo: demo),
+            ),
           ),
         ],
-      ),
+        if (_school != widget.appState.me?.school)
+          sectionNote('학교 인증을 완료한 계정은 새 학교 증빙을 제출해야 해요.'),
+        if (_error case final error?) ...[
+          const SizedBox(height: 12),
+          ErrorBanner(message: error),
+        ],
+      ],
+    ),
+  );
+}
+
+class _SchoolPicker extends StatefulWidget {
+  const _SchoolPicker({required this.current});
+  final String? current;
+  @override
+  State<_SchoolPicker> createState() => _SchoolPickerState();
+}
+
+class _SchoolPickerState extends State<_SchoolPicker> {
+  String _query = '';
+  String? _selected;
+  @override
+  Widget build(BuildContext context) {
+    final schools = {...AppConfig.serverSchools, ?widget.current};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          decoration: const InputDecoration(hintText: '학교 이름을 검색해 주세요'),
+          onChanged: (value) => setState(() {
+            _query = value.trim().toLowerCase();
+            _selected = null;
+          }),
+        ),
+        const SizedBox(height: 8),
+        for (final school in schools.where(
+          (school) => _schoolLabel(school).toLowerCase().contains(_query),
+        ))
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(_schoolLabel(school)),
+            trailing: Icon(
+              _selected == school
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off,
+            ),
+            onTap: () => setState(() => _selected = school),
+          ),
+        if (_selected case final selected?) ...[
+          const SizedBox(height: 8),
+          sectionBlock('소속 선택 완료', _schoolLabel(selected)),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, selected),
+            child: const Text('이 정보로 계속'),
+          ),
+        ],
+      ],
     );
   }
 }
 
-/// 학교 인증 신청 및 이력 화면 (흑·백 와이어프레임 일관 스타일)
+class _ProfileAccount extends StatelessWidget {
+  const _ProfileAccount({required this.app, required this.demo});
+  final AppState app;
+  final DemoUiState demo;
+  @override
+  Widget build(BuildContext context) => SectionPage(
+    title: '계정 정보',
+    children: [
+      sectionBlock('로그인 이메일', app.me?.email ?? '—'),
+      _profileRow(
+        '비밀번호 변경',
+        () => openSection<void>(
+          context,
+          SettingsDetailScreen(
+            title: '비밀번호 변경',
+            appState: app,
+            demoState: demo,
+          ),
+        ),
+      ),
+      _profileRow(
+        '알림·공개 범위 설정',
+        () => openSection<void>(
+          context,
+          SectionPage(
+            title: '알림·공개 범위 설정',
+            children: [
+              sectionBlock('알림 설정', '매칭·프로젝트 알림은 선택 항목이에요.'),
+              _profileRow(
+                '알림 설정',
+                () => openSection<void>(
+                  context,
+                  SettingsDetailScreen(
+                    title: '알림 설정',
+                    appState: app,
+                    demoState: demo,
+                  ),
+                ),
+              ),
+              if (app.me case final profile?)
+                _profileRow(
+                  '공개 범위',
+                  () => openSection<void>(
+                    context,
+                    ProfilePrivacyScreen(demoState: demo, profile: profile),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      sectionNote('닉네임과 학적 정보는 프로필 수정에서 관리해요.'),
+    ],
+  );
+}
+
+class _PrimaryRoleEditor extends StatefulWidget {
+  const _PrimaryRoleEditor({required this.current});
+  final String? current;
+  @override
+  State<_PrimaryRoleEditor> createState() => _PrimaryRoleEditorState();
+}
+
+class _PrimaryRoleEditorState extends State<_PrimaryRoleEditor> {
+  late String? _role = widget.current;
+  @override
+  Widget build(BuildContext context) => SectionPage(
+    title: '전문 분야 편집',
+    bottom: FilledButton(
+      onPressed: _role == null ? null : () => Navigator.pop(context, _role),
+      child: const Text('저장'),
+    ),
+    children: [
+      sectionNote('대표 전문 분야 키워드 · 1개 선택'),
+      const SizedBox(height: 8),
+      for (final role in AppConfig.primaryRoles)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(role),
+          trailing: Icon(
+            role == _role ? Icons.radio_button_checked : Icons.radio_button_off,
+          ),
+          onTap: () => setState(() => _role = role),
+        ),
+    ],
+  );
+}
+
 class SchoolVerificationScreen extends StatefulWidget {
-  const SchoolVerificationScreen({super.key, required this.appState});
-
+  const SchoolVerificationScreen({
+    super.key,
+    required this.appState,
+    this.demoState,
+    this.initialSchool,
+    this.affiliationChange = false,
+  });
   final AppState appState;
-
+  final DemoUiState? demoState;
+  final String? initialSchool;
+  final bool affiliationChange;
   @override
   State<SchoolVerificationScreen> createState() =>
       _SchoolVerificationScreenState();
 }
 
 class _SchoolVerificationScreenState extends State<SchoolVerificationScreen> {
-  String _selectedSchool = AppConfig.serverSchools.first;
-  PickedFileData? _pickedFile;
-  bool _submitting = false;
+  late String _school =
+      widget.initialSchool ??
+      (AppConfig.serverSchools.contains(widget.appState.me?.school)
+          ? widget.appState.me!.school!
+          : AppConfig.serverSchools.first);
+  PickedFileData? _file;
+  bool _busy = false;
+  String? _error;
+  String? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      await widget.appState.loadSchoolVerifications();
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    }
+  }
+
+  Future<void> _attach() async {
+    final method = await showFigmaBottomSheet<String>(
+      context: context,
+      title: '사진 선택',
+      subtitle: '학생증이나 합격증을 가져올 방법을 골라 주세요.',
+      builder: (context) => Column(
+        children: [
+          for (final label in ['사진 보관함', '사진 촬영', '파일 선택'])
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(label),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pop(context, label),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || method == null) return;
+    final file = await showFigmaBottomSheet<PickedFileData>(
+      context: context,
+      title: method,
+      builder: (context) => SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: () async {
+            final selected = await pickLocalFile(
+              accept: method == '파일 선택' ? 'image/*,.pdf' : 'image/*',
+            );
+            if (context.mounted && selected != null) {
+              Navigator.pop(context, selected);
+            }
+          },
+          child: Text(method == '사진 촬영' ? '촬영한 사진 선택' : '자료 선택'),
+        ),
+      ),
+    );
+    if (!mounted || file == null) return;
+    if (file.bytes.isEmpty || file.bytes.length > 2 * 1024 * 1024) {
+      setState(() => _error = '증빙 파일은 1바이트 이상 2MB 이하여야 해요.');
+      return;
+    }
+    setState(() {
+      _file = file;
+      _error = null;
+      _notice = null;
+    });
+  }
+
+  Future<void> _submit() async {
+    final file = _file;
+    if (_busy || file == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.appState.submitSchoolVerification(
+        school: _school,
+        evidenceBase64: base64Encode(file.bytes),
+      );
+      if (!mounted) return;
+      if (widget.affiliationChange) {
+        Navigator.pop(context, true);
+      } else {
+        setState(() {
+          _file = null;
+          _notice = '학교 인증 신청을 접수했어요.';
+        });
+      }
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.appState,
+    builder: (context, _) {
+      final file = _file;
+      final requests = widget.appState.schoolVerifications;
+      return SectionPage(
+        title: file == null ? '학교 인증을 진행해 주세요' : '인증 자료 첨부 완료',
+        backLabel: widget.affiliationChange ? '학교·학과 변경' : '마이페이지',
+        bottom: FilledButton(
+          onPressed: _busy || file == null ? null : _submit,
+          child: Text(
+            _busy
+                ? '요청 중…'
+                : widget.affiliationChange
+                ? '인증 요청하고 저장'
+                : '인증 요청하기',
+          ),
+        ),
+        children: [
+          if (file == null) ...[
+            sectionBlock('학생증 또는 합격증', '민감한 개인정보는 가린 뒤 업로드해 주세요.'),
+            const SizedBox(height: 10),
+            OutlinedButton(onPressed: _attach, child: const Text('파일 선택')),
+          ] else ...[
+            sectionBlock('첨부 완료', '${file.name} · 선택한 자료 1개'),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: _busy ? null : () => setState(() => _file = null),
+                  child: const Text('첨부 삭제'),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : _attach,
+                  child: const Text('다른 자료 선택'),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _school,
+            decoration: const InputDecoration(labelText: '학교'),
+            items: [
+              ...{...AppConfig.serverSchools, _school}.map(
+                (school) => DropdownMenuItem(
+                  value: school,
+                  child: Text(_schoolLabel(school)),
+                ),
+              ),
+            ],
+            onChanged: widget.affiliationChange || _busy
+                ? null
+                : (value) {
+                    if (value != null) setState(() => _school = value);
+                  },
+          ),
+          const SizedBox(height: 12),
+          sectionBlock('인증 안내', '운영자가 인증 자료를 확인해요. 심사 상태는 신청 이력에서 볼 수 있어요.'),
+          if (_error case final error?) ...[
+            const SizedBox(height: 10),
+            ErrorBanner(message: error),
+          ],
+          if (_notice case final notice?) ...[
+            const SizedBox(height: 10),
+            sectionTitle(notice),
+          ],
+          if (!widget.affiliationChange) ...[
+            const SizedBox(height: 15),
+            sectionTitle('신청 이력'),
+            if (requests.isEmpty) sectionNote('학교 인증 이력이 없어요.'),
+            for (final request in requests)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(_schoolLabel(request.school)),
+                subtitle: sectionNote(
+                  [
+                    '${formatDateTime(request.requestedAt)} · ${statusLabel(request.status)}',
+                    ?request.reviewNote,
+                  ].join('\n'),
+                ),
+                trailing: IconButton(
+                  tooltip: '증빙 내려받기',
+                  icon: const Icon(Icons.download_outlined),
+                  onPressed: () async {
+                    try {
+                      final bytes = await widget.appState.downloadEvidence(
+                        request.verificationId,
+                      );
+                      triggerBytesDownload(
+                        bytes,
+                        'school-evidence-${request.verificationId}.bin',
+                      );
+                    } on ApiException catch (error) {
+                      if (context.mounted) {
+                        showAppSnackBar(context, error.message, isError: true);
+                      }
+                    }
+                  },
+                ),
+              ),
+          ],
+        ],
+      );
+    },
+  );
+}
+
+class PortfolioScreen extends StatefulWidget {
+  const PortfolioScreen({
+    super.key,
+    required this.appState,
+    required this.demoState,
+  });
+  final AppState appState;
+  final DemoUiState demoState;
+  @override
+  State<PortfolioScreen> createState() => _PortfolioScreenState();
+}
+
+class _PortfolioScreenState extends State<PortfolioScreen> {
+  late final _bio = TextEditingController(text: widget.appState.me?.bio);
+  bool _saving = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    final current = widget.appState.me?.school;
-    if (current != null && AppConfig.serverSchools.contains(current)) {
-      _selectedSchool = current;
-    }
-    widget.appState.loadSchoolVerifications();
+    _loadActivities();
   }
 
-  Future<void> _pickFile() async {
-    final file = await pickLocalFile();
-    if (file == null) return;
-    if (file.bytes.isEmpty || file.bytes.length > 2 * 1024 * 1024) {
-      setState(() => _error = '증빙 파일은 1바이트 이상 2MiB 이하여야 합니다.');
-      return;
-    }
-    setState(() {
-      _pickedFile = file;
-      _error = null;
-    });
-  }
-
-  Future<void> _submit() async {
-    if (_submitting) return;
-    if (_pickedFile == null) {
-      setState(() => _error = '먼저 증빙 파일을 선택해 주세요.');
-      return;
-    }
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
+  Future<void> _loadActivities() async {
     try {
-      final b64 = base64Encode(_pickedFile!.bytes);
-      await widget.appState.submitSchoolVerification(
-        school: _selectedSchool,
-        evidenceBase64: b64,
-      );
-      if (!mounted) return;
-      setState(() => _pickedFile = null);
-      showAppSnackBar(context, '학교 인증 신청이 접수되었습니다.');
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
-  }
-
-  Future<void> _downloadEvidence(String verificationId) async {
-    try {
-      final bytes = await widget.appState.downloadEvidence(verificationId);
-      triggerBytesDownload(bytes, 'school-evidence-$verificationId.bin');
-      if (mounted) {
-        showAppSnackBar(context, '증빙 파일(${bytes.length} bytes)을 내려받았습니다.');
-      }
-    } on ApiException catch (e) {
-      if (mounted) showAppSnackBar(context, e.message, isError: true);
+      await widget.appState.loadPortfolio();
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.appState,
-      builder: (context, _) {
-        final list = widget.appState.schoolVerifications;
-        return Scaffold(
-          appBar: AppBar(title: const Text('학교 인증')),
-          body: ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              if (_error != null) ...[
-                ErrorBanner(
-                  message: _error!,
-                  onDismiss: () => setState(() => _error = null),
-                ),
-                const SizedBox(height: 12),
-              ],
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SectionHeader(title: '학교 인증 신청'),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _selectedSchool,
-                        decoration: const InputDecoration(labelText: '학교'),
-                        items: AppConfig.serverSchools
-                            .map(
-                              (s) => DropdownMenuItem(
-                                value: s,
-                                child: Text(AppConfig.serverSchoolLabels[s] ?? s),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setState(() => _selectedSchool = v);
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton(
-                        onPressed: _pickFile,
-                        child: Text(
-                          _pickedFile == null
-                              ? '파일 선택 (학생증 또는 합격증)'
-                              : '${_pickedFile!.name} (${_pickedFile!.bytes.length} B)',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      FilledButton(
-                        onPressed: _submitting ? null : _submit,
-                        child: _submitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('인증 요청하기'),
-                      ),
-                    ],
-                  ),
+  void dispose() {
+    _bio.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final bio = _bio.text.trim();
+    if (bio == (widget.appState.me?.bio ?? '')) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.appState.updateProfile({'bio': bio.isEmpty ? null : bio});
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _editRole() async {
+    final role = await openSection<String>(
+      context,
+      _PrimaryRoleEditor(current: widget.appState.me?.primaryRole),
+    );
+    if (!mounted || role == null || role == widget.appState.me?.primaryRole) {
+      return;
+    }
+    try {
+      await widget.appState.updateProfile({'primary_role': role});
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.appState, widget.demoState]),
+    builder: (context, _) {
+      final app = widget.appState;
+      final demo = widget.demoState;
+      return SectionPage(
+        title: '자기소개서 · 활동 이력',
+        bottom: FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? '저장 중…' : '저장'),
+        ),
+        children: [
+          sectionNote('튜토리얼에서 작성한 자기소개를 확인·수정해요.'),
+          const SizedBox(height: 14),
+          sectionTitle('자기소개글'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _bio,
+            maxLength: 8000,
+            minLines: 5,
+            maxLines: 10,
+            decoration: const InputDecoration(
+              hintText: '프로젝트에서 하고 싶은 일과 강점을 알려 주세요.',
+            ),
+          ),
+          const SizedBox(height: 12),
+          _profileRow(
+            '전문 분야 키워드 편집',
+            _editRole,
+            description: app.me?.primaryRole ?? '전문 분야 선택',
+          ),
+          const Divider(height: 16),
+          _profileRow(
+            '활동 이력',
+            () => openSection<void>(
+              context,
+              _ActivitiesScreen(app: app, demo: demo),
+            ),
+            description:
+                '등록한 활동 ${app.portfolioItems.length + demo.activityRecords.length}개 · 눌러서 추가·관리',
+          ),
+          const SizedBox(height: 10),
+          sectionNote('공개할 정보만 작성해 주세요.'),
+          if (_error case final error?) ...[
+            const SizedBox(height: 12),
+            ErrorBanner(message: error),
+          ],
+        ],
+      );
+    },
+  );
+}
+
+const _activityKinds = ['프로젝트', '공모전', '대외활동', '동아리', '인턴', '기타'];
+const _activityFields = [
+  '활동 종류',
+  '기간',
+  '맡은 역할',
+  '팀 구성',
+  '사용한 툴',
+  '기여 내용',
+  '결과 · 성과',
+];
+
+/// Reads the structured lines written by the activity editor and preserves
+/// plain-text portfolio entries created before that editor existed.
+Map<String, String> _activityDetails(PortfolioItem item) {
+  final separator = item.rawText.indexOf('\n\n');
+  final header = separator < 0
+      ? item.rawText
+      : item.rawText.substring(0, separator);
+  final details = <String, String>{};
+  for (final line in header.split('\n')) {
+    final split = line.indexOf(': ');
+    if (split < 0) continue;
+    final field = line.substring(0, split);
+    if (_activityFields.contains(field)) {
+      details[field] = line.substring(split + 2);
+    }
+  }
+  if (!_activityKinds.contains(details['활동 종류'])) {
+    return {
+      '설명': item.rawText,
+      if (item.normalizedText case final value?) ...{
+        '맡은 역할': value.role,
+        '기여 내용': value.contribution,
+        '결과 · 성과': value.result,
+      },
+    };
+  }
+  if (separator >= 0) details['설명'] = item.rawText.substring(separator + 2);
+  return details;
+}
+
+class _ActivitiesScreen extends StatefulWidget {
+  const _ActivitiesScreen({required this.app, required this.demo});
+  final AppState app;
+  final DemoUiState demo;
+  @override
+  State<_ActivitiesScreen> createState() => _ActivitiesScreenState();
+}
+
+class _ActivitiesScreenState extends State<_ActivitiesScreen> {
+  PortfolioItem? _recent;
+  String? _error;
+  bool _loading = true;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await widget.app.loadPortfolio();
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _add() async {
+    final item = await openSection<PortfolioItem>(
+      context,
+      _ActivityEditor(app: widget.app),
+    );
+    if (mounted && item != null) setState(() => _recent = item);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.app, widget.demo]),
+    builder: (context, _) {
+      final items = widget.app.portfolioItems;
+      final examples = widget.demo.activityRecords;
+      return SectionPage(
+        title: '활동 이력',
+        bottom: FilledButton(
+          onPressed: _add,
+          child: const Text('+ 활동 이력 추가하기'),
+        ),
+        children: [
+          sectionNote(
+            _recent == null ? '프로젝트, 공모전, 대외활동을 하나씩 추가해요.' : '활동 이력이 등록되었어요.',
+          ),
+          const SizedBox(height: 12),
+          sectionTitle('등록한 활동 ${items.length + examples.length}개'),
+          const SizedBox(height: 10),
+          if (_loading) const LinearProgressIndicator(),
+          if (_error case final error?)
+            ErrorBanner(message: error, onRetry: _load),
+          for (final item in items)
+            _activityCard(
+              _activityDetails(item)['활동 종류'] ?? '활동',
+              item.title,
+              [
+                _activityDetails(item)['기간'],
+                _activityDetails(item)['맡은 역할'],
+              ].nonNulls.where((value) => value.isNotEmpty).join(' · '),
+              () => openSection<void>(
+                context,
+                _ServerActivityDetail(app: widget.app, initial: item),
+              ),
+              recent: item.itemId == _recent?.itemId,
+            ),
+          for (final item in examples)
+            _activityCard(
+              item.kind,
+              item.title,
+              [
+                item.period,
+                item.role,
+              ].where((value) => value.isNotEmpty).join(' · '),
+              () => openSection<void>(
+                context,
+                SectionPage(
+                  title: '활동 상세',
+                  children: _activityContent(item.title, {
+                    '활동 종류': item.kind,
+                    '설명': item.description,
+                    '기간': item.period,
+                    '맡은 역할': item.role,
+                    '기여 내용': item.contribution,
+                    '결과 · 성과': item.result,
+                  }),
                 ),
               ),
-              const SizedBox(height: 16),
-              const SectionHeader(title: '신청 이력'),
-              const SizedBox(height: 8),
-              if (list.isEmpty)
-                const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Text(
-                      '학교 인증 이력이 없습니다.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                  ),
-                ),
-              for (final item in list) ...[
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                AppConfig.serverSchoolLabels[item.school] ??
-                                    item.school,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            StatusPill.fromStatus(item.status),
-                          ],
+            ),
+        ],
+      );
+    },
+  );
+}
+
+Widget _activityCard(
+  String kind,
+  String name,
+  String detail,
+  VoidCallback onTap, {
+  bool recent = false,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: 10),
+  child: FigmaCard(
+    onTap: onTap,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          children: [
+            FigmaTagPill(label: kind),
+            if (recent) const FigmaTagPill(label: '방금 추가', selected: true),
+          ],
+        ),
+        const SizedBox(height: 7),
+        sectionTitle(name),
+        if (detail.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          sectionNote(detail),
+        ],
+      ],
+    ),
+  ),
+);
+
+List<Widget> _activityContent(
+  String title,
+  Map<String, String> details, {
+  String? source,
+}) => [
+  if (details['활동 종류'] case final kind?)
+    Align(
+      alignment: Alignment.centerLeft,
+      child: FigmaTagPill(label: kind),
+    ),
+  const SizedBox(height: 10),
+  sectionTitle(title, size: 20),
+  const SizedBox(height: 14),
+  if (details['설명'] case final description? when description.isNotEmpty)
+    sectionBlock('어떤 활동이었나요?', description),
+  for (final name in _activityFields.skip(1))
+    if (details[name] case final value? when value.isNotEmpty)
+      Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            sectionTitle(name),
+            const SizedBox(height: 5),
+            Text(value),
+          ],
+        ),
+      ),
+  if (source != null && source.isNotEmpty) ...[
+    const SizedBox(height: 14),
+    sectionTitle('포트폴리오 링크'),
+    const SizedBox(height: 5),
+    SelectableText(source),
+  ],
+];
+
+class _ServerActivityDetail extends StatelessWidget {
+  const _ServerActivityDetail({required this.app, required this.initial});
+  final AppState app;
+  final PortfolioItem initial;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: app,
+    builder: (context, _) {
+      final item =
+          app.portfolioItems
+              .where((value) => value.itemId == initial.itemId)
+              .firstOrNull ??
+          initial;
+      return SectionPage(
+        title: '활동 상세',
+        bottom: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () async {
+                  final approved = await showDialog<bool>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('활동 이력을 삭제할까요?'),
+                      content: Text(item.title),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context, false),
+                          child: const Text('취소'),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '신청: ${formatDateTime(item.requestedAt)}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        if (item.reviewNote != null &&
-                            item.reviewNote!.isNotEmpty)
-                          Text(
-                            '메모: ${item.reviewNote}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        const SizedBox(height: 8),
-                        OutlinedButton(
-                          onPressed: () =>
-                              _downloadEvidence(item.verificationId),
-                          child: const Text('증빙 내려받기'),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(context, true),
+                          child: const Text('삭제'),
                         ),
                       ],
                     ),
+                  );
+                  if (approved != true || !context.mounted) return;
+                  try {
+                    await app.removePortfolioItem(item.itemId);
+                    if (context.mounted) Navigator.pop(context);
+                  } on ApiException catch (error) {
+                    if (context.mounted) {
+                      showAppSnackBar(context, error.message, isError: true);
+                    }
+                  }
+                },
+                child: const Text('삭제'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed: () => openSection<PortfolioItem>(
+                  context,
+                  _ActivityEditor(app: app, existing: item),
+                ),
+                child: const Text('수정하기'),
+              ),
+            ),
+          ],
+        ),
+        children: _activityContent(
+          item.title,
+          _activityDetails(item),
+          source: item.sourceFileRef,
+        ),
+      );
+    },
+  );
+}
+
+class _ActivityEditor extends StatefulWidget {
+  const _ActivityEditor({required this.app, this.existing});
+  final AppState app;
+  final PortfolioItem? existing;
+  @override
+  State<_ActivityEditor> createState() => _ActivityEditorState();
+}
+
+class _ActivityEditorState extends State<_ActivityEditor> {
+  final _form = GlobalKey<FormState>();
+  late final _details = widget.existing == null
+      ? <String, String>{}
+      : _activityDetails(widget.existing!);
+  late final _title = TextEditingController(text: widget.existing?.title);
+  late final _description = TextEditingController(text: _details['설명']);
+  late final _source = TextEditingController(
+    text: widget.existing?.sourceFileRef,
+  );
+  late final _inputs = {
+    for (final name in _activityFields.skip(1))
+      name: TextEditingController(text: _details[name]),
+  };
+  late String _kind = _details['활동 종류'] ?? _activityKinds.first;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final field in [_title, _description, _source, ..._inputs.values]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_form.currentState!.validate()) return;
+    final title = _title.text.trim();
+    final body = [
+      '활동 종류: $_kind',
+      for (final entry in _inputs.entries)
+        if (entry.value.text.trim().isNotEmpty)
+          '${entry.key}: ${entry.value.text.trim()}',
+      if (_description.text.trim().isNotEmpty) '\n${_description.text.trim()}',
+    ].join('\n');
+    if (body.runes.length > 8000) {
+      setState(() => _error = '활동 내용 전체를 8,000자 이하로 입력해 주세요.');
+      return;
+    }
+    final source = _source.text.trim();
+    final existing = widget.existing;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final item = existing == null
+          ? await widget.app.addPortfolioItem(
+              title: title,
+              rawText: body,
+              sourceFileRef: source.isEmpty ? null : source,
+            )
+          : await widget.app.editPortfolioItem(
+              itemId: existing.itemId,
+              patchFields: {
+                'title': title,
+                'raw_text': body,
+                'source_file_ref': source.isEmpty ? null : source,
+              },
+            );
+      if (mounted) Navigator.pop(context, item);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Form(
+    key: _form,
+    child: SectionPage(
+      title: widget.existing == null ? '활동 이력 추가' : '활동 이력 수정',
+      topSpacing: 36,
+      bottom: FilledButton(
+        onPressed: _saving ? null : _save,
+        child: Text(
+          _saving
+              ? '저장 중…'
+              : widget.existing == null
+              ? '등록하기'
+              : '수정하기',
+        ),
+      ),
+      children: [
+        sectionTitle('활동 종류'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final kind in _activityKinds)
+              FigmaTagPill(
+                label: kind,
+                selected: _kind == kind,
+                onTap: () => setState(() => _kind = kind),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        TextFormField(
+          controller: _title,
+          maxLength: 120,
+          decoration: const InputDecoration(labelText: '활동명'),
+          validator: (value) => value!.trim().isEmpty ? '활동명을 입력해 주세요.' : null,
+        ),
+        for (final entry in _inputs.entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: TextFormField(
+              controller: entry.value,
+              decoration: InputDecoration(
+                labelText: entry.key == '결과 · 성과' ? '결과 · 성과 (선택)' : entry.key,
+                hintText: entry.key == '기간' ? '2025.09 ~ 2025.11' : null,
+              ),
+            ),
+          ),
+        TextField(
+          controller: _description,
+          minLines: 3,
+          maxLines: 6,
+          decoration: const InputDecoration(labelText: '활동 설명'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _source,
+          maxLength: 500,
+          decoration: const InputDecoration(labelText: '포트폴리오 링크 (선택)'),
+        ),
+        if (_error case final error?) ...[
+          const SizedBox(height: 10),
+          ErrorBanner(message: error),
+        ],
+      ],
+    ),
+  );
+}
+
+final _ratedTeams = Expando<Set<String>>();
+final _localRatings =
+    Expando<Map<String, Map<String, (int, Set<String>, String)>>>();
+
+class ProjectProgressScreen extends StatefulWidget {
+  const ProjectProgressScreen({
+    super.key,
+    required this.appState,
+    required this.demoState,
+  });
+  final AppState appState;
+  final DemoUiState demoState;
+
+  @override
+  State<ProjectProgressScreen> createState() => _ProjectProgressScreenState();
+}
+
+class _ProjectProgressScreenState extends State<ProjectProgressScreen> {
+  @override
+  Widget build(BuildContext context) {
+    final appState = widget.appState;
+    final demoState = widget.demoState;
+    return ListenableBuilder(
+      listenable: Listenable.merge([appState, demoState]),
+      builder: (context, _) {
+        final projects = demoState.localProjectProgress;
+        final completed = projects
+            .where((project) => project.isCompleted)
+            .toList();
+        final teams = appState.teams;
+        final rated = _ratedTeams[appState] ?? {};
+        return SectionPage(
+          title: '프로젝트 진행 기록',
+          children: [
+            sectionNote(
+              '참여 프로젝트 ${projects.length + teams.length} · 완료 프로젝트 ${completed.length}',
+            ),
+            const SizedBox(height: 15),
+            sectionTitle('진행 중'),
+            const SizedBox(height: 9),
+            for (final project in projects.where(
+              (project) => !project.isCompleted,
+            ))
+              _progressCard(
+                project.title,
+                '현재 ${project.memberCount}명 참여 중 · ${project.stageLabel}',
+                '팀원 평가는 프로젝트가 끝나면 열려요.',
+              ),
+            for (final team in teams)
+              _progressCard(
+                teamDisplayTitle(team),
+                '현재 ${team.members.length}명 참여 중 · 팀 확정',
+                rated.contains(team.teamId) ? '✓ 팀원 평가 완료' : '팀원 평가하기',
+                openRating: rated.contains(team.teamId)
+                    ? null
+                    : () async {
+                        await openSection<void>(
+                          context,
+                          TeamEvaluationScreen(
+                            appState: appState,
+                            demoState: demoState,
+                            team: team,
+                          ),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                openTeam: () => openSection<void>(
+                  context,
+                  TeamDetailScreen(
+                    appState: appState,
+                    teamId: team.teamId,
+                    demoState: demoState,
                   ),
                 ),
-                const SizedBox(height: 8),
-              ],
-            ],
-          ),
+              ),
+            const SizedBox(height: 6),
+            sectionTitle('완료'),
+            const SizedBox(height: 9),
+            for (final project in completed)
+              _progressCard(
+                project.title,
+                '팀원 ${project.memberCount}명 · ${project.stageLabel}',
+                project.evaluationDone ? '✓ 팀원 평가 완료' : '팀원 평가하기',
+                openRating: project.evaluationDone
+                    ? null
+                    : () => openSection<void>(
+                        context,
+                        TeamEvaluationScreen(
+                          appState: appState,
+                          demoState: demoState,
+                          project: project,
+                        ),
+                      ),
+              ),
+          ],
         );
       },
     );
   }
 }
 
-/// 검수자 학교 인증 심사 화면 (흑·백 와이어프레임 일관 스타일)
+Widget _progressCard(
+  String title,
+  String summary,
+  String action, {
+  VoidCallback? openRating,
+  VoidCallback? openTeam,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: 12),
+  child: FigmaCard(
+    onTap: openTeam,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        sectionTitle(title, size: 16),
+        const SizedBox(height: 5),
+        sectionNote(summary),
+        const SizedBox(height: 8),
+        if (openRating != null)
+          OutlinedButton(onPressed: openRating, child: Text(action))
+        else
+          sectionNote(action),
+      ],
+    ),
+  ),
+);
+
+class TeamEvaluationScreen extends StatefulWidget {
+  const TeamEvaluationScreen({
+    super.key,
+    required this.appState,
+    required this.demoState,
+    this.team,
+    this.project,
+  }) : assert(team != null || project != null);
+  final AppState appState;
+  final DemoUiState demoState;
+  final TeamView? team;
+  final LocalProjectProgress? project;
+  @override
+  State<TeamEvaluationScreen> createState() => _TeamEvaluationScreenState();
+}
+
+class _EvaluationDraft {
+  _EvaluationDraft(this.id, this.name, this.role);
+  final String id;
+  final String name;
+  final String role;
+  int score = 0;
+  final tags = <String>{};
+  String comment = '';
+  bool saved = false;
+}
+
+class _TeamEvaluationScreenState extends State<TeamEvaluationScreen> {
+  static const _tags = [
+    '약속을 잘 지켜요',
+    '소통이 빨라요',
+    '결과물 품질이 좋아요',
+    '아이디어가 좋아요',
+    '참여가 아쉬워요',
+  ];
+  late final List<_EvaluationDraft> _members;
+  bool _loading = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final team = widget.team;
+    final project = widget.project;
+    if (team != null) {
+      _members = [
+        for (final member in team.members.where(
+          (value) => value.userId != widget.appState.me?.userId,
+        ))
+          _EvaluationDraft(member.userId, member.name, '팀원'),
+      ];
+      _load();
+    } else {
+      const sample = [('캠퍼스메이커', '개발 · 프론트엔드'), ('기획하는토끼', '디자인 · UI/UX')];
+      _members = project!.id == 'project-service-contest'
+          ? [
+              for (final (name, role) in sample)
+                _EvaluationDraft(name, name, role),
+            ]
+          : [
+              for (final member in project.teammates)
+                _EvaluationDraft(member, member, '팀원'),
+            ];
+      final stored = _localRatings[widget.demoState]?[project.id] ?? {};
+      for (final draft in _members) {
+        final saved = stored[draft.id];
+        if (saved != null) {
+          draft.score = saved.$1;
+          draft.tags.addAll(saved.$2);
+          draft.comment = saved.$3;
+          draft.saved = true;
+        }
+      }
+    }
+  }
+
+  Future<void> _load() async {
+    final team = widget.team;
+    if (team == null || _loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final saved = await widget.appState.api.getTeamRatings(team.teamId);
+      if (!mounted) return;
+      setState(() {
+        for (final member in _members) {
+          final rating = saved
+              .where((item) => item.rateeUserId == member.id)
+              .firstOrNull;
+          if (rating != null) {
+            member.score = rating.score;
+            member.saved = true;
+          }
+        }
+        if (_members.isNotEmpty && _members.every((member) => member.saved)) {
+          (_ratedTeams[widget.appState] ??= {}).add(team.teamId);
+        }
+      });
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_busy ||
+        _members.isEmpty ||
+        _members.any((member) => member.score == 0)) {
+      return;
+    }
+    final project = widget.project;
+    final team = widget.team;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (project != null) {
+        (_localRatings[widget.demoState] ??= {})[project.id] = {
+          for (final member in _members)
+            member.id: (member.score, {...member.tags}, member.comment.trim()),
+        };
+        widget.demoState.markLocalProjectEvaluated(project.id);
+      } else if (team != null) {
+        for (final member in _members.where((member) => !member.saved)) {
+          final comment = [
+            ...member.tags,
+            member.comment.trim(),
+          ].where((text) => text.isNotEmpty).join(' · ');
+          if (comment.runes.length > 500) {
+            setState(
+              () =>
+                  _error = '${member.name}에게 남긴 태그와 코멘트를 합쳐 500자 이하로 입력해 주세요.',
+            );
+            return;
+          }
+          try {
+            await widget.appState.api.createTeamRating(
+              team.teamId,
+              member.id,
+              member.score,
+              comment,
+            );
+            member.saved = true;
+          } on ApiException catch (error) {
+            if (error.code != 'rating_already_submitted') rethrow;
+            member.saved = true;
+          }
+        }
+        (_ratedTeams[widget.appState] ??= {}).add(team.teamId);
+      }
+      if (mounted) {
+        showAppSnackBar(context, '팀원 평가를 제출했어요.');
+        Navigator.pop(context);
+      }
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _memberCard(_EvaluationDraft member) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: FigmaCard(
+      radius: 8,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: AppColors.avatarBg,
+                foregroundColor: Colors.white,
+                child: Text(member.name.characters.firstOrNull ?? '?'),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    sectionTitle(member.name, size: 14),
+                    sectionNote(member.role, size: 12),
+                  ],
+                ),
+              ),
+              if (member.saved) const FigmaTagPill(label: '제출 완료'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var score = 1; score <= 5; score++)
+                IconButton(
+                  tooltip: '$score점',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 33,
+                    minHeight: 38,
+                  ),
+                  onPressed: _busy || _loading || member.saved
+                      ? null
+                      : () => setState(() => member.score = score),
+                  icon: Icon(
+                    member.score >= score ? Icons.star : Icons.star_border,
+                    size: 23,
+                  ),
+                ),
+              const SizedBox(width: 6),
+              sectionTitle(member.score.toStringAsFixed(1), size: 13),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final tag in _tags)
+                FigmaTagPill(
+                  label: tag,
+                  selected: member.tags.contains(tag),
+                  onTap: _busy || _loading || member.saved
+                      ? null
+                      : () => setState(() {
+                          if (!member.tags.remove(tag)) member.tags.add(tag);
+                        }),
+                ),
+            ],
+          ),
+          if (!member.saved) ...[
+            const SizedBox(height: 9),
+            sectionNote('코멘트 (선택)', size: 12),
+            const SizedBox(height: 7),
+            TextFormField(
+              initialValue: member.comment,
+              enabled: !_busy && !_loading,
+              maxLength: 400,
+              minLines: 2,
+              maxLines: 4,
+              onChanged: (value) => member.comment = value,
+              decoration: const InputDecoration(
+                filled: true,
+                fillColor: AppColors.surfaceMuted,
+                hintText: '팀원에게 남기고 싶은 말을 적어 주세요.',
+                counterText: '',
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final completed =
+        _members.isNotEmpty && _members.every((member) => member.saved);
+    return PopScope(
+      canPop: !_busy,
+      child: SectionPage(
+        title: '팀원 평가',
+        bottom: FilledButton(
+          onPressed: completed
+              ? () => Navigator.pop(context)
+              : _loading ||
+                    _busy ||
+                    _members.isEmpty ||
+                    _members.any((member) => member.score == 0)
+              ? null
+              : _submit,
+          child: Text(
+            completed
+                ? '평가 완료 · 돌아가기'
+                : _busy
+                ? '제출 중…'
+                : '평가 제출하기',
+          ),
+        ),
+        children: [
+          sectionTitle(
+            widget.project?.title ?? teamDisplayTitle(widget.team!),
+            size: 16,
+          ),
+          const SizedBox(height: 10),
+          sectionNote('평가는 경험치에 반영돼요. 팀원마다 별점과 피드백을 남길 수 있어요.', size: 12),
+          const SizedBox(height: 12),
+          if (_error case final error?) ...[
+            ErrorBanner(message: error, onRetry: _load),
+            const SizedBox(height: 10),
+          ],
+          if (_loading) const LinearProgressIndicator(),
+          if (!_loading && _members.isEmpty) sectionNote('평가할 팀원이 없어요.'),
+          for (final member in _members) _memberCard(member),
+        ],
+      ),
+    );
+  }
+}
+
 class AdminVerificationScreen extends StatefulWidget {
   const AdminVerificationScreen({super.key, required this.appState});
-
   final AppState appState;
-
   @override
   State<AdminVerificationScreen> createState() =>
       _AdminVerificationScreenState();
 }
 
 class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
-  String _statusFilter = 'PENDING';
+  String _filter = 'PENDING';
+  String? _error;
   bool _loading = false;
 
   @override
@@ -1487,183 +2390,150 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      await widget.appState
-          .loadAdminSchoolVerifications(status: _statusFilter);
-    } on ApiException catch (e) {
-      if (mounted) showAppSnackBar(context, e.message, isError: true);
+      await widget.appState.loadAdminSchoolVerifications(status: _filter);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _decide(SchoolVerificationItem item, String decision) async {
-    String? note;
-    if (decision == 'REJECTED') {
-      final ctrl = TextEditingController();
-      final confirmed = await showDialog<bool>(
+  Future<void> _review(SchoolVerificationItem item, String status) async {
+    String? reason;
+    if (status == 'REJECTED') {
+      reason = await showDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('반려 사유 입력'),
-          content: TextField(
-            controller: ctrl,
-            decoration: const InputDecoration(hintText: '반려 사유를 입력하세요'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('반려 확정'),
-            ),
-          ],
+        builder: (_) => const _TextPrompt(
+          title: '반려 사유 입력',
+          label: '반려 사유',
+          confirm: '반려 확정',
         ),
       );
-      if (confirmed != true) return;
-      note = ctrl.text.trim();
+      if (!mounted || reason == null) return;
     }
-
+    if (_loading || !mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       await widget.appState.reviewSchoolVerification(
         verificationId: item.verificationId,
-        status: decision,
-        note: note,
-        reloadStatus: _statusFilter,
+        status: status,
+        note: reason,
+        reloadStatus: _filter,
       );
-      if (mounted) {
-        showAppSnackBar(context, '검수 결과(${statusLabel(decision)})를 저장했습니다.');
-      }
-    } on ApiException catch (e) {
-      if (mounted) showAppSnackBar(context, e.message, isError: true);
+      if (mounted) showAppSnackBar(context, '${statusLabel(status)} 처리했어요.');
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _download(SchoolVerificationItem item) async {
+    try {
+      final bytes = await widget.appState.downloadEvidence(item.verificationId);
+      triggerBytesDownload(bytes, 'evidence-${item.verificationId}.bin');
+    } on ApiException catch (error) {
+      if (mounted) showAppSnackBar(context, error.message, isError: true);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.appState,
-      builder: (context, _) {
-        final items = widget.appState.adminVerifications;
-        return Scaffold(
-          appBar: AppBar(title: const Text('검수자 학교 인증 심사')),
-          body: ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'PENDING', label: Text('대기')),
-                  ButtonSegment(value: 'APPROVED', label: Text('승인')),
-                  ButtonSegment(value: 'REJECTED', label: Text('반려')),
-                ],
-                selected: {_statusFilter},
-                onSelectionChanged: (s) {
-                  setState(() => _statusFilter = s.first);
-                  _load();
-                },
-              ),
-              const SizedBox(height: 12),
-              if (_loading)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.appState,
+    builder: (context, _) {
+      final app = widget.appState;
+      final items = app.adminVerifications.where(
+        (item) => item.status == _filter,
+      );
+      return SectionPage(
+        title: '검수자 학교 인증 심사',
+        children: [
+          if (app.me?.isReviewer != true)
+            const Text('검수자만 심사 화면을 열 수 있어요.')
+          else ...[
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final status in ['PENDING', 'APPROVED', 'REJECTED'])
+                  FigmaTagPill(
+                    label: statusLabel(status),
+                    selected: status == _filter,
+                    onTap: _loading
+                        ? null
+                        : () {
+                            setState(() => _filter = status);
+                            _load();
+                          },
                   ),
-                )
-              else if (items.isEmpty)
-                const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      '해당 상태의 학교 인증 신청이 없습니다.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                  ),
-                )
-              else
-                for (final item in items) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_loading) const LinearProgressIndicator(),
+            if (_error case final error?)
+              ErrorBanner(message: error, onRetry: _load),
+            if (!_loading && _error == null && items.isEmpty)
+              sectionNote('해당 상태의 학교 인증 신청이 없어요.'),
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: FigmaCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '학교: ${item.school}',
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              StatusPill.fromStatus(item.status),
-                            ],
+                          Expanded(
+                            child: sectionTitle(_schoolLabel(item.school)),
                           ),
-                          const SizedBox(height: 6),
-                          InfoKeyValueRow(label: '학생 ID', value: item.userId),
-                          InfoKeyValueRow(
-                            label: '신청 시각',
-                            value: formatDateTime(item.requestedAt),
-                          ),
-                          if (item.reviewNote != null)
-                            InfoKeyValueRow(
-                              label: '검수 메모',
-                              value: item.reviewNote!,
-                            ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              OutlinedButton(
-                                onPressed: () async {
-                                  try {
-                                    final bytes = await widget.appState
-                                        .downloadEvidence(item.verificationId);
-                                    triggerBytesDownload(
-                                      bytes,
-                                      'evidence-${item.verificationId}.bin',
-                                    );
-                                  } on ApiException catch (e) {
-                                    if (context.mounted) {
-                                      showAppSnackBar(
-                                        context,
-                                        e.message,
-                                        isError: true,
-                                      );
-                                    }
-                                  }
-                                },
-                                child: const Text('증빙 보기'),
-                              ),
-                              if (item.status == 'PENDING') ...[
-                                FilledButton(
-                                  onPressed: () => _decide(item, 'APPROVED'),
-                                  child: const Text('승인'),
-                                ),
-                                OutlinedButton(
-                                  onPressed: () => _decide(item, 'REJECTED'),
-                                  child: const Text('반려'),
-                                ),
-                              ],
-                            ],
-                          ),
+                          StatusPill.fromStatus(item.status),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 6),
+                      sectionNote('신청자 · ${item.userId}'),
+                      sectionNote('신청일 · ${formatDateTime(item.requestedAt)}'),
+                      if (item.reviewNote case final note?)
+                        sectionNote('심사 메모 · $note'),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton(
+                            onPressed: () => _download(item),
+                            child: const Text('증빙 보기'),
+                          ),
+                          if (item.status == 'PENDING') ...[
+                            OutlinedButton(
+                              onPressed: _loading
+                                  ? null
+                                  : () => _review(item, 'REJECTED'),
+                              child: const Text('반려'),
+                            ),
+                            FilledButton(
+                              onPressed: _loading
+                                  ? null
+                                  : () => _review(item, 'APPROVED'),
+                              child: const Text('승인'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                ],
-            ],
-          ),
-        );
-      },
-    );
-  }
+                ),
+              ),
+          ],
+        ],
+      );
+    },
+  );
 }

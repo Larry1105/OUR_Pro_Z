@@ -1,334 +1,284 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/formatters.dart';
+import '../models/demo_models.dart';
 import '../state/app_state.dart';
+import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
-import 'friends_screen.dart';
-import 'invites_screen.dart';
 import 'notifications_screen.dart';
+import 'onboarding_screen.dart';
 import 'proposal_screen.dart';
 import 'teams_screen.dart';
 
-/// Figma 12 홈 화면 (흑·백 와이어프레임 기준)
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     required this.appState,
     required this.onSelectTab,
+    this.demoState,
+    this.onOpenOnboarding,
   });
 
+  static final _tabSelectors = Expando<ValueChanged<int>>();
+
+  static ValueChanged<int>? tabSelectorFor(AppState appState) =>
+      _tabSelectors[appState];
+
   final AppState appState;
-  final void Function(int tabIndex) onSelectTab;
+  final ValueChanged<int> onSelectTab;
+  final DemoUiState? demoState;
+  final VoidCallback? onOpenOnboarding;
 
   @override
   Widget build(BuildContext context) {
+    _tabSelectors[appState] = onSelectTab;
+    if (demoState case final demo?) {
+      OnboardingScreen.bindDemoState(appState, demo);
+    }
+    final demo = OnboardingScreen.demoStateFor(appState);
     return AnimatedBuilder(
-      animation: appState,
+      animation: Listenable.merge([
+        appState,
+        demo,
+        NotificationsScreen.readStateFor(appState),
+      ]),
       builder: (context, _) {
         final me = appState.me;
-        if (me == null) {
-          return const Center(child: CircularProgressIndicator());
+        if (me == null) return const Center(child: CircularProgressIndicator());
+        final teams = [...appState.teams]
+          ..sort((a, b) => b.confirmedAt.compareTo(a.confirmedAt));
+        final idea = demo.projectIdeas.firstOrNull;
+        final proposalId = appState.activeRequest?.proposalId;
+        final unread =
+            NotificationsScreen.hasUnread(appState) ||
+            demo.unreadLocalNotificationsCount > 0;
+
+        Future<void> openIdea(ProjectIdea idea) async {
+          final selected = await Navigator.of(context).push<ProjectIdea>(
+            MaterialPageRoute(
+              builder: (_) => ProjectIdeaDetailScreen(idea: idea),
+            ),
+          );
+          if (context.mounted && selected != null) {
+            demo.setPendingMatchingIdea(selected);
+            onSelectTab(1);
+          }
         }
-        final activeReq = appState.activeRequest;
-        final pendingFriends = appState.pendingIncomingFriendsCount;
-        final pendingInvites = appState.pendingIncomingInvitesCount;
-        final teams = appState.teams;
-        final notifications = appState.notifications;
 
         return Column(
           children: [
-            WireframeTabHeader(
+            FigmaTabHeader(
               title: '홈',
-              subtitle: '함께할 팀원을 찾아보세요',
-              trailing: TextButton(
+              trailing: IconButton(
                 key: const Key('appbar-notifications-button'),
+                tooltip: unread ? '읽지 않은 알림' : '알림',
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => NotificationsScreen(appState: appState),
+                    builder: (_) => NotificationsScreen(
+                      appState: appState,
+                      demoState: demo,
+                      onSelectTab: onSelectTab,
+                    ),
                   ),
                 ),
-                child: Text(
-                  notifications.isEmpty ? '알림' : '알림 ${notifications.length}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const Icon(Icons.notifications_none_outlined, size: 24),
+                    if (unread)
+                      Positioned(
+                        top: -3,
+                        right: -3,
+                        child: Container(
+                          width: 5,
+                          height: 5,
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () => appState.refreshDashboard(),
+                onRefresh: appState.refreshDashboard,
                 child: ListView(
-                  padding: const EdgeInsets.all(18),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 36, 20, 20),
                   children: [
-                    // Hero intro card matching Figma 12
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.border),
-                      ),
+                    FigmaMutedBox(
+                      bordered: true,
+                      padding: const EdgeInsets.all(18),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '${me.name}님, 반가워요',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
+                          Text('${me.name}님, 반가워요', style: _muted),
+                          const SizedBox(height: 8),
                           const Text(
                             '첫 프로젝트를 함께할\n팀원을 만나보세요',
                             style: TextStyle(
-                              fontSize: 18,
+                              fontSize: 23,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                              height: 1.35,
+                              height: 1.5,
                             ),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 4),
                           InkWell(
                             key: const Key('home-go-matching-button'),
                             onTap: () {
-                              if (activeReq?.proposalId != null) {
+                              if (proposalId == null) {
+                                onSelectTab(1);
+                              } else {
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) => ProposalScreen(
                                       appState: appState,
-                                      proposalId: activeReq!.proposalId!,
+                                      proposalId: proposalId,
+                                      demoState: demo,
+                                      onSelectTab: onSelectTab,
                                     ),
                                   ),
                                 );
-                              } else {
-                                onSelectTab(1);
                               }
                             },
-                            child: Text(
-                              activeReq == null
-                                  ? '내 조건으로 매칭 시작하기 →'
-                                  : (activeReq.proposalId != null
-                                      ? '도착한 매칭 제안 확인하기 →'
-                                      : '진행 중인 매칭(${statusLabel(activeReq.status)}) 열기 →'),
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 4),
+                              child: Text(
+                                '나에게 맞는 팀원 추천받기 →',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 18),
-
-                    // Friends & Invites quick row (required by AGENT.md §2)
-                    SectionHeader(
-                      title: '친구 · 파티 초대',
-                      trailing: TextButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => FriendsScreen(appState: appState),
-                          ),
+                    if (me.bio?.trim().isNotEmpty != true) ...[
+                      const SizedBox(height: 12),
+                      FigmaMutedBox(
+                        onTap: () => onSelectTab(4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
                         ),
-                        child: const Text('친구 관리 →'),
+                        child: const Text(
+                          '팀원에게 보여줄 자기소개 작성하기 →',
+                          style: _muted,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            key: const Key('home-friends-card'),
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => FriendsScreen(appState: appState),
-                              ),
-                            ),
-                            child: Text(
-                              pendingFriends > 0
-                                  ? '친구 관리 ($pendingFriends)'
-                                  : '친구 관리',
-                            ),
-                          ),
+                    ],
+                    const SizedBox(height: 14),
+                    FigmaCard(
+                      key: const Key('home-teams-card'),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              TeamsScreen(appState: appState, demoState: demo),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            key: const Key('home-invites-card'),
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => InvitesScreen(appState: appState),
-                              ),
-                            ),
-                            child: Text(
-                              pendingInvites > 0
-                                  ? '받은 파티 초대 ($pendingInvites)'
-                                  : '받은 파티 초대',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Recommended / Active matching status
-                    SectionHeader(
-                      title: '추천 프로젝트 · 매칭',
-                      trailing: TextButton(
-                        onPressed: () => onSelectTab(1),
-                        child: const Text('전체 보기 →'),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Card(
-                      child: ListTile(
-                        title: const Text(
-                          '캠퍼스 생활 서비스 만들기',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: Text(
-                          activeReq != null
-                              ? '현재 매칭 상태: ${statusLabel(activeReq.status)} · 파티 ${activeReq.memberIds.length}명'
-                              : '관심 키워드 campus-map · 목표 4명',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Text(
-                          '자세히 →',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onTap: () => onSelectTab(1),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Card(
-                      child: ListTile(
-                        title: const Text(
-                          '대학생 공모전 팀원 모집',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: const Text(
-                          '공모전 일정·커뮤니티 시연 게시판에서 팀원 탐색',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Text(
-                          '자세히 →',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onTap: () => onSelectTab(2),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // My Team Chat / Confirmed Teams
-                    SectionHeader(
-                      title: '나의 팀 채팅',
-                      trailing: TextButton(
-                        key: const Key('home-teams-card'),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TeamsScreen(appState: appState),
-                          ),
-                        ),
-                        child: Text('${teams.length}개'),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    if (teams.isEmpty)
-                      Card(
-                        child: ListTile(
-                          title: const Text(
-                            '아직 확정된 팀이 없습니다',
-                            style: TextStyle(fontSize: 13),
-                          ),
-                          subtitle: const Text(
-                            '매칭 제안에 모든 대표가 수락하면 팀이 생성됩니다.',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          onTap: () => onSelectTab(1),
-                        ),
-                      )
-                    else
-                      for (final team in teams.take(2)) ...[
-                        Card(
-                          child: ListTile(
-                            title: Text(
-                              team.keywords.isEmpty
-                                  ? '확정 팀 ${formatShortId(team.teamId)}'
-                                  : '#${team.keywords.join(" #")}',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            subtitle: Text(
-                              '팀원 ${team.members.length}명 (${team.members.map((m) => m.name).join(", ")})',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            trailing: const Text(
-                              '열기 →',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => TeamDetailScreen(
-                                  appState: appState,
-                                  teamId: team.teamId,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  '나의 팀 채팅',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
-                            ),
+                              Text('${teams.length}개', style: _muted),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                      ],
-                    const SizedBox(height: 16),
-
-                    // Collapsible demo info (IDs, score, quick logout)
+                          const SizedBox(height: 6),
+                          Text(
+                            teams.isEmpty
+                                ? '확정된 팀과 참여 제안을 확인해 보세요. →'
+                                : '${teamDisplayTitle(teams.first)} · 새 메시지 확인 →',
+                            style: _muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (idea != null) ...[
+                      _HomeHeading(
+                        title: '프로젝트 아이디어',
+                        action: '추천 받기 →',
+                        onTap: () async {
+                          final picked = await Navigator.of(context)
+                              .push<ProjectIdea>(
+                                MaterialPageRoute(
+                                  builder: (_) => ProjectIdeasScreen(
+                                    ideas: demo.projectIdeas,
+                                  ),
+                                ),
+                              );
+                          if (context.mounted && picked != null) {
+                            demo.setPendingMatchingIdea(picked);
+                            onSelectTab(1);
+                          }
+                        },
+                      ),
+                      _FeatureCard(
+                        title: idea.title,
+                        body: '관심 분야 · 서비스 기획과 잘 맞는 아이디어예요.',
+                        tags: const ['기획', '디자인', '대학생활'],
+                        onTap: () => openIdea(idea),
+                      ),
+                    ],
+                    _HomeHeading(
+                      title: '추천 공모전',
+                      action: '캘린더에서 보기 →',
+                      onTap: () => onSelectTab(3),
+                    ),
+                    for (final (badge, title, body, tags)
+                        in _contestPreviews) ...[
+                      _FeatureCard(
+                        badge: badge,
+                        title: title,
+                        body: body,
+                        tags: tags,
+                        onTap: () => onSelectTab(3),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     CollapsibleDemoInfo(
-                      title: '시연 정보 · 내 계정 (${me.name})',
+                      title: '개발용',
                       children: [
-                        InfoKeyValueRow(
-                          label: '학교/전공',
-                          value:
-                              '${me.school ?? "-"} · ${me.department ?? "-"} · ${me.grade ?? "-"}학년',
+                        SelectableText('user_id: ${me.userId}'),
+                        if (appState.activeRequest case final request?)
+                          SelectableText('request_id: ${request.requestId}'),
+                        if (proposalId != null)
+                          SelectableText('proposal_id: $proposalId'),
+                        for (final team in teams)
+                          SelectableText('team_id: ${team.teamId}'),
+                        TextButton(
+                          onPressed:
+                              onOpenOnboarding ??
+                              () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => OnboardingScreen(
+                                      demoState: demo,
+                                      appState: appState,
+                                    ),
+                                  ),
+                                );
+                              },
+                          child: const Text('온보딩 다시 보기'),
                         ),
-                        InfoKeyValueRow(
-                          label: '친구 코드',
-                          value: me.friendCode,
-                        ),
-                        InfoKeyValueRow(
-                          label: '개인 점수',
-                          value:
-                              '${me.personalScore.toStringAsFixed(0)}점 · 별점 ${me.peerRating == null ? "평가 없음" : me.peerRating!.toStringAsFixed(1)}',
-                        ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: OutlinedButton(
-                            key: const Key('appbar-logout-button'),
-                            onPressed: () => appState.logout(),
-                            child: const Text('로그아웃 / 계정 전환'),
-                          ),
+                        TextButton(
+                          onPressed: appState.logout,
+                          child: const Text('로그아웃'),
                         ),
                       ],
                     ),
@@ -341,4 +291,229 @@ class HomeScreen extends StatelessWidget {
       },
     );
   }
+}
+
+const _muted = TextStyle(
+  fontSize: 12,
+  color: AppColors.textSecondary,
+  height: 1.45,
+);
+const _contestPreviews = [
+  (
+    '활동 기반 추천',
+    '대학생 서비스 아이디어 공모전',
+    '대학생활의 문제를 해결할 아이디어를 제안해요.',
+    ['기획', '개발', '공모전'],
+  ),
+  (
+    '스크랩한 공모전과 비슷해요',
+    '캠퍼스 디자인 공모전',
+    '대학생활을 더 편리하게 만드는 디자인을 제안해요.',
+    ['디자인', '대학생활', '공모전'],
+  ),
+  ('활동 기반 추천', '청년 영상 공모전', '우리 주변의 이야기를 영상으로 전해 보세요.', ['영상', '기획', '공모전']),
+];
+
+class _HomeHeading extends StatelessWidget {
+  const _HomeHeading({
+    required this.title,
+    required this.action,
+    required this.onTap,
+  });
+
+  final String title;
+  final String action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+      ),
+      TextButton(
+        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+        onPressed: onTap,
+        child: Text(action, style: _muted),
+      ),
+    ],
+  );
+}
+
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard({
+    required this.title,
+    required this.body,
+    required this.tags,
+    required this.onTap,
+    this.badge,
+  });
+
+  final String title;
+  final String body;
+  final List<String> tags;
+  final VoidCallback onTap;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) => FigmaCard(
+    onTap: onTap,
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (badge case final value?) ...[
+          FigmaDarkBadge(label: value),
+          const SizedBox(height: 8),
+        ],
+        Text(
+          title,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 7),
+        Text(body, style: _muted),
+        const SizedBox(height: 7),
+        Wrap(
+          spacing: 7,
+          runSpacing: 4,
+          children: [for (final tag in tags) FigmaTagPill(label: tag)],
+        ),
+      ],
+    ),
+  );
+}
+
+class ProjectIdeasScreen extends StatelessWidget {
+  const ProjectIdeasScreen({super.key, required this.ideas});
+
+  final List<ProjectIdea> ideas;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          const FigmaSubPageHeader(title: '프로젝트 아이디어 추천'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+              children: [
+                const Text(
+                  '관심 분야(서비스 기획, UI/UX)와 프로젝트 경험 2회를 참고해 골랐어요.',
+                  style: _muted,
+                ),
+                const SizedBox(height: 16),
+                for (final (index, idea) in ideas.indexed) ...[
+                  _FeatureCard(
+                    title: idea.title,
+                    body: idea.summary,
+                    tags: [
+                      switch (index) {
+                        0 => '관심 분야 일치',
+                        1 => '경험 활용',
+                        _ => 'UI/UX 강점',
+                      },
+                      index == 1 ? '난이도 하' : '난이도 중',
+                      idea.durationLabel,
+                    ],
+                    onTap: () async {
+                      final picked = await Navigator.of(context)
+                          .push<ProjectIdea>(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ProjectIdeaDetailScreen(idea: idea),
+                            ),
+                          );
+                      if (context.mounted && picked != null) {
+                        Navigator.pop(context, picked);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class ProjectIdeaDetailScreen extends StatelessWidget {
+  const ProjectIdeaDetailScreen({super.key, required this.idea});
+
+  final ProjectIdea idea;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const FigmaSubPageHeader(title: '추천 프로젝트'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 14),
+              children: [
+                Text(
+                  idea.title,
+                  style: const TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final tag in [...idea.tags, idea.durationLabel])
+                      FigmaTagPill(label: tag),
+                  ],
+                ),
+                for (final (label, text) in [
+                  ('추천 이유', idea.matchReason),
+                  ('프로젝트 설명', idea.description),
+                  (
+                    '추천 팀 구성',
+                    '${idea.recommendedRoles.join(' · ')} (${idea.teamSizeLabel})',
+                  ),
+                  (
+                    '함께 할 일',
+                    '사용자 조사와 문제 정의\n화면 설계와 프로토타입\n서비스 개발과 데이터 연동\n테스트 후 결과물과 포트폴리오 정리',
+                  ),
+                ]) ...[
+                  const SizedBox(height: 16),
+                  FigmaMutedBox(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(text, style: _muted),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+            child: FilledButton(
+              onPressed: () => Navigator.pop(context, idea),
+              child: const Text('이 아이디어로 매칭하기'),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

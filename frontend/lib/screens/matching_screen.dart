@@ -2,881 +2,1187 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
 import '../core/config.dart';
-import '../core/formatters.dart';
 import '../models/api_models.dart';
+import '../models/demo_models.dart';
 import '../state/app_state.dart';
+import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
-import 'friends_screen.dart';
-import 'invites_screen.dart';
+import 'home_screen.dart';
+import 'onboarding_screen.dart';
 import 'proposal_screen.dart';
-import 'teams_screen.dart';
 
-/// Figma 13 매칭 & 13-A 매칭 진행 중 (흑·백 와이어프레임 기준)
 class MatchingScreen extends StatefulWidget {
-  const MatchingScreen({super.key, required this.appState});
+  const MatchingScreen({
+    super.key,
+    required this.appState,
+    this.demoState,
+    this.onSelectTab,
+  });
 
   final AppState appState;
+  final DemoUiState? demoState;
+  final ValueChanged<int>? onSelectTab;
 
   @override
   State<MatchingScreen> createState() => _MatchingScreenState();
 }
 
 class _MatchingScreenState extends State<MatchingScreen> {
-  String _regionFilter = 'SAME_REGION';
-  final Set<int> _grades = {2, 3};
-  final List<String> _keywords = ['campus-map'];
-  final _keywordController = TextEditingController();
-  int _minTeamSize = 4;
-  int _maxTeamSize = 4;
-
-  final _extDeptController = TextEditingController();
-  String _extRole = '선택 안 함';
-  RangeValues _extScoreRange = const RangeValues(0, 100);
-  bool _showExtensionFields = false;
-
-  bool _submitting = false;
+  static const _allGrades = [1, 2, 3, 4, 5, 6];
+  static const _suggestedKeywords = ['모바일 앱', 'UX/UI', '사회 문제 해결'];
+  final _search = TextEditingController();
+  final _keywords = <String>{..._suggestedKeywords};
+  final _regions = <String>{};
+  final _departments = <String>{};
+  final _neededRoles = <String>{};
+  final _grades = <int>{};
+  RangeValues _size = const RangeValues(3, 5);
+  RangeValues _score = const RangeValues(0, 100);
+  bool _sameSchool = true;
+  String? _university;
+  String? _myRole;
+  ProjectIdea? _appliedIdea;
+  bool _busy = false;
+  bool _showStatus = false;
+  bool _bioPromptHandled = false;
+  String? _dismissedResultId;
   String? _error;
+
+  AppState get _app => widget.appState;
+  DemoUiState get _demo =>
+      widget.demoState ?? OnboardingScreen.demoStateFor(_app);
+  ValueChanged<int>? get _selectTab =>
+      widget.onSelectTab ?? HomeScreen.tabSelectorFor(_app);
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncActivePolling());
+    _demo.addListener(_syncIdea);
+    _applyIdea();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refresh();
+    });
   }
 
   @override
   void dispose() {
-    widget.appState.stopPolling();
-    _keywordController.dispose();
-    _extDeptController.dispose();
+    _demo.removeListener(_syncIdea);
+    _search.dispose();
+    _app.stopPolling();
     super.dispose();
   }
 
-  Future<void> _syncActivePolling() async {
-    await widget.appState.refreshMatchRequests();
-    await widget.appState.refreshFriendships();
-    await widget.appState.refreshIncomingInvites();
-    final active = widget.appState.activeRequest;
-    if (active != null && active.isWaiting) {
-      widget.appState.startPollingRequest(active.requestId);
+  void _syncIdea() {
+    if (_appliedIdea != _demo.pendingMatchingIdea && mounted) {
+      setState(_applyIdea);
     }
   }
 
-  void _addKeyword([String? preset]) {
-    final raw = (preset ?? _keywordController.text).trim().toLowerCase();
-    if (raw.isEmpty) return;
-    if (_keywords.length >= 10) {
-      showAppSnackBar(context, '키워드는 최대 10개까지 입력할 수 있습니다.', isError: true);
-      return;
-    }
-    if (!_keywords.contains(raw)) {
-      setState(() => _keywords.add(raw));
-    }
-    if (preset == null) {
-      _keywordController.clear();
+  void _applyIdea() {
+    final next = _demo.pendingMatchingIdea;
+    if (next == _appliedIdea) return;
+    if (_appliedIdea case final previous?) _keywords.removeAll(previous.tags);
+    _appliedIdea = next;
+    if (next != null) {
+      _keywords
+        ..clear()
+        ..addAll(next.tags.take(10));
+      _showStatus = false;
     }
   }
 
-  Future<void> _createDraft() async {
-    if (_submitting) return;
-    if (_grades.isEmpty) {
-      setState(() => _error = '희망 학년을 1개 이상 선택해 주세요.');
-      return;
-    }
-    if (_keywords.isEmpty) {
-      setState(() => _error = '프로젝트 키워드를 1개 이상 입력해 주세요.');
-      return;
-    }
-    if (_minTeamSize > _maxTeamSize) {
-      setState(() => _error = '최소 인원은 최대 인원보다 작거나 같아야 합니다.');
-      return;
-    }
-
-    final departments = _extDeptController.text
-        .split(',')
-        .map((department) => department.trim())
-        .where((department) => department.isNotEmpty)
-        .toSet()
-        .toList();
-    if (departments.length > 20 ||
-        departments.any((department) => department.runes.length > 100)) {
-      setState(() => _error = '전공은 각 100자 이내로 최대 20개까지 입력해 주세요.');
-      return;
-    }
-    final hasScoreFilter = _extScoreRange != const RangeValues(0, 100);
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
+  Future<void> _refresh() async {
     try {
-      await widget.appState.createMatchRequest(
-        regionFilter: _regionFilter,
-        gradeFilter: _grades.toList()..sort(),
-        keywords: List<String>.from(_keywords),
-        minTeamSize: _minTeamSize,
-        maxTeamSize: _maxTeamSize,
-        departmentFilter: departments,
-        roleFilter: _extRole == '선택 안 함' ? null : [_extRole],
-        minPersonalScore: hasScoreFilter ? _extScoreRange.start.round() : null,
-        maxPersonalScore: hasScoreFilter ? _extScoreRange.end.round() : null,
-      );
+      await _demo.ensureAssetsLoaded();
+      await _app.refreshMatchRequests();
       if (!mounted) return;
-      showAppSnackBar(context, '매칭 신청 초안을 만들었습니다. 친구를 초대하거나 바로 제출하세요.');
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } finally {
-      if (mounted) setState(() => _submitting = false);
+      final active = _app.activeRequest;
+      if (active?.isWaiting == true) {
+        _app.startPollingRequest(active!.requestId);
+      }
+      if (_appliedIdea == null && active != null) {
+        setState(() => _showStatus = true);
+      }
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
     }
   }
 
-  Future<void> _inviteFriend(String requestId, String friendUserId) async {
-    if (_submitting) return;
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-    try {
-      final inv = await widget.appState.inviteFriend(
-        requestId: requestId,
-        friendUserId: friendUserId,
-      );
-      if (!mounted) return;
+  void _addKeyword(String text) {
+    final value = text.trim();
+    if (value.isEmpty || _keywords.contains(value)) return;
+    if (_keywords.length >= 10 || value.characters.length > 60) {
       showAppSnackBar(
         context,
-        '파티 초대를 보냈습니다 (${statusLabel(inv.status)}). 상대가 수락하면 파티 인원이 늘어납니다.',
+        '키워드는 최대 10개, 각 60자까지 입력할 수 있어요.',
+        isError: true,
       );
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } finally {
-      if (mounted) setState(() => _submitting = false);
+      return;
     }
+    setState(() {
+      _keywords.add(value);
+      _search.clear();
+    });
   }
 
-  Future<void> _submitRequest(String requestId) async {
-    if (_submitting) return;
+  Future<void> _match({MatchRequestView? previous}) async {
+    if (_busy) return;
+    final current = _app.activeRequest;
+    if (previous == null && current != null && current.status != 'DRAFT') {
+      setState(() => _showStatus = true);
+      return;
+    }
+    if (_keywords.isEmpty && current == null && previous == null) {
+      setState(() => _error = '프로젝트 키워드를 1개 이상 골라 주세요.');
+      return;
+    }
+
+    if (!_bioPromptHandled &&
+        current == null &&
+        previous == null &&
+        _app.me?.bio?.trim().isNotEmpty != true) {
+      setState(() => _busy = true);
+      final result = await showFigmaBottomSheet<String>(
+        context: context,
+        title: '자기소개가 필요해요',
+        subtitle: '팀원이 나를 이해할 수 있도록 자기소개를 남겨 주세요.',
+        builder: (context) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context, 'write'),
+              child: const Text('자기소개 작성하기'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, 'continue'),
+              child: const Text('그래도 매칭 진행하기'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (result == 'write') {
+        if (_selectTab case final select?) {
+          select(4);
+        } else {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => IntroductionScreen(appState: _app),
+            ),
+          );
+        }
+        return;
+      }
+      if (result != 'continue') return;
+      _bioPromptHandled = true;
+    }
+
+    FocusScope.of(context).unfocus();
     setState(() {
-      _submitting = true;
+      _busy = true;
       _error = null;
     });
     try {
-      final res = await widget.appState.submitMatchRequest(requestId);
-      if (!mounted) return;
-      showAppSnackBar(
-        context,
-        '매칭 대기열에 제출했습니다 (${statusLabel(res.status)}).',
-      );
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.message);
-      if (e.isConflict) {
-        await widget.appState.refreshMatchRequests();
+      if (previous != null && current?.requestId == previous.requestId) {
+        await _app.cancelMatchRequest(previous.requestId);
       }
+      if (previous == null &&
+          _myRole != null &&
+          _myRole != _app.me?.primaryRole) {
+        await _app.updateProfile({'primary_role': _myRole});
+      }
+      final draft =
+          (previous == null ? current : null) ??
+          await _app.createMatchRequest(
+            regionFilter: previous != null || !_sameSchool
+                ? 'SAME_REGION'
+                : 'SAME_SCHOOL',
+            gradeFilter:
+                previous?.gradeFilter ??
+                (_grades.isEmpty ? _allGrades : (_grades.toList()..sort())),
+            keywords: previous?.keywords ?? _requestKeywords(),
+            minTeamSize:
+                previous?.minTeamSize ?? _size.start.round().clamp(2, 8),
+            maxTeamSize: previous?.maxTeamSize ?? _size.end.round().clamp(2, 8),
+            departmentFilter: previous == null
+                ? _departments.toList()
+                : previous.departmentFilter,
+            roleFilter: previous == null
+                ? {
+                    ..._neededRoles,
+                    ..._neededRoles.map(_serverRole),
+                  }.take(20).toList()
+                : previous.roleFilter,
+            minPersonalScore: previous == null
+                ? (_score.start == 0 ? null : _score.start.round())
+                : previous.minPersonalScore,
+            maxPersonalScore: previous == null
+                ? (_score.end == 100 ? null : _score.end.round())
+                : previous.maxPersonalScore,
+          );
+      if (!_app.isAuthenticated) return;
+      await _app.submitMatchRequest(draft.requestId);
+      if (_appliedIdea != null) _demo.setPendingMatchingIdea(null);
+      if (mounted) {
+        setState(() => _showStatus = true);
+      } else {
+        _app.stopPolling();
+      }
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = '매칭을 요청할 수 없어요. 다시 시도해 주세요.');
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _cancelRequest(String requestId) async {
-    if (_submitting) return;
+  List<String> _requestKeywords() {
+    final keywords = _keywords.toList();
+    if (!keywords.contains('campus-map') &&
+        keywords.length < 10 &&
+        _appliedIdea?.id == 'idea-empty-classrooms') {
+      keywords.add('campus-map');
+    }
+    return keywords;
+  }
+
+  String _serverRole(String role) => switch (role) {
+    '백엔드 개발자' => '백엔드',
+    '프론트엔드 개발자' => '프론트엔드',
+    '모바일 앱 개발자' => '개발',
+    'AI/데이터 엔지니어' || '데이터 분석가' => 'AI/데이터',
+    'UI/UX 디자이너' || '그래픽 디자이너' || '브랜드 디자이너' => '디자인',
+    '서비스 / 비즈니스 기획자' || '사용자 조사 담당자' => '기획',
+    '프로젝트 매니저' || '팀 리더' => 'PM',
+    _ => role,
+  };
+
+  Future<void> _cancel(MatchRequestView request) async {
+    if (_busy) return;
     setState(() {
-      _submitting = true;
       _error = null;
+      _busy = true;
     });
     try {
-      await widget.appState.cancelMatchRequest(requestId);
-      if (!mounted) return;
-      showAppSnackBar(context, '매칭 신청을 취소했습니다.');
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.message);
-      if (e.isConflict) {
-        await widget.appState.refreshMatchRequests();
-      }
+      await _app.cancelMatchRequest(request.requestId);
+      if (mounted) setState(() => _showStatus = false);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.appState,
-      builder: (context, _) {
-        final me = widget.appState.me;
-        if (me == null) return const Center(child: CircularProgressIndicator());
-
-        final active = widget.appState.activeRequest;
-        final history = widget.appState.matchRequests;
-        final pendingFriends = widget.appState.pendingIncomingFriendsCount;
-        final pendingInvites = widget.appState.pendingIncomingInvitesCount;
-
-        return Column(
-          children: [
-            WireframeTabHeader(
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([_app, _demo]),
+    builder: (context, _) {
+      final current = _app.activeRequest;
+      final last = _app.selectedRequest ?? _app.matchRequests.firstOrNull;
+      final request = current ?? last;
+      final noCandidates =
+          request?.failureReason == 'no_candidates' &&
+          (request?.isActive == true || request?.status == 'FAILED') &&
+          _dismissedResultId != request?.requestId;
+      final status = _showStatus && current != null || noCandidates;
+      final proposalId = current?.status == 'PROPOSED'
+          ? current?.proposalId
+          : null;
+      return Column(
+        children: [
+          if (status)
+            FigmaSubPageHeader(
+              title: noCandidates
+                  ? '매칭 결과'
+                  : proposalId != null
+                  ? '받은 제안'
+                  : current?.status == 'DRAFT'
+                  ? '진행 현황'
+                  : '추천 요청 완료',
+              onBack: () => setState(() {
+                _showStatus = false;
+                if (noCandidates) _dismissedResultId = request?.requestId;
+              }),
+            )
+          else
+            const FigmaTabHeader(
               title: '매칭',
-              subtitle: '프로젝트와 서로의 역할을 연결해요',
-              trailing: IconButton(
-                key: const Key('matching-refresh-button'),
-                icon: const Icon(Icons.refresh, size: 20),
-                onPressed: _syncActivePolling,
-              ),
+              subtitle: '부족한 역할을 채워줄 팀원을 추천해 드려요',
             ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _syncActivePolling,
-                child: ListView(
-                  padding: const EdgeInsets.all(18),
-                  children: [
-                    Row(
-                      children: [
+          Expanded(
+            child: ListView(
+              key: ValueKey(status),
+              padding: EdgeInsets.fromLTRB(20, status ? 28 : 19, 20, 14),
+              children: [
+                if (status)
+                  ..._statusContent(request!, noCandidates, proposalId)
+                else ...[
+                  Row(
+                    children: [
+                      Expanded(child: _tab('프로젝트 매칭', true, () {})),
+                      if (current != null) ...[
+                        const SizedBox(width: 6),
                         Expanded(
-                          child: OutlinedButton(
-                            key: const Key('matching-friends-button'),
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    FriendsScreen(appState: widget.appState),
-                              ),
-                            ),
-                            child: Text(
-                              pendingFriends > 0
-                                  ? '친구 관리 ($pendingFriends)'
-                                  : '친구 관리',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            key: const Key('matching-invites-button'),
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    InvitesScreen(appState: widget.appState),
-                              ),
-                            ),
-                            child: Text(
-                              pendingInvites > 0
-                                  ? '받은 초대 ($pendingInvites)'
-                                  : '받은 초대',
-                            ),
+                          child: _tab(
+                            proposalId == null ? '진행 현황' : '받은 제안',
+                            false,
+                            () => setState(() => _showStatus = true),
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    if (_error != null) ...[
-                      ErrorBanner(
-                        message: _error!,
-                        onDismiss: () => setState(() => _error = null),
-                      ),
-                      const SizedBox(height: 12),
                     ],
-
-                    if (active != null) ...[
-                      _buildActiveRequestCard(context, me, active),
-                      const SizedBox(height: 18),
-                    ] else ...[
-                      _buildCreateRequestForm(context),
-                      const SizedBox(height: 18),
-                    ],
-
-                    SectionHeader(title: '내 매칭 신청 기록 (${history.length})'),
-                    const SizedBox(height: 8),
-                    if (history.isEmpty)
-                      const Card(
-                        child: Padding(
-                          padding: EdgeInsets.all(18),
-                          child: Text(
-                            '아직 매칭 신청 이력이 없습니다.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: AppColors.textSecondary),
-                          ),
-                        ),
-                      ),
-                    for (final req in history.take(10)) ...[
-                      Card(
-                        child: ListTile(
-                          title: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '#${req.keywords.join(" #")}',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              StatusPill.fromStatus(req.status),
-                            ],
-                          ),
-                          subtitle: Text(
-                            '파티 ${req.memberIds.length}명 · 목표 ${req.minTeamSize}~${req.maxTeamSize}명 · ${regionFilterLabel(req.regionFilter)}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          trailing: req.proposalId != null
-                              ? TextButton(
-                                  onPressed: () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => ProposalScreen(
-                                        appState: widget.appState,
-                                        proposalId: req.proposalId!,
-                                      ),
-                                    ),
-                                  ),
-                                  child: const Text('제안 보기'),
-                                )
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildActiveRequestCard(
-    BuildContext context,
-    UserProfile me,
-    MatchRequestView req,
-  ) {
-    final isLeader = req.isLeader(me.userId);
-    final invites = widget.appState.requestInvites;
-    final acceptedFriends = widget.appState.acceptedFriendships;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    req.status == 'DRAFT'
-                        ? '팀 구성 범위 · 파티 초안'
-                        : req.status == 'PROPOSED'
-                            ? '매칭 제안이 도착했어요'
-                            : '매칭 진행 중입니다',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
                   ),
-                ),
-                StatusPill.fromStatus(req.status),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${regionFilterLabel(req.regionFilter)} · ${req.gradeFilter.map((g) => "$g학년").join(", ")} · ${req.minTeamSize}~${req.maxTeamSize}명',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '키워드: #${req.keywords.join(" #")}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  if (req.departmentFilter?.isNotEmpty ?? false)
-                    Text('희망 전공 · ${req.departmentFilter!.join(", ")}'),
-                  if (req.roleFilter?.isNotEmpty ?? false)
-                    Text('희망 역할 · ${req.roleFilter!.join(", ")}'),
-                  if (req.minPersonalScore != null || req.maxPersonalScore != null)
-                    Text(
-                      '개인 점수 · ${req.minPersonalScore ?? 0}~${req.maxPersonalScore ?? 100}점',
-                    ),
-                  const SizedBox(height: 8),
-                  const Divider(),
-                  const SizedBox(height: 6),
-                  Text(
-                    '파티 멤버 (${req.memberIds.length}명)',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final memberId in req.memberIds)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(
-                        '• ${widget.appState.displayNameForUser(memberId)}${memberId == req.requesterUserId ? " (대표)" : ""}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            // DRAFT: leader friend invite + submit + cancel
-            if (req.status == 'DRAFT' && isLeader) ...[
-              const SizedBox(height: 14),
-              const SectionHeader(
-                title: '수락된 친구를 파티에 초대',
-                subtitle: '친구가 초대를 수락하면 파티 인원이 늘어납니다.',
-              ),
-              const SizedBox(height: 8),
-              if (acceptedFriends.isEmpty)
-                const Text(
-                  '초대할 수락된 친구가 없습니다. 솔로(1인 파티)로 바로 제출할 수 있습니다.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                )
-              else
-                for (final f in acceptedFriends) ...[
-                  Builder(
-                    builder: (context) {
-                      final friendId = f.otherUserId(me.userId);
-                      final alreadyMember = req.memberIds.contains(friendId);
-                      final existingInvite = invites
-                          .where((i) => i.inviteeUserId == friendId)
-                          .toList();
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                widget.appState.displayNameForUser(friendId),
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            if (alreadyMember)
-                              const StatusPill(label: '파티 합류됨', filled: true)
-                            else if (existingInvite.isNotEmpty)
-                              StatusPill.fromStatus(existingInvite.first.status)
-                            else
-                              OutlinedButton(
-                                key: Key('party-invite-$friendId'),
-                                onPressed: _submitting
-                                    ? null
-                                    : () => _inviteFriend(req.requestId, friendId),
-                                child: const Text('파티 초대'),
-                              ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              const SizedBox(height: 12),
-              FilledButton(
-                key: const Key('matching-submit-button'),
-                onPressed:
-                    _submitting ? null : () => _submitRequest(req.requestId),
-                child: Text('매칭 제출 (${req.memberIds.length}인 파티)'),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      key: const Key('matching-refresh-detail-button'),
-                      onPressed: () =>
-                          widget.appState.refreshRequestDetail(req.requestId),
-                      child: const Text('파티 상태 새로고침'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      key: const Key('matching-cancel-button'),
-                      onPressed: _submitting
-                          ? null
-                          : () => _cancelRequest(req.requestId),
-                      child: const Text('초안 취소'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-
-            // QUEUED / PROCESSING (Figma 13-A)
-            if (req.isWaiting) ...[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceMuted,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  children: [
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(height: 10),
+                  if (_appliedIdea case final idea?) ...[
+                    FigmaMutedBox(
+                      child: Row(
                         children: [
-                          Text(
-                            req.failureReason == 'no_candidates'
-                                ? '조건에 맞는 팀원을 기다리는 중'
-                                : (req.status == 'PROCESSING'
-                                    ? '매칭 후보를 확인하고 있습니다'
-                                    : '매칭 진행 중입니다'),
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Text(
+                              '추천 프로젝트 · ${idea.title}',
+                              style: _label,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          const Text(
-                            '매칭이 완료되면 알림을 보내드려요.',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textSecondary,
-                            ),
+                          IconButton(
+                            tooltip: '추천 프로젝트 제거',
+                            onPressed: () => _demo.setPendingMatchingIdea(null),
+                            icon: const Icon(Icons.close, size: 18),
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(height: 12),
+                  ],
+                  const Text(
+                    '어떤 팀원과 함께할까요?',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 17),
+                  ..._form(),
+                ],
+                if (status && _error != null) ...[
+                  const SizedBox(height: 12),
+                  ErrorBanner(
+                    message: _error!,
+                    onDismiss: () => setState(() => _error = null),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                CollapsibleDemoInfo(
+                  title: '개발용',
+                  children: [
+                    if (request != null) ...[
+                      SelectableText('request_id: ${request.requestId}'),
+                      Text('status: ${request.status}'),
+                      if (request.proposalId != null)
+                        SelectableText('proposal_id: ${request.proposalId}'),
+                      if (request.failureReason != null)
+                        Text('failure_reason: ${request.failureReason}'),
+                    ],
+                    if (_app.me case final me?)
+                      SelectableText('user_id: ${me.userId}'),
+                    TextButton(onPressed: _refresh, child: const Text('새로고침')),
                   ],
                 ),
-              ),
-              const SizedBox(height: 10),
-              Row(
+              ],
+            ),
+          ),
+          if (!status)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 9, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () =>
-                          widget.appState.refreshRequestDetail(req.requestId),
-                      child: const Text('지금 상태 확인'),
+                  if (_error case final error?) ...[
+                    ErrorBanner(
+                      message: error,
+                      onDismiss: () => setState(() => _error = null),
                     ),
-                  ),
-                  if (isLeader && req.status == 'QUEUED') ...[
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        key: const Key('matching-cancel-queued-button'),
-                        onPressed: _submitting
-                            ? null
-                            : () => _cancelRequest(req.requestId),
-                        child: const Text('대기 취소'),
-                      ),
-                    ),
+                    const SizedBox(height: 8),
                   ],
+                  FilledButton(
+                    key: const Key('matching-create-draft-button'),
+                    onPressed: _busy ? null : () => _match(),
+                    child: Text(_busy ? '매칭 요청 중…' : '매칭하기'),
+                  ),
                 ],
               ),
-            ],
-
-            // PROPOSED
-            if (req.status == 'PROPOSED' && req.proposalId != null) ...[
-              const SizedBox(height: 14),
-              FilledButton(
-                key: const Key('matching-open-proposal-button'),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ProposalScreen(
-                      appState: widget.appState,
-                      proposalId: req.proposalId!,
-                    ),
-                  ),
-                ),
-                child: const Text('매칭 제안 확인 및 응답'),
-              ),
-            ],
-
-            if (req.status == 'CONFIRMED' &&
-                widget.appState.currentProposal?.teamId != null) ...[
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => TeamDetailScreen(
-                      appState: widget.appState,
-                      teamId: widget.appState.currentProposal!.teamId!,
-                    ),
-                  ),
-                ),
-                child: const Text('확정 팀 열기'),
-              ),
-            ],
-
-            const SizedBox(height: 12),
-            CollapsibleDemoInfo(
-              title: '시연 정보 · 신청 식별자',
-              children: [
-                InfoKeyValueRow(label: 'request_id', value: req.requestId),
-                InfoKeyValueRow(
-                  label: 'proposal_id',
-                  value: req.proposalId ?? '-',
-                ),
-                InfoKeyValueRow(label: '상태 코드', value: req.status),
-              ],
             ),
-          ],
+        ],
+      );
+    },
+  );
+
+  List<Widget> _statusContent(
+    MatchRequestView request,
+    bool noCandidates,
+    String? proposalId,
+  ) {
+    final canCancel =
+        request.isLeader(_app.me?.userId ?? '') &&
+        (request.status == 'QUEUED' || request.status == 'DRAFT');
+    return [
+      if (noCandidates) ...[
+        const _StatusHeadline(
+          icon: Icons.people_outline,
+          title: '추천할 팀원을 아직 찾지 못했어요',
+          body: '지금 추천할 팀원이 부족해요.',
         ),
-      ),
-    );
-  }
-
-  Widget _buildCreateRequestForm(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SectionHeader(
-              title: '팀 구성 범위',
-              subtitle: '조건을 고른 뒤 매칭 신청 초안을 만들어요.',
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              '지역 / 학교 범위',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'SAME_REGION', label: Text('같은 지역')),
-                ButtonSegment(value: 'SAME_SCHOOL', label: Text('같은 대학')),
-              ],
-              selected: {_regionFilter},
-              onSelectionChanged: (s) =>
-                  setState(() => _regionFilter = s.first),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              '희망 학년 (1개 이상)',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [1, 2, 3, 4, 5, 6].map((g) {
-                final selected = _grades.contains(g);
-                return FilterChip(
-                  label: Text('$g학년'),
-                  selected: selected,
-                  onSelected: (v) {
-                    setState(() {
-                      if (v) {
-                        _grades.add(g);
-                      } else if (_grades.length > 1) {
-                        _grades.remove(g);
-                      }
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              '프로젝트 키워드 (공통 키워드 필수)',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: _keywords
-                  .map(
-                    (k) => InputChip(
-                      label: Text('#$k'),
-                      onDeleted: () => setState(() => _keywords.remove(k)),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('matching-keyword-input'),
-                    controller: _keywordController,
-                    decoration: const InputDecoration(
-                      hintText: '키워드 입력 (예: campus-map)',
-                      isDense: true,
-                    ),
-                    onSubmitted: (_) => _addKeyword(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: () => _addKeyword(),
-                  child: const Text('추가'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              children: AppConfig.demoKeywords
-                  .where((k) => !_keywords.contains(k))
-                  .map(
-                    (k) => ActionChip(
-                      label: Text('+ $k', style: const TextStyle(fontSize: 11)),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _addKeyword(k),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              '전체 팀 인원 범위 (2~8명)',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _minTeamSize,
-                    decoration: const InputDecoration(labelText: '최소 인원'),
-                    items: [2, 3, 4, 5, 6, 7, 8]
-                        .map((n) => DropdownMenuItem(value: n, child: Text('$n명')))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v == null) return;
-                      setState(() {
-                        _minTeamSize = v;
-                        if (_maxTeamSize < v) _maxTeamSize = v;
-                      });
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _maxTeamSize,
-                    decoration: const InputDecoration(labelText: '최대 인원'),
-                    items: [2, 3, 4, 5, 6, 7, 8]
-                        .map((n) => DropdownMenuItem(value: n, child: Text('$n명')))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v == null) return;
-                      setState(() {
-                        _maxTeamSize = v;
-                        if (_minTeamSize > v) _minTeamSize = v;
-                      });
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            InkWell(
-              onTap: () => setState(
-                () => _showExtensionFields = !_showExtensionFields,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        '추가 조건 (전공·역할·점수)',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      _showExtensionFields
-                          ? Icons.expand_less
-                          : Icons.expand_more,
-                      color: AppColors.textSecondary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (_showExtensionFields) ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _extDeptController,
-                decoration: const InputDecoration(
-                  labelText: '희망 전공',
-                  hintText: '예: 컴퓨터공학, 디자인',
-                ),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: _extRole,
-                decoration: const InputDecoration(labelText: '희망 대표 역할'),
-                items: ['선택 안 함', ...AppConfig.primaryRoles]
-                    .map((r) => DropdownMenuItem(value: r, child: Text(r)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _extRole = v);
+        const SizedBox(height: 16),
+        FigmaMutedBox(
+          child: Text(
+            request.regionFilter == 'SAME_SCHOOL'
+                ? '다른 대학까지 조건을 넓혀 볼 수 있어요.\n지역과 학년 조건은 유지돼요.'
+                : '같은 지역의 대학까지 찾고 있어요. 프로젝트 키워드나 필요한 역할을 바꿔 볼 수 있어요.',
+          ),
+        ),
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: _busy || (request.isActive && !canCancel)
+              ? null
+              : () async {
+                  if (request.regionFilter == 'SAME_SCHOOL') {
+                    await _match(previous: request);
+                  } else if (request.isActive) {
+                    await _cancel(request);
+                  } else {
+                    setState(() => _dismissedResultId = request.requestId);
+                  }
                 },
+          child: const Text('조건 넓혀서 다시 찾기'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: _selectTab == null ? null : () => _selectTab!(2),
+          child: const Text('구인글 올리기'),
+        ),
+      ] else if (proposalId != null) ...[
+        const _StatusHeadline(
+          icon: Icons.people_outline,
+          title: '팀 추천이 도착했어요',
+          body: '팀원 프로필을 확인하고 참여를 정해 주세요.',
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          key: const Key('matching-open-proposal-button'),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ProposalScreen(
+                appState: _app,
+                proposalId: proposalId,
+                demoState: _demo,
+                onSelectTab: _selectTab,
               ),
-              const SizedBox(height: 8),
-              Text(
-                '희망 개인 점수 범위 · ${_extScoreRange.start.round()} ~ ${_extScoreRange.end.round()}점',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              RangeSlider(
-                values: _extScoreRange,
-                min: 0,
-                max: 100,
-                divisions: 20,
-                onChanged: (v) => setState(() => _extScoreRange = v),
-              ),
-            ],
-            const SizedBox(height: 14),
-            FilledButton(
-              key: const Key('matching-create-draft-button'),
-              onPressed: _submitting ? null : _createDraft,
-              child: _submitting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('매칭 신청 초안 만들기'),
             ),
-          ],
+          ),
+          child: const Text('확정 전 연락 열기'),
+        ),
+      ] else if (request.status == 'DRAFT') ...[
+        const _StatusHeadline(
+          icon: Icons.schedule,
+          title: '매칭 요청을 제출해 주세요',
+          body: '저장된 요청을 이어서 제출할 수 있어요.',
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: _busy ? null : () => _match(),
+          child: const Text('매칭하기'),
+        ),
+      ] else ...[
+        const _StatusHeadline(
+          icon: Icons.schedule,
+          title: 'AI가 팀 구성을 분석하고 있어요',
+          body: '추천 팀이 준비되면 알림을 보내드려요',
+        ),
+        const SizedBox(height: 20),
+      ],
+      if (canCancel)
+        OutlinedButton(
+          onPressed: _busy ? null : () => _cancel(request),
+          child: const Text('대기 취소'),
+        ),
+      if (!noCandidates)
+        TextButton(
+          onPressed: () {
+            if (_selectTab case final select?) {
+              select(0);
+            } else {
+              Navigator.maybePop(context);
+            }
+          },
+          child: const Text('홈으로'),
+        ),
+    ];
+  }
+
+  Widget _tab(String title, bool selected, VoidCallback onTap) => FigmaCard(
+    color: selected ? AppColors.surfaceSelected : AppColors.surfaceMuted,
+    borderColor: selected ? AppColors.primary : Colors.transparent,
+    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+    radius: 4,
+    onTap: onTap,
+    child: Center(
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+      ),
+    ),
+  );
+
+  List<Widget> _form() {
+    final query = _search.text.trim().toLowerCase();
+    final found = AppConfig.keywordCategories.values
+        .expand((items) => items)
+        .followedBy(AppConfig.demoKeywords)
+        .where(
+          (item) =>
+              item.toLowerCase().contains(query) && !_keywords.contains(item),
+        );
+    return [
+      const Text('프로젝트 키워드', style: _label),
+      const SizedBox(height: 7),
+      const Text('어떤 프로젝트를 할지 키워드로 골라 주세요.', style: _helper),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _search,
+        onChanged: (_) => setState(() {}),
+        onSubmitted: _addKeyword,
+        decoration: const InputDecoration(
+          fillColor: AppColors.surfaceMuted,
+          isDense: true,
+          hintText: '키워드 검색 (예: 전시 기획, 임상 연구, 앱)',
+          prefixIcon: Icon(Icons.search, size: 20),
         ),
       ),
+      const SizedBox(height: 8),
+      if (query.isNotEmpty) ...[
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final item in found.take(9))
+              FigmaTagPill(label: item, onTap: () => _addKeyword(item)),
+            if (found.isEmpty)
+              FigmaTagPill(
+                label: '${_search.text.trim()} 추가',
+                onTap: () => _addKeyword(_search.text),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+      ],
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final keyword in _keywords)
+            FigmaTagPill(
+              label: keyword,
+              selected: true,
+              onRemove: () => setState(() => _keywords.remove(keyword)),
+            ),
+        ],
+      ),
+      Wrap(
+        spacing: 12,
+        children: [
+          _textLink('분야별 전체 키워드 보기 ▾', _pickKeywords),
+          _textLink('직접 입력 +', _directKeyword),
+        ],
+      ),
+      const SizedBox(height: 9),
+      _field(
+        '지역',
+        FigmaDropdownField(
+          value: _regions.isEmpty ? '지역 무관' : _regions.join(', '),
+          onTap: () async {
+            final result = await _pickMany(
+              '대한민국 지역 선택',
+              AppConfig.koreanRegions,
+              _regions,
+              clearLabel: '지역 무관',
+            );
+            if (result != null && mounted) {
+              setState(
+                () => _regions
+                  ..clear()
+                  ..addAll(result),
+              );
+            }
+          },
+        ),
+      ),
+      const Text('대학 범위', style: _label),
+      Row(
+        children: [
+          SizedBox.square(
+            dimension: 25,
+            child: Checkbox(
+              value: _sameSchool,
+              onChanged: (value) => setState(() {
+                _sameSchool = value!;
+                if (_sameSchool) _university = null;
+              }),
+            ),
+          ),
+          const SizedBox(width: 4),
+          _textLink(
+            '같은 대학만',
+            () => setState(() {
+              _sameSchool = !_sameSchool;
+              if (_sameSchool) _university = null;
+            }),
+          ),
+        ],
+      ),
+      if (_sameSchool)
+        const Text('같은 대학 학생만 추천받아요.', style: _helper)
+      else
+        FigmaDropdownField(
+          value: _university ?? '다른 대학 검색',
+          onTap: _pickUniversity,
+        ),
+      const SizedBox(height: 18),
+      _field(
+        '학년',
+        FigmaDropdownField(
+          value: _grades.isEmpty
+              ? '무관'
+              : (_grades.toList()..sort())
+                    .map((grade) => '$grade학년')
+                    .join(', '),
+          onTap: () async {
+            final result = await _pickMany(
+              '학년 선택',
+              [for (final grade in _allGrades) '$grade학년'],
+              _grades.map((grade) => '$grade학년').toSet(),
+              clearLabel: '무관',
+            );
+            if (result != null && mounted) {
+              setState(
+                () => _grades
+                  ..clear()
+                  ..addAll(result.map((grade) => int.parse(grade[0]))),
+              );
+            }
+          },
+        ),
+      ),
+      _field(
+        '전공',
+        FigmaDropdownField(
+          value: _departments.isEmpty ? '전공 무관' : _departments.join(', '),
+          onTap: _pickDepartments,
+        ),
+      ),
+      _field(
+        '인원 범위',
+        _range(
+          _size,
+          min: 2,
+          max: 10,
+          unit: '명',
+          showBounds: true,
+          onChanged: (value) => setState(() => _size = value),
+        ),
+      ),
+      _field(
+        '개인 점수 (0~100)',
+        _range(
+          _score,
+          min: 0,
+          max: 100,
+          unit: '점',
+          onChanged: (value) => setState(() => _score = value),
+        ),
+      ),
+      _field(
+        '맡을 역할',
+        FigmaMutedBox(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _myRole ?? _app.me?.primaryRole ?? '서비스 / 비즈니스 기획자',
+                style: _label,
+              ),
+              _textLink(
+                '11개 분류에서 역할 선택 · 변경하기 →',
+                () => _pickRole(needed: false),
+              ),
+              if (_myRole != null && _myRole != _app.me?.primaryRole)
+                const Text('매칭 요청 시 프로필의 대표 역할에도 적용돼요.', style: _helper),
+            ],
+          ),
+        ),
+      ),
+      const Text('필요한 역할 추가', style: _label),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final role in _neededRoles)
+            FigmaTagPill(
+              label: role,
+              selected: true,
+              onRemove: () => setState(() => _neededRoles.remove(role)),
+            ),
+          FigmaTagPill(label: '+ 역할 추가', onTap: () => _pickRole(needed: true)),
+        ],
+      ),
+      if (_regions.isNotEmpty || _university != null || _size.end > 8) ...[
+        const SizedBox(height: 12),
+        Text(
+          [
+            if (_regions.isNotEmpty || _university != null)
+              '현재 매칭은 같은 대학 또는 같은 지역 범위에서 진행돼요.',
+            if (_size.end > 8) '현재 매칭은 최대 8명까지 지원해요.',
+          ].join(' '),
+          style: _helper,
+        ),
+      ],
+    ];
+  }
+
+  Widget _range(
+    RangeValues value, {
+    required int min,
+    required int max,
+    required String unit,
+    required ValueChanged<RangeValues> onChanged,
+    bool showBounds = false,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        '${value.start.round()}$unit ~ ${value.end.round()}$unit',
+        style: _label,
+      ),
+      RangeSlider(
+        values: value,
+        min: min.toDouble(),
+        max: max.toDouble(),
+        divisions: max - min,
+        labels: RangeLabels(
+          '${value.start.round()}$unit',
+          '${value.end.round()}$unit',
+        ),
+        onChanged: onChanged,
+      ),
+      if (showBounds)
+        const Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('최소 2명', style: _helper),
+            Text('최대 10명', style: _helper),
+          ],
+        ),
+    ],
+  );
+
+  Widget _field(String label, Widget child) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label, style: _label),
+        const SizedBox(height: 8),
+        child,
+      ],
+    ),
+  );
+
+  Widget _textLink(String label, VoidCallback onTap) => TextButton(
+    style: TextButton.styleFrom(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 32),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    onPressed: onTap,
+    child: Text(
+      label,
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+    ),
+  );
+
+  Future<void> _directKeyword() async {
+    final keyword = await showFigmaBottomSheet<String>(
+      context: context,
+      title: '키워드 직접 입력',
+      builder: (context) => const _KeywordInput(),
+    );
+    if (keyword != null && mounted) _addKeyword(keyword);
+  }
+
+  Future<void> _pickKeywords() async {
+    final picked = await showFigmaBottomSheet<String>(
+      context: context,
+      title: '분야별 전체 키워드',
+      builder: (context) => Column(
+        children: [
+          for (final category in AppConfig.keywordCategories.entries)
+            ExpansionTile(
+              title: Text(category.key),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final keyword in category.value)
+                        FigmaTagPill(
+                          label: keyword,
+                          selected: _keywords.contains(keyword),
+                          onTap: () => Navigator.pop(context, keyword),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) _addKeyword(picked);
+  }
+
+  Future<void> _pickRole({required bool needed}) async {
+    final selected = await showFigmaBottomSheet<Set<String>>(
+      context: context,
+      title: needed ? '필요한 역할 선택' : '역할 선택',
+      subtitle: '11개 분류에서 역할을 골라 주세요.',
+      builder: (context) => _RolePicker(
+        multiple: needed,
+        selected: needed ? _neededRoles : {?(_myRole ?? _app.me?.primaryRole)},
+      ),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      if (needed) {
+        _neededRoles
+          ..clear()
+          ..addAll(selected);
+      } else {
+        _myRole = selected.single;
+      }
+    });
+  }
+
+  Future<void> _pickUniversity() async {
+    await _demo.ensureAssetsLoaded();
+    if (!mounted) return;
+    final options = _demo.universities
+        .map((item) => item.displayLabel)
+        .toSet()
+        .toList();
+    final picked = await _pickMany(
+      '다른 대학 검색',
+      options,
+      {?_university},
+      clearLabel: '대학 무관',
+      quickChoice: '같은 대학',
+      searchHint: '대학명 검색',
+      single: true,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _sameSchool = picked.contains('같은 대학');
+      _university = _sameSchool ? null : picked.firstOrNull;
+    });
+  }
+
+  Future<void> _pickDepartments() async {
+    await _demo.ensureAssetsLoaded();
+    if (!mounted) return;
+    final self = _app.me?.department;
+    final options = <String>{
+      if (self != null && self.isNotEmpty) self,
+      for (final university in _demo.universities) ...university.departments,
+    }.toList()..sort();
+    final picked = await _pickMany(
+      '다른 전공 검색',
+      options,
+      _departments,
+      clearLabel: '전공 무관',
+      searchHint: '전공명 검색',
+      quickChoice: self?.isNotEmpty == true ? '동일 전공' : null,
+    );
+    if (picked == null || !mounted) return;
+    if (picked.remove('동일 전공') && self != null) picked.add(self);
+    setState(
+      () => _departments
+        ..clear()
+        ..addAll(picked),
     );
   }
+
+  Future<Set<String>?> _pickMany(
+    String title,
+    List<String> options,
+    Set<String> current, {
+    required String clearLabel,
+    String? quickChoice,
+    String? searchHint,
+    bool single = false,
+  }) => showFigmaBottomSheet<Set<String>>(
+    context: context,
+    title: title,
+    builder: (context) => _ConditionPicker(
+      options: options,
+      selection: current,
+      clearLabel: clearLabel,
+      searchHint: searchHint,
+      single: single,
+      quickChoice: quickChoice,
+    ),
+  );
+}
+
+const _label = TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
+const _helper = TextStyle(
+  fontSize: 12,
+  color: AppColors.textSecondary,
+  height: 1.4,
+);
+
+class _RolePicker extends StatefulWidget {
+  const _RolePicker({required this.multiple, required this.selected});
+
+  final bool multiple;
+  final Set<String> selected;
+
+  @override
+  State<_RolePicker> createState() => _RolePickerState();
+}
+
+class _RolePickerState extends State<_RolePicker> {
+  late final _selected = {...widget.selected};
+  String _category = AppConfig.roleCategories.keys.first;
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = AppConfig.roleCategories[_category]!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final category in AppConfig.roleCategories.keys)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FigmaTagPill(
+                    label: category,
+                    selected: category == _category,
+                    onTap: () => setState(() => _category = category),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text('$_category · ${roles.length}개 역할', style: _label),
+        const SizedBox(height: 6),
+        for (final role in roles)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(role),
+            trailing: Icon(
+              _selected.contains(role)
+                  ? Icons.check_circle_outline
+                  : Icons.radio_button_off,
+              size: 18,
+            ),
+            onTap: () => setState(() {
+              if (widget.multiple) {
+                if (!_selected.remove(role) && _selected.length < 20) {
+                  _selected.add(role);
+                }
+              } else {
+                _selected
+                  ..clear()
+                  ..add(role);
+              }
+            }),
+          ),
+        const SizedBox(height: 10),
+        FigmaMutedBox(
+          child: Text(
+            _selected.isEmpty
+                ? '선택한 역할이 없어요'
+                : '선택한 역할 · ${_selected.join(', ')}',
+            style: _helper,
+          ),
+        ),
+        const SizedBox(height: 10),
+        FilledButton(
+          onPressed: widget.multiple || _selected.isNotEmpty
+              ? () => Navigator.pop(context, _selected)
+              : null,
+          child: const Text('선택 완료'),
+        ),
+      ],
+    );
+  }
+}
+
+class _KeywordInput extends StatefulWidget {
+  const _KeywordInput();
+  @override
+  State<_KeywordInput> createState() => _KeywordInputState();
+}
+
+class _KeywordInputState extends State<_KeywordInput> {
+  String _value = '';
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TextField(
+        autofocus: true,
+        maxLength: 60,
+        decoration: const InputDecoration(hintText: '프로젝트 키워드'),
+        onChanged: (text) => setState(() => _value = text),
+        onSubmitted: (text) => Navigator.pop(context, text),
+      ),
+      FilledButton(
+        onPressed: _value.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, _value),
+        child: const Text('추가'),
+      ),
+    ],
+  );
+}
+
+class _ConditionPicker extends StatefulWidget {
+  const _ConditionPicker({
+    required this.options,
+    required this.selection,
+    required this.clearLabel,
+    this.searchHint,
+    this.quickChoice,
+    required this.single,
+  });
+
+  final List<String> options;
+  final Set<String> selection;
+  final String clearLabel;
+  final String? searchHint;
+  final String? quickChoice;
+  final bool single;
+
+  @override
+  State<_ConditionPicker> createState() => _ConditionPickerState();
+}
+
+class _ConditionPickerState extends State<_ConditionPicker> {
+  late final _chosen = {...widget.selection};
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = widget.options.where(
+      (value) => value.toLowerCase().contains(_query),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            FigmaTagPill(
+              label: widget.clearLabel,
+              selected: _chosen.isEmpty,
+              onTap: () => setState(_chosen.clear),
+            ),
+            if (widget.quickChoice case final option?)
+              FigmaTagPill(
+                label: option,
+                selected: _chosen.contains(option),
+                onTap: () => setState(
+                  () => _chosen
+                    ..clear()
+                    ..add(option),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (widget.searchHint case final hint?) ...[
+          TextField(
+            decoration: InputDecoration(
+              hintText: hint,
+              prefixIcon: const Icon(Icons.search),
+            ),
+            onChanged: (value) =>
+                setState(() => _query = value.trim().toLowerCase()),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (matches.isEmpty) const FigmaMutedBox(child: Text('검색 결과가 없어요')),
+        for (final option in matches.take(widget.searchHint == null ? 20 : 30))
+          CheckboxListTile(
+            title: Text(option),
+            contentPadding: EdgeInsets.zero,
+            value: _chosen.contains(option),
+            controlAffinity: ListTileControlAffinity.leading,
+            onChanged: (selected) => setState(() {
+              if (widget.single) _chosen.clear();
+              if (selected == true && _chosen.length < 20) {
+                if (widget.quickChoice != null) {
+                  _chosen.remove(widget.quickChoice);
+                }
+                _chosen.add(option);
+              } else {
+                _chosen.remove(option);
+              }
+            }),
+          ),
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _chosen),
+          child: const Text('선택 완료'),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusHeadline extends StatelessWidget {
+  const _StatusHeadline({
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => FigmaMutedBox(
+    child: Column(
+      children: [
+        Icon(icon, size: 34),
+        const SizedBox(height: 12),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        Text(body, textAlign: TextAlign.center, style: _helper),
+      ],
+    ),
+  );
 }

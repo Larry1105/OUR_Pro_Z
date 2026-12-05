@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/demo_models.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
@@ -8,13 +9,10 @@ import 'community_screen.dart';
 import 'home_screen.dart';
 import 'matching_screen.dart';
 import 'mypage_screen.dart';
+import 'onboarding_screen.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({
-    super.key,
-    required this.appState,
-    required this.demoState,
-  });
+  const MainShell({super.key, required this.appState, required this.demoState});
 
   final AppState appState;
   final DemoUiState demoState;
@@ -25,12 +23,54 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _tabIndex = 0;
+  bool _onboardingPrompted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    OnboardingScreen.bindDemoState(widget.appState, widget.demoState);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _onboardingPrompted) {
+        return;
+      }
+      if (widget.demoState.needsOnboarding) {
+        _onboardingPrompted = true;
+        _openOnboarding();
+      }
+    });
+  }
 
   void _selectTab(int idx) {
     if (_tabIndex == 1 && idx != 1) {
       widget.appState.stopPolling();
     }
     setState(() => _tabIndex = idx);
+  }
+
+  void _openOnboarding() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (routeContext) => OnboardingScreen(
+          demoState: widget.demoState,
+          appState: widget.appState,
+          displayName: widget.appState.me?.name,
+          onComplete: () {
+            widget.demoState.completeOnboarding();
+            Navigator.of(routeContext).pop();
+          },
+          onWriteIntroduction: () {
+            widget.demoState.completeOnboarding();
+            Navigator.of(routeContext).pop();
+            _selectTab(4);
+          },
+        ),
+      ),
+    );
+  }
+
+  void _joinProjectWithContest(ContestItem contest) {
+    prepareContestMatching(widget.demoState, contest);
+    _selectTab(1);
   }
 
   @override
@@ -48,10 +88,16 @@ class _MainShellState extends State<MainShell> {
           case 0:
             body = HomeScreen(
               appState: widget.appState,
+              demoState: widget.demoState,
               onSelectTab: _selectTab,
+              onOpenOnboarding: _openOnboarding,
             );
           case 1:
-            body = MatchingScreen(appState: widget.appState);
+            body = MatchingScreen(
+              appState: widget.appState,
+              demoState: widget.demoState,
+              onSelectTab: _selectTab,
+            );
           case 2:
             body = CommunityScreen(
               demoState: widget.demoState,
@@ -63,61 +109,116 @@ class _MainShellState extends State<MainShell> {
             body = CalendarScreen(
               demoState: widget.demoState,
               demoTeamNames: demoTeamNames,
+              onJoinProjectWithContest: _joinProjectWithContest,
             );
           default:
             body = MyPageScreen(
               appState: widget.appState,
               demoState: widget.demoState,
+              onReplayOnboarding: _openOnboarding,
             );
         }
 
         return Scaffold(
           body: SafeArea(child: body),
-          bottomNavigationBar: Container(
+          bottomNavigationBar: DecoratedBox(
             decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: AppColors.borderLight)),
+              color: AppColors.surface,
+              border: Border(top: BorderSide(color: AppColors.border)),
             ),
-            child: NavigationBar(
-              selectedIndex: _tabIndex,
-              onDestinationSelected: _selectTab,
-              height: 62,
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              destinations: const [
-                NavigationDestination(
-                  key: Key('nav-home'),
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home),
-                  label: '홈',
+            child: SafeArea(
+              top: false,
+              child: SizedBox(
+                height: 68,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (index, tab) in _tabs.indexed)
+                        Expanded(
+                          child: _BottomTab(
+                            key: tab.$1,
+                            icon: tab.$2,
+                            label: tab.$3,
+                            selected: _tabIndex == index,
+                            onTap: () => _selectTab(index),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                NavigationDestination(
-                  key: Key('nav-matching'),
-                  icon: Icon(Icons.groups_outlined),
-                  selectedIcon: Icon(Icons.groups),
-                  label: '매칭',
-                ),
-                NavigationDestination(
-                  key: Key('nav-community'),
-                  icon: Icon(Icons.forum_outlined),
-                  selectedIcon: Icon(Icons.forum),
-                  label: '커뮤니티',
-                ),
-                NavigationDestination(
-                  key: Key('nav-calendar'),
-                  icon: Icon(Icons.calendar_month_outlined),
-                  selectedIcon: Icon(Icons.calendar_month),
-                  label: '캘린더',
-                ),
-                NavigationDestination(
-                  key: Key('nav-mypage'),
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person),
-                  label: '마이페이지',
-                ),
-              ],
+              ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+const _tabs = [
+  (Key('nav-home'), Icons.home_outlined, '홈'),
+  (Key('nav-matching'), Icons.people_outline, '매칭'),
+  (Key('nav-community'), Icons.chat_bubble_outline, '커뮤니티'),
+  (Key('nav-calendar'), Icons.calendar_today_outlined, '캘린더'),
+  (Key('nav-mypage'), Icons.person_outline, '마이페이지'),
+];
+
+class _BottomTab extends StatelessWidget {
+  const _BottomTab({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.textPrimary : AppColors.textSecondary;
+    const radius = BorderRadius.all(Radius.circular(AppRadii.control));
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppColors.surfaceSelected : Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 22, color: color),
+                const SizedBox(height: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 10,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

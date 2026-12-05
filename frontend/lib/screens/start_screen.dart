@@ -5,9 +5,9 @@ import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'login_screen.dart';
+import 'onboarding_screen.dart';
 import 'signup_demo_screen.dart';
 
-/// Figma 00 시작 화면 (흑·백 와이어프레임 기준)
 class StartScreen extends StatelessWidget {
   const StartScreen({
     super.key,
@@ -19,176 +19,149 @@ class StartScreen extends StatelessWidget {
   final DemoUiState demoState;
 
   void _openLogin(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => LoginScreen(appState: appState)),
-    );
-  }
-
-  void _openSignupDemo(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => SignupDemoScreen(
-          demoState: demoState,
-          onGoToLogin: () {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(
-                builder: (_) => LoginScreen(appState: appState),
-              ),
-            );
-          },
-        ),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => LoginScreen(appState: appState)));
   }
 
   @override
   Widget build(BuildContext context) {
+    OnboardingScreen.bindDemoState(appState, demoState);
     final notice = appState.sessionNotice;
-
+    final compact = MediaQuery.sizeOf(context).height < 660;
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 16),
-                      const Text(
-                        '대학생의 팀 프로젝트,\n함께 시작해요',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                          height: 1.32,
+        minimum: const EdgeInsets.fromLTRB(24, 0, 24, 38),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.only(top: compact ? 32 : 48, bottom: 10),
+                children: [
+                  const Text('팀 프로젝트,\n함께 시작해요', style: authTitleStyle),
+                  SizedBox(height: compact ? 26 : 58),
+                  if (notice != null) ...[
+                    ErrorBanner(
+                      message: notice,
+                      onDismiss: appState.clearSessionNotice,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  const FigmaMutedBox(
+                    bordered: false,
+                    padding: EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '함께할 팀원을 찾아보세요',
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '학교 인증으로 시작하는 팀원 매칭',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
+                        SizedBox(height: 7),
+                        Text(
+                          '관심 분야와 역할, 원하는 조건을 바탕으로\n프로젝트 팀원을 만날 수 있어요.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.5,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      if (notice != null) ...[
-                        ErrorBanner(
-                          message: notice,
-                          onDismiss: appState.clearSessionNotice,
-                        ),
-                        const SizedBox(height: 14),
                       ],
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.borderLight),
-                        ),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '관심 있는 프로젝트에서 만나요',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              '프로젝트를 고르고, 서로의 프로필을 확인한 뒤\n팀 채팅으로 함께 시작해요.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                                height: 1.45,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      const Row(
-                        children: [
-                          Expanded(child: Divider()),
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 10),
-                            child: Text(
-                              '간편 로그인',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(child: Divider()),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: () => showAppSnackBar(
-                          context,
-                          '카카오 간편 로그인은 시안 UI 전용입니다. 아래 "또는 이메일로 로그인 →"을 이용해 주세요.',
-                        ),
-                        child: const Text('카카오로 계속하기'),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        onPressed: () => showAppSnackBar(
-                          context,
-                          'Google 간편 로그인은 시안 UI 전용입니다. 아래 "또는 이메일로 로그인 →"을 이용해 주세요.',
-                        ),
-                        child: const Text('Google로 계속하기'),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        onPressed: () => showAppSnackBar(
-                          context,
-                          'Apple 간편 로그인은 시안 UI 전용입니다. 아래 "또는 이메일로 로그인 →"을 이용해 주세요.',
-                        ),
-                        child: const Text('Apple로 계속하기'),
-                      ),
-                      const SizedBox(height: 14),
-                      Center(
-                        child: TextButton(
-                          key: const Key('start-login-button'),
-                          onPressed: () => _openLogin(context),
-                          child: const Text(
-                            '또는 이메일로 로그인 →',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  const Text('간편 로그인', style: authHelperStyle),
+                  const SizedBox(height: 14),
+                  for (final provider in ['카카오', 'Google', 'Apple']) ...[
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 53),
+                      ),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => SocialAuthDemoScreen(
+                            provider: provider,
+                            appState: appState,
+                          ),
+                        ),
+                      ),
+                      child: Text('$provider로 계속하기'),
+                    ),
+                    if (provider != 'Apple') SizedBox(height: compact ? 9 : 16),
+                  ],
+                  const SizedBox(height: 4),
+                  Center(
+                    child: TextButton(
+                      key: const Key('start-login-button'),
+                      onPressed: () => _openLogin(context),
+                      child: const Text('또는 이메일로 로그인 →'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              FilledButton(
-                key: const Key('start-signup-demo-button'),
-                onPressed: () => _openSignupDemo(context),
-                child: const Text('이메일로 회원가입'),
+            ),
+            FilledButton(
+              key: const Key('start-signup-demo-button'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 53)),
+              onPressed: () async {
+                final navigator = Navigator.of(context);
+                final finished = await navigator.push<bool>(
+                  MaterialPageRoute(
+                    builder: (context) => SignupDemoScreen(
+                      demoState: demoState,
+                      onGoToLogin: () => Navigator.pop(context, true),
+                    ),
+                  ),
+                );
+                if (finished == true && context.mounted) _openLogin(context);
+              },
+              child: const Text('회원가입'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SocialAuthDemoScreen extends StatelessWidget {
+  const SocialAuthDemoScreen({
+    super.key,
+    required this.provider,
+    required this.appState,
+  });
+
+  final String provider;
+  final AppState appState;
+
+  @override
+  Widget build(BuildContext context) {
+    void login() => Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => LoginScreen(appState: appState)),
+    );
+
+    return AuthStepLayout(
+      label: '',
+      title: '$provider 인증',
+      onBack: () => Navigator.pop(context),
+      action: FilledButton(onPressed: login, child: const Text('인증하고 계속하기')),
+      children: [
+        FigmaMutedBox(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$provider 계정으로 인증',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              const Text(
-                '가입 정보는 한 화면에 하나씩 입력해요',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-              ),
+              const Text('student@example.com'),
             ],
           ),
         ),
-      ),
+        TextButton(onPressed: login, child: const Text('기존 가입 계정으로 로그인')),
+      ],
     );
   }
 }

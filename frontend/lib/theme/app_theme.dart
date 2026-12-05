@@ -2,29 +2,41 @@ import 'package:material_ui/material_ui.dart';
 
 /// Pure monochrome wireframe palette matching the Figma wireframes.
 class AppColors {
-  static const Color primary = Color(0xFF171717);
-  static const Color primaryDark = Color(0xFF0A0A0A);
-  static const Color primarySoft = Color(0xFFF5F5F5);
-  static const Color secondary = Color(0xFF262626);
+  static const Color primary = Color(0xFF242424);
+  static const Color primaryDark = Color(0xFF171717);
+  static const Color primarySoft = Color(0xFFF4F4F4);
+  static const Color secondary = Color(0xFF242424);
   static const Color surface = Color(0xFFFFFFFF);
   static const Color background = Color(0xFFFFFFFF);
-  static const Color surfaceMuted = Color(0xFFF5F5F5);
+  static const Color surfaceMuted = Color(0xFFF4F4F4);
+  static const Color surfaceSelected = Color(0xFFEAEAEA);
+  static const Color avatarBg = Color(0xFFBDBDBD);
   static const Color desktopBackdrop = Color(0xFFE5E5E5);
-  static const Color border = Color(0xFFD4D4D4);
-  static const Color borderLight = Color(0xFFE5E5E5);
-  static const Color textPrimary = Color(0xFF171717);
-  static const Color textSecondary = Color(0xFF525252);
+  static const Color border = Color(0xFFD5D5D5);
+  static const Color borderLight = Color(0xFFE6E6E6);
+  static const Color textPrimary = Color(0xFF242424);
+  static const Color textSecondary = Color(0xFF696969);
   static const Color textMuted = Color(0xFF8C8C8C);
+  static const Color placeholder = Color(0xFF969696);
 
   // Monochrome semantic mappings for wireframe consistency
-  static const Color success = Color(0xFF171717);
-  static const Color successSoft = Color(0xFFF0F0F0);
+  static const Color success = primaryDark;
+  static const Color successSoft = surfaceMuted;
   static const Color warning = Color(0xFF404040);
-  static const Color warningSoft = Color(0xFFF5F5F5);
-  static const Color danger = Color(0xFF171717);
-  static const Color dangerSoft = Color(0xFFF0F0F0);
+  static const Color warningSoft = surfaceMuted;
+  static const Color danger = primaryDark;
+  static const Color dangerSoft = surfaceMuted;
   static const Color info = Color(0xFF404040);
-  static const Color infoSoft = Color(0xFFF5F5F5);
+  static const Color infoSoft = surfaceMuted;
+}
+
+class AppRadii {
+  static const double control = 6;
+  static const double badge = 4;
+  static const double pill = 999;
+  static const double chatBubble = 14;
+  static const double bottomSheet = 14;
+  static const double viewport = 18;
 }
 
 ThemeData buildAppTheme() {
@@ -37,6 +49,28 @@ ThemeData buildAppTheme() {
     onSurface: AppColors.textPrimary,
     error: AppColors.danger,
     onError: Colors.white,
+  );
+  const controlRadius = BorderRadius.all(Radius.circular(AppRadii.control));
+  const controlShape = RoundedRectangleBorder(borderRadius: controlRadius);
+  const inputBorder = OutlineInputBorder(
+    borderRadius: controlRadius,
+    borderSide: BorderSide(color: AppColors.border),
+  );
+  const focusedInputBorder = OutlineInputBorder(
+    borderRadius: controlRadius,
+    borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+  );
+  const inputTheme = InputDecorationThemeData(
+    filled: true,
+    fillColor: AppColors.surface,
+    contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+    border: inputBorder,
+    enabledBorder: inputBorder,
+    focusedBorder: focusedInputBorder,
+    errorBorder: focusedInputBorder,
+    focusedErrorBorder: focusedInputBorder,
+    labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+    hintStyle: TextStyle(color: AppColors.placeholder, fontSize: 14),
   );
 
   return ThemeData(
@@ -56,57 +90,54 @@ ThemeData buildAppTheme() {
         fontWeight: FontWeight.w700,
       ),
     ),
-    cardTheme: CardThemeData(
+    cardTheme: const CardThemeData(
       color: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AppColors.border, width: 1),
+        borderRadius: controlRadius,
+        side: BorderSide(color: AppColors.border),
       ),
     ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: AppColors.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: AppColors.border),
+    inputDecorationTheme: inputTheme,
+    dropdownMenuTheme: DropdownMenuThemeData(
+      inputDecorationTheme: inputTheme.copyWith(
+        fillColor: AppColors.surfaceMuted,
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: AppColors.border),
+    ),
+    searchBarTheme: SearchBarThemeData(
+      backgroundColor: const WidgetStatePropertyAll(AppColors.surfaceMuted),
+      elevation: const WidgetStatePropertyAll(0),
+      shape: const WidgetStatePropertyAll(controlShape),
+      side: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.focused)
+            ? focusedInputBorder.borderSide
+            : inputBorder.borderSide,
       ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      hintStyle: const WidgetStatePropertyAll(
+        TextStyle(color: AppColors.placeholder, fontSize: 14),
       ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-      ),
-      labelStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
-      hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        minimumSize: const Size(0, 48),
+        minimumSize: const Size(0, 50),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        shape: controlShape,
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.textPrimary,
         backgroundColor: AppColors.surface,
-        minimumSize: const Size(0, 46),
+        minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
         side: const BorderSide(color: AppColors.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        shape: controlShape,
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -130,37 +161,41 @@ ThemeData buildAppTheme() {
           return AppColors.textPrimary;
         }),
         side: const WidgetStatePropertyAll(BorderSide(color: AppColors.border)),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
+        shape: const WidgetStatePropertyAll(controlShape),
       ),
     ),
-    chipTheme: ChipThemeData(
+    chipTheme: const ChipThemeData(
       backgroundColor: AppColors.surfaceMuted,
-      selectedColor: AppColors.primary,
-      secondarySelectedColor: AppColors.primary,
-      side: const BorderSide(color: AppColors.borderLight),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-      labelStyle: const TextStyle(fontSize: 12, color: AppColors.textPrimary),
-      secondaryLabelStyle: const TextStyle(fontSize: 12, color: Colors.white),
+      selectedColor: AppColors.surfaceSelected,
+      secondarySelectedColor: AppColors.surfaceSelected,
+      side: BorderSide(color: AppColors.border),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(AppRadii.pill)),
+      ),
+      labelStyle: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+      secondaryLabelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textPrimary,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.surface,
-      indicatorColor: AppColors.surfaceMuted,
+      indicatorColor: AppColors.surfaceSelected,
       surfaceTintColor: Colors.transparent,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
-          fontSize: 11,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          color: selected ? AppColors.textPrimary : AppColors.textMuted,
+          fontSize: 10,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+          color: selected ? AppColors.textPrimary : AppColors.textSecondary,
         );
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return IconThemeData(
           size: 22,
-          color: selected ? AppColors.textPrimary : AppColors.textMuted,
+          color: selected ? AppColors.textPrimary : AppColors.textSecondary,
         );
       }),
     ),
@@ -176,6 +211,9 @@ ThemeData buildAppTheme() {
     radioTheme: const RadioThemeData(
       fillColor: WidgetStatePropertyAll(AppColors.primary),
     ),
-    dividerTheme: const DividerThemeData(color: AppColors.borderLight, thickness: 1),
+    dividerTheme: const DividerThemeData(
+      color: AppColors.borderLight,
+      thickness: 1,
+    ),
   );
 }

@@ -1,0 +1,536 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../state/app_state.dart';
+import '../state/demo_ui_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common_widgets.dart';
+import 'login_screen.dart';
+
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({
+    super.key,
+    required this.demoState,
+    this.appState,
+    this.displayName,
+    this.onComplete,
+    this.onWriteIntroduction,
+  });
+
+  // The shell and the signed-out entry point share the same local data.
+  static final _demoStates = Expando<DemoUiState>();
+
+  static void bindDemoState(AppState appState, DemoUiState demoState) {
+    _demoStates[appState] = demoState;
+  }
+
+  static DemoUiState demoStateFor(AppState appState) =>
+      _demoStates[appState] ??= DemoUiState();
+
+  final DemoUiState demoState;
+  final AppState? appState;
+  final String? displayName;
+  final VoidCallback? onComplete;
+  final VoidCallback? onWriteIntroduction;
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  static const _blue = Color(0xFF2563EB);
+  static const _tabs = [
+    ('홈', Icons.home_outlined),
+    ('매칭', Icons.people_outline),
+    ('커뮤니티', Icons.chat_outlined),
+    ('캘린더', Icons.event_available_outlined),
+    ('마이페이지', Icons.person_outline),
+  ];
+
+  static const _steps = [
+    (0, '홈', '이곳에서 팀 찾기를 시작해요', '매칭 시작하기를 누르면\n함께할 팀원의 조건을 정할 수 있어요.'),
+    (1, '매칭', '함께할 팀원의 조건을 정해요', '프로젝트 키워드, 지역, 역할을 정하고 매칭을 요청해요.'),
+    (1, '매칭', '추천 팀원의 프로필을 확인해요', '팀원과 연락하고 24시간 안에 참여 여부를 정해 주세요.'),
+    (1, '매칭', '함께하기를 누르면 참여 의사가 전달돼요', '팀이 확정되면 홈의 나의 팀 채팅에서 대화를 이어갈 수 있어요.'),
+    (2, '커뮤니티', '관심 있는 모집글에 지원해요', '모집글을 열어 조건을 확인하고 팀장에게 참여 의사를 전해요.'),
+    (3, '캘린더', '관심 있는 공모전을 찾아봐요', '분야별로 공모전을 찾아보고 마감일을 내 캘린더에 추가해요.'),
+    (4, '마이페이지', '자격증과 활동 이력을 등록해요', '스펙·포트폴리오에서 경험과 자격증을 관리할 수 있어요.'),
+    (4, '마이페이지', '팀원에게 보여줄 자기소개를 작성해요', '스펙·포트폴리오에서 내가 할 수 있는 일과 경험을 알려 주세요.'),
+  ];
+
+  int _step = 0;
+
+  void _finish() {
+    widget.demoState.completeOnboarding();
+    if (widget.onComplete case final complete?) {
+      complete();
+    } else {
+      Navigator.maybePop(context);
+    }
+  }
+
+  Future<void> _writeIntroduction() async {
+    final open = widget.onWriteIntroduction;
+    if (open != null) {
+      widget.demoState.completeOnboarding();
+      if (widget.onComplete case final complete?) {
+        complete();
+      } else {
+        await Navigator.maybePop(context);
+      }
+      open();
+      return;
+    }
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => IntroductionScreen(appState: widget.appState),
+      ),
+    );
+    if (mounted && saved == true) _finish();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_step == _steps.length) return _invitation();
+    final (tab, label, title, description) = _steps[_step];
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxHeight < 620;
+            final targetTop = compact
+                ? 70.0
+                : _step == 0
+                ? 98.0
+                : 128.0;
+            final targetHeight = _step == 0
+                ? 166.0
+                : compact
+                ? 132.0
+                : 148.0;
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: Column(
+                      children: [
+                        FigmaTabHeader(
+                          title: _previewTitle,
+                          trailing: _step == 0
+                              ? const Icon(Icons.notifications_none_outlined)
+                              : null,
+                        ),
+                        Expanded(
+                          child: ListView(
+                            physics: const NeverScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              21,
+                              targetTop + targetHeight - 52,
+                              21,
+                              14,
+                            ),
+                            children: _previewRows(),
+                          ),
+                        ),
+                        _navigation(tab),
+                      ],
+                    ),
+                  ),
+                ),
+                const Positioned.fill(
+                  child: ColoredBox(color: Color(0x880A0D11)),
+                ),
+                Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 11, 29, 0),
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF313438),
+                        minimumSize: const Size(88, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: const StadiumBorder(),
+                        textStyle: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () => setState(() => _step = _steps.length),
+                      child: const Text('건너뛰기'),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: targetTop,
+                  left: 13,
+                  right: 13,
+                  height: targetHeight,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: _blue, width: 2),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: ExcludeSemantics(child: _target()),
+                  ),
+                ),
+                Positioned(
+                  top: targetTop + targetHeight + 6,
+                  left: 23,
+                  right: 23,
+                  bottom: 56,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          Transform.rotate(
+                            angle: 0.785398,
+                            child: const ColoredBox(
+                              color: Colors.white,
+                              child: SizedBox.square(dimension: 12),
+                            ),
+                          ),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(18),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  '${_step + 1} / 8 · $label',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: _blue,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  title,
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  description,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: Color(0xFF596171),
+                                    height: 1.45,
+                                  ),
+                                ),
+                                const SizedBox(height: 9),
+                                Row(
+                                  children: [
+                                    if (_step > 0) ...[
+                                      TextButton(
+                                        onPressed: () =>
+                                            setState(() => _step--),
+                                        child: const Text('이전'),
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ],
+                                    Expanded(
+                                      child: FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          minimumSize: const Size(0, 38),
+                                        ),
+                                        onPressed: () =>
+                                            setState(() => _step++),
+                                        child: const Text('다음'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 9,
+                  left: 13 + ((constraints.maxWidth - 26) / 5) * tab,
+                  width: (constraints.maxWidth - 26) / 5,
+                  height: 51,
+                  child: ExcludeSemantics(child: _tab(tab, selected: true)),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  String get _previewTitle => switch (_step) {
+    2 || 3 => '←  캠퍼스 서비스 팀',
+    5 => '일정·할 일',
+    _ => _steps[_step].$2,
+  };
+
+  Widget _invitation() => AuthStepLayout(
+    label: '',
+    title: '자기소개 작성 안내',
+    onBack: () => setState(() => _step = _steps.length - 1),
+    action: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton(
+          onPressed: _writeIntroduction,
+          child: const Text('지금 작성하기'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(onPressed: _finish, child: const Text('나중에 작성하고 홈으로')),
+      ],
+    ),
+    children: const [
+      FigmaMutedBox(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '작성을 안할 시 매칭에 제한돼요',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+            SizedBox(height: 8),
+            Text('자기소개는 마이페이지에서 나중에 작성할 수 있어요.', style: authHelperStyle),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _target() {
+    if (_step == 0) {
+      return FigmaMutedBox(
+        bordered: true,
+        padding: const EdgeInsets.fromLTRB(17, 14, 17, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${widget.displayName ?? widget.appState?.me?.name ?? '모으는사람'}님, 반가워요',
+              style: authHelperStyle,
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              '첫 프로젝트를 함께할\n팀원을 만나보세요',
+              style: TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.w800,
+                height: 1.4,
+              ),
+            ),
+            const Spacer(),
+            const _PreviewButton(label: '매칭 시작하기'),
+          ],
+        ),
+      );
+    }
+    final (title, body, action) = switch (_step) {
+      1 => (
+        '어떤 팀원과 함께할까요?',
+        '프로젝트 키워드\n어떤 프로젝트를 할지 키워드로 골라 주세요.',
+        '모바일 앱 · UX/UI · 사회 문제 해결',
+      ),
+      2 => ('캠퍼스메이커', '한양대학교 · 3학년 · 개발\n웹 서비스 프로젝트 2회 참여', '프로필 →'),
+      3 => ('참여 의사 확인', '서로의 프로필을 확인해 주세요.\n수락은 24시간 이내에 가능해요.', '함께하기'),
+      4 => ('앱 서비스 기획자 한 분 구해요', '캠퍼스 생활 앱을 같이 만들고 있어요.', '한양대 · 10분 전 · 댓글 3'),
+      5 => ('조건별 공모전', '공모분야', '기획/아이디어 · 디자인/순수미술/공연'),
+      6 => ('스펙·포트폴리오', '자격증·활동 이력', '자격증 등록 →'),
+      _ => ('스펙·포트폴리오', '자기소개서', '자기소개 작성하기 →'),
+    };
+    return FigmaCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          Text(body, style: authHelperStyle),
+          if (_step == 3)
+            _PreviewButton(label: action)
+          else
+            Text(action, style: authLabelStyle),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _previewRows() {
+    final rows = switch (_step) {
+      0 => [
+        ('나의 팀 채팅', '캠퍼스 서비스 팀 · 새 메시지 2개 →'),
+        ('추천 프로젝트', '캠퍼스 생활 서비스 만들기\n서비스 기획부터 화면 설계까지 함께해요.'),
+        ('대학생 서비스 아이디어 공모전', '대학생활의 문제를 해결할 아이디어를 제안해요.'),
+      ],
+      1 => [('지역', '지역 무관'), ('대학 범위', '같은 대학만'), ('학년', '무관')],
+      2 || 3 => [
+        ('11월 22일 일요일', '안녕하세요! 이번 프로젝트에서 어떤 역할을 맡고 싶으신가요?'),
+        ('오후 2:12 · 읽음', '서비스 기획과 사용자 조사를 함께하고 싶어요!'),
+        ('메시지 입력', '보내기'),
+      ],
+      4 => [
+        ('팀원 모집 게시판', '최신순 ↓'),
+        ('공모전 함께 나갈 디자이너 모집', '기획 1명, 개발 1명이 함께하고 있어요.'),
+        ('이번 학기 사이드 프로젝트 하실 분', '작은 프로젝트부터 완성해 보고 싶어요.'),
+      ],
+      5 => [
+        ('2026년 11월', '일     월     화     수     목     금     토'),
+        ('대학생 서비스 아이디어 공모전', '활동 분야와 모집 조건 확인하기 →'),
+      ],
+      _ => [
+        ('진행 중 프로젝트', '캠퍼스 생활 서비스 만들기'),
+        ('나의 기록과 관리', '자격증·활동 이력\n프로젝트 진행 기록 · 팀원 평가'),
+      ],
+    };
+    return [
+      for (final (title, body) in rows) ...[
+        const SizedBox(height: 10),
+        FigmaCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text(body, style: authHelperStyle),
+            ],
+          ),
+        ),
+      ],
+    ];
+  }
+
+  Widget _navigation(int active) => DecoratedBox(
+    decoration: const BoxDecoration(
+      border: Border(top: BorderSide(color: AppColors.border)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(13, 9, 13, 9),
+      child: Row(
+        children: [
+          for (var i = 0; i < _tabs.length; i++)
+            Expanded(
+              child: SizedBox(
+                height: 51,
+                child: _tab(i, selected: active == i),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _tab(int index, {required bool selected}) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: selected ? AppColors.surface : Colors.transparent,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(_tabs[index].$2, size: 22, color: AppColors.textPrimary),
+        const SizedBox(height: 3),
+        Text(
+          _tabs[index].$1,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PreviewButton extends StatelessWidget {
+  const _PreviewButton({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 38,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: AppColors.primary,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+}
+
+class IntroductionScreen extends StatefulWidget {
+  const IntroductionScreen({super.key, this.appState});
+
+  final AppState? appState;
+
+  @override
+  State<IntroductionScreen> createState() => _IntroductionScreenState();
+}
+
+class _IntroductionScreenState extends State<IntroductionScreen> {
+  late final _bio = TextEditingController(text: widget.appState?.me?.bio);
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _bio.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving || _bio.text.trim().isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      if (widget.appState?.isAuthenticated == true) {
+        await widget.appState!.updateProfile({'bio': _bio.text.trim()});
+      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _saving = false);
+        showAppSnackBar(context, '자기소개를 저장할 수 없어요. 다시 시도해 주세요.', isError: true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AuthStepLayout(
+    label: '',
+    title: '자기소개 작성',
+    onBack: () => Navigator.pop(context),
+    action: FilledButton(
+      onPressed: _saving ? null : _save,
+      child: const Text('완료'),
+    ),
+    children: [
+      TextField(
+        controller: _bio,
+        maxLines: 5,
+        maxLength: 500,
+        decoration: const InputDecoration(
+          hintText: '관심 분야와 함께하고 싶은 프로젝트를 소개해 주세요.',
+        ),
+      ),
+    ],
+  );
+}

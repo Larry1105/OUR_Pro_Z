@@ -1,13 +1,15 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import '../core/config.dart';
 import '../core/file_helper.dart';
 import '../models/demo_models.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'login_screen.dart';
+import 'onboarding_screen.dart';
 
-/// Figma 03~11 회원가입 9단계 시연 (흑·백 와이어프레임 기준)
-/// STRICTLY UI-ONLY: ZERO network requests, ZERO account creation, ZERO session changes.
 class SignupDemoScreen extends StatefulWidget {
   const SignupDemoScreen({
     super.key,
@@ -22,992 +24,684 @@ class SignupDemoScreen extends StatefulWidget {
   State<SignupDemoScreen> createState() => _SignupDemoScreenState();
 }
 
+enum _EvidenceSource { gallery, camera, file }
+
 class _SignupDemoScreenState extends State<SignupDemoScreen> {
-  static const int _formSteps = 9; // 0..8, step 9 is demo completion summary
+  static const _titles = [
+    '어떤 이메일로\n가입할까요?',
+    '사용할 비밀번호를\n정해 주세요',
+    '학교 인증을\n진행해 주세요',
+    '어느 학교에\n다니고 있나요?',
+    '학과 검색',
+    '현재 학년을\n알려 주세요',
+    '현재 학적 상태를\n알려 주세요',
+    '어떤 분야에\n자신 있나요?',
+    '어떤 이름으로\n불러드릴까요?',
+    '시작 전, 동의해 주세요',
+  ];
+
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _confirmation = TextEditingController();
+  final _schoolSearch = TextEditingController();
+  final _departmentSearch = TextEditingController();
+  final _roleSearch = TextEditingController();
+  final _nickname = TextEditingController();
+  final _consents = [false, false, false];
 
   int _step = 0;
-
-  final _emailCtrl = TextEditingController();
-  final _pwCtrl = TextEditingController();
-  final _pwConfirmCtrl = TextEditingController();
   bool _showPassword = false;
-
-  String? _selectedFileName;
-  int? _selectedFileBytes;
-
-  final _univSearchCtrl = TextEditingController();
-  UniversityCampus? _selectedCampus;
-  String? _selectedDepartment;
-
-  int _grade = 3;
-  String _academicStatus = '재학';
-  String _primaryRole = '서비스 / 비즈니스 기획자';
-  final _nicknameCtrl = TextEditingController();
-
-  bool _agreeService = false;
-  bool _agreePrivacy = false;
-  bool _agreeMarketing = false;
-
+  bool _rejection = false;
+  String? _fileName;
+  _EvidenceSource? _fileSource;
+  UniversityCampus? _school;
+  String? _department;
+  String? _grade;
+  String? _academicStatus;
+  String? _role;
   String? _error;
 
-  static const _nextButtonLabels = [
-    '다음 · 비밀번호',
-    '다음 · 학교 인증',
-    '다음 · 학교 선택',
-    '다음 · 학년',
-    '다음 · 학적 상태',
-    '다음 · 전문 분야',
-    '다음 · 닉네임',
-    '다음 · 동의',
-    '가입 완료 · 홈으로',
-  ];
+  bool get _longEnough => _password.text.length >= 8;
+  bool get _hasPasswordTypes =>
+      RegExp(r'[A-Za-z]').hasMatch(_password.text) &&
+      RegExp(r'[0-9]').hasMatch(_password.text) &&
+      RegExp(r'[^A-Za-z0-9\s]').hasMatch(_password.text);
+  bool get _unavailableName => _nickname.text.trim() == '캠퍼스메이커';
+  bool get _validName =>
+      _nickname.text.trim().characters.length >= 2 &&
+      _nickname.text.trim().characters.length <= 12 &&
+      !_unavailableName;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.demoState.ensureAssetsLoaded();
+      if (mounted) widget.demoState.ensureAssetsLoaded();
     });
   }
 
   @override
   void dispose() {
-    _emailCtrl.dispose();
-    _pwCtrl.dispose();
-    _pwConfirmCtrl.dispose();
-    _univSearchCtrl.dispose();
-    _nicknameCtrl.dispose();
+    for (final controller in [
+      _email,
+      _password,
+      _confirmation,
+      _schoolSearch,
+      _departmentSearch,
+      _roleSearch,
+      _nickname,
+    ]) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _pickEvidenceDemo() async {
-    final picked = await pickLocalFile();
-    if (picked == null) return;
-    setState(() {
-      _selectedFileName = picked.name;
-      _selectedFileBytes = picked.bytes.length;
-      _error = null;
-    });
-  }
+  void _update(VoidCallback change) => setState(() {
+    change();
+    _error = null;
+  });
 
-  void _selectSampleEvidence() {
-    setState(() {
-      _selectedFileName = 'student_card.jpg';
-      _selectedFileBytes = 48120;
-      _error = null;
-    });
-  }
-
-  void _nextStep() {
-    setState(() => _error = null);
-    switch (_step) {
-      case 0:
-        final email = _emailCtrl.text.trim();
-        if (email.isEmpty || !email.contains('@')) {
-          setState(() => _error = '유효한 이메일 주소를 입력해 주세요.');
-          return;
-        }
-      case 1:
-        if (_pwCtrl.text.length < 8) {
-          setState(() => _error = '비밀번호는 8자 이상 입력해 주세요.');
-          return;
-        }
-        if (_pwCtrl.text != _pwConfirmCtrl.text) {
-          setState(() => _error = '비밀번호 확인이 일치하지 않습니다.');
-          return;
-        }
-      case 2:
-        if (_selectedFileName == null) {
-          setState(() => _error = '증빙 파일을 선택하거나 샘플 파일을 선택해 주세요.');
-          return;
-        }
-      case 3:
-        if (_selectedCampus == null || _selectedDepartment == null) {
-          setState(() => _error = '학교·캠퍼스와 학과를 모두 선택해 주세요.');
-          return;
-        }
-      case 7:
-        if (_nicknameCtrl.text.trim().isEmpty) {
-          setState(() => _error = '사용할 닉네임을 입력해 주세요.');
-          return;
-        }
-      case 8:
-        if (!_agreeService || !_agreePrivacy) {
-          setState(() => _error = '필수 약관 2건에 동의해 주세요.');
-          return;
-        }
+  Future<void> _next() async {
+    final error = switch (_step) {
+      0 when !isAuthEmail(_email.text) => '올바른 이메일 형식을 입력해 주세요.',
+      1 when !_longEnough || !_hasPasswordTypes =>
+        '영문·숫자·특수문자를 포함해 8자 이상 입력해 주세요.',
+      1 when _confirmation.text != _password.text => '비밀번호가 일치하지 않아요.',
+      2 when _fileName == null => '학생증 또는 합격증을 첨부해 주세요.',
+      3 when _school == null => '소속 학교를 선택해 주세요.',
+      4 when _department == null => '학과를 선택해 주세요.',
+      5 when _grade == null => '현재 학년을 선택해 주세요.',
+      6 when _academicStatus == null => '학적 상태를 선택해 주세요.',
+      7 when _role == null => '전문 분야를 선택해 주세요.',
+      8 when !_validName => '사용할 닉네임을 확인해 주세요.',
+      9 when !_consents[0] || !_consents[1] => '필수 약관에 동의해 주세요.',
+      _ => null,
+    };
+    if (error != null) {
+      setState(() => _error = error);
+      return;
     }
 
-    if (_step < _formSteps) {
-      setState(() => _step++);
+    FocusScope.of(context).unfocus();
+    if (_step < _titles.length - 1) {
+      _update(() => _step++);
+      return;
     }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => OnboardingScreen(
+          demoState: widget.demoState,
+          displayName: _nickname.text.trim(),
+          onComplete: () => Navigator.pop(context),
+        ),
+      ),
+    );
+    if (mounted) widget.onGoToLogin();
   }
 
-  void _prevStep() {
-    setState(() => _error = null);
-    if (_step > 0 && _step < _formSteps) {
-      setState(() => _step--);
+  void _back() {
+    if (_rejection) {
+      _update(() => _rejection = false);
+    } else if (_step > 0) {
+      _update(() => _step--);
     } else {
-      Navigator.of(context).pop();
+      Navigator.pop(context);
     }
   }
+
+  Future<void> _pickEvidence() async {
+    final choice = await showFigmaBottomSheet<_EvidenceSource>(
+      context: context,
+      title: '사진 선택',
+      subtitle: '학생증이나 합격증 사진을 가져올 방법을 골라 주세요.',
+      builder: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (source, icon, label) in [
+            (_EvidenceSource.gallery, Icons.photo_library_outlined, '사진 보관함'),
+            (_EvidenceSource.camera, Icons.photo_camera_outlined, '촬영하기'),
+            (_EvidenceSource.file, Icons.attach_file, '파일 선택'),
+          ])
+            ListTile(
+              leading: Icon(icon),
+              title: Text(label),
+              onTap: () => Navigator.pop(context, source),
+            ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == _EvidenceSource.camera || !kIsWeb) {
+      _attach(
+        choice == _EvidenceSource.file ? 'admission.pdf' : 'student_card.jpg',
+        choice,
+      );
+      return;
+    }
+    final file = await pickLocalFile(
+      accept: choice == _EvidenceSource.gallery ? 'image/*' : 'image/*,.pdf',
+    );
+    if (file != null && mounted) _attach(file.name, choice);
+  }
+
+  void _attach(String name, _EvidenceSource source) => _update(() {
+    _fileName = name;
+    _fileSource = source;
+    _rejection = false;
+  });
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: widget.demoState,
       builder: (context, _) {
-        final isDone = _step == _formSteps;
-
-        return Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              key: const Key('signup-back-button'),
-              icon: const Icon(Icons.arrow_back, size: 20),
-              onPressed: _prevStep,
-            ),
-            title: Text(
-              isDone ? '회원가입 · 시연 완료' : '회원가입 · ${_step + 1}/$_formSteps',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        final attached = _step == 2 && _fileName != null;
+        return AuthStepLayout(
+          label: _rejection ? '' : '회원가입 · ${_step + 1} / 10',
+          title: _rejection
+              ? '학교 인증'
+              : attached
+              ? '인증 파일 첨부 완료'
+              : _titles[_step],
+          onBack: _back,
+          backKey: const Key('signup-back-button'),
+          bodyGap: _step == 0 ? 96 : 48,
+          progress: _rejection
+              ? null
+              : FigmaStepProgressBar(currentStep: _step + 1, totalSteps: 10),
+          previousLabel: _rejection ? null : '← 이전 상태로 돌아가기',
+          action: FilledButton(
+            key: const Key('signup-next-button'),
+            onPressed: _rejection
+                ? () {
+                    _update(() {
+                      _fileName = null;
+                      _rejection = false;
+                    });
+                    _pickEvidence();
+                  }
+                : _next,
+            child: Text(
+              _rejection
+                  ? '다시 제출하기'
+                  : _step == 9
+                  ? '가입 완료 · 홈으로'
+                  : '다음',
             ),
           ),
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 10, 24, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (_error != null) ...[
-                            ErrorBanner(
-                              message: _error!,
-                              onDismiss: () => setState(() => _error = null),
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          _buildStepBody(context),
-                          const SizedBox(height: 18),
-                          const DemoOnlyBanner(
-                            title: '신규 회원가입',
-                            description:
-                                '로컬 CSV(univs.csv)와 화면 상태로만 동작합니다. 서버로 가입 정보·비밀번호·증빙을 전송하거나 계정을 생성하지 않습니다.',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (!isDone) ...[
-                    const SizedBox(height: 10),
-                    // 9-segment progress bar matching Figma wireframe
-                    Row(
-                      children: List.generate(_formSteps, (i) {
-                        final active = i <= _step;
-                        return Expanded(
-                          child: Container(
-                            height: 4,
-                            margin: EdgeInsets.only(
-                              right: i == _formSteps - 1 ? 0 : 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? AppColors.primary
-                                  : AppColors.borderLight,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      key: const Key('signup-next-button'),
-                      onPressed: _nextStep,
-                      child: Text(_nextButtonLabels[_step]),
-                    ),
-                    const SizedBox(height: 4),
-                    TextButton(
-                      onPressed: _prevStep,
-                      child: const Text(
-                        '← 이전 항목으로 돌아가기',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textMuted,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+          children: [
+            if (_rejection) ...[
+              const Text(
+                '학교 인증이 반려됐어요',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
               ),
-            ),
-          ),
+              const SizedBox(height: 8),
+              const Text('아래 사유를 확인하고 다시 제출해 주세요.', style: authHelperStyle),
+              const SizedBox(height: 16),
+              const FigmaMutedBox(
+                child: Text(
+                  '반려 사유\n학생증의 이름과 학교명이 잘 보이지 않아요. 빛 반사 없이 정면에서 찍고 민감한 정보만 가려 주세요.',
+                ),
+              ),
+            ] else
+              ..._fields(),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: authLabelStyle),
+            ],
+          ],
         );
       },
     );
   }
 
-  Widget _buildStepBody(BuildContext context) {
-    switch (_step) {
-      case 0:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '어떤 이메일로\n가입할까요?',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              '이메일',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              key: const Key('signup-email-field'),
-              controller: _emailCtrl,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                hintText: 'student@hanyang.ac.kr',
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              '로그인과 안내를 받을 이메일이에요.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '하나씩, 차근차근',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    '입력한 정보는 이전 단계에서 다시 수정할 수 있어요.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
+  List<Widget> _fields() => switch (_step) {
+    0 => [
+      _field(
+        '이메일',
+        _email,
+        'student@hanyang.ac.kr',
+        key: const Key('signup-email-field'),
+        email: true,
+        fontSize: 20,
+      ),
+      const SizedBox(height: 15),
+      const Text('로그인과 안내를 받을 이메일이에요.', style: authHelperStyle),
+    ],
+    1 => [
+      _field(
+        '비밀번호',
+        _password,
+        '••••••••••',
+        key: const Key('signup-pw-field'),
+        password: true,
+      ),
+      const SizedBox(height: 10),
+      const Text('영문·숫자·특수문자를 포함해 8자 이상 입력해 주세요.', style: authHelperStyle),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 12,
+        children: [
+          Text('${_longEnough ? '✓' : '○'} 8자 이상', style: authLabelStyle),
+          Text(
+            '${_hasPasswordTypes ? '✓' : '○'} 영문·숫자·특수문자',
+            style: authLabelStyle,
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      _field(
+        '비밀번호 확인',
+        _confirmation,
+        '••••••••••',
+        key: const Key('signup-pw-confirm-field'),
+        password: true,
+      ),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('비밀번호 표시'),
+        value: _showPassword,
+        onChanged: (value) => _update(() => _showPassword = value!),
+      ),
+    ],
+    2 => _evidenceFields(),
+    3 => _schoolFields(),
+    4 => _departmentFields(),
+    5 => _options(
+      '학년 · 1개 선택',
+      ['1학년', '2학년', '3학년', '4학년', '5학년 이상', '대학원생'],
+      _grade,
+      (value) => _grade = value,
+    ),
+    6 => [
+      ..._options(
+        '학적 상태 · 1개 선택',
+        ['재학', '휴학', '졸업 예정', '졸업'],
+        _academicStatus,
+        (value) => _academicStatus = value,
+      ),
+      const Text('학적 정보는 마이페이지에서 수정할 수 있어요.', style: authHelperStyle),
+    ],
+    7 => _roleFields(),
+    8 => _nicknameFields(),
+    _ => _consentFields(),
+  };
 
-      case 1:
-        final hasLen = _pwCtrl.text.length >= 8;
-        final hasCombo = RegExp(r'[A-Za-z]').hasMatch(_pwCtrl.text) &&
-            RegExp(r'[0-9]').hasMatch(_pwCtrl.text);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '사용할 비밀번호를\n정해 주세요',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              '비밀번호',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              key: const Key('signup-pw-field'),
-              controller: _pwCtrl,
-              obscureText: !_showPassword,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(hintText: '••••••••••'),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '영문·숫자·특수문자를 포함해 8자 이상 입력해 주세요.',
-              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Text(
-                  hasLen ? '✓ 8자 이상' : '○ 8자 이상',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: hasLen ? FontWeight.w700 : FontWeight.w400,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  hasCombo ? '✓ 영문·숫자 포함' : '○ 영문·숫자 포함',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: hasCombo ? FontWeight.w700 : FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              '비밀번호 확인',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              key: const Key('signup-pw-confirm-field'),
-              controller: _pwConfirmCtrl,
-              obscureText: !_showPassword,
-              decoration: const InputDecoration(hintText: '비밀번호를 한 번 더 입력'),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Text('비밀번호 표시', style: TextStyle(fontSize: 12)),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: Checkbox(
-                    value: _showPassword,
-                    onChanged: (v) => setState(() => _showPassword = v ?? false),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-
-      case 2:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              '학교 인증을\n진행해 주세요',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    '학생증 또는 합격증',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '민감한 개인정보는 가린 뒤 업로드해 주세요.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: _pickEvidenceDemo,
-                    child: const Text('파일 선택'),
-                  ),
-                  const SizedBox(height: 6),
-                  TextButton(
-                    key: const Key('signup-sample-file-button'),
-                    onPressed: _selectSampleEvidence,
-                    child: const Text('시연용 샘플 파일 선택 (student_card.jpg)'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '인증 안내',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    '인증은 운영자가 확인해요.\n승인 전에는 일부 기능이 제한될 수 있어요.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_selectedFileName != null) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '선택된 파일 $_selectedFileName (${_selectedFileBytes ?? 0} B)',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _selectedFileName = null;
-                      _selectedFileBytes = null;
-                    }),
-                    child: const Text('삭제'),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        );
-
-      case 3:
-        final query = _univSearchCtrl.text.trim().toLowerCase();
-        final allUnivs = widget.demoState.universities;
-        final filtered = query.isEmpty
-            ? allUnivs.take(40).toList()
-            : allUnivs
-                .where(
-                  (u) =>
-                      u.universityName.toLowerCase().contains(query) ||
-                      u.campus.toLowerCase().contains(query) ||
-                      u.sido.toLowerCase().contains(query),
-                )
-                .take(40)
-                .toList();
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              '어느 학교에\n다니고 있나요?',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '학교 검색',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              key: const Key('signup-univ-search'),
-              controller: _univSearchCtrl,
-              decoration: const InputDecoration(
-                hintText: '학교명·지역 검색 (univs.csv)',
-                prefixIcon: Icon(Icons.search, size: 18),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '학교명과 캠퍼스를 함께 확인해 주세요.',
-              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              height: 180,
-              decoration: BoxDecoration(
-                border: Border.all(color: AppColors.border),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: widget.demoState.assetsLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : ListView.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, idx) {
-                        final item = filtered[idx];
-                        final selected = _selectedCampus?.key == item.key;
-                        return ListTile(
-                          dense: true,
-                          selected: selected,
-                          selectedTileColor: AppColors.surfaceMuted,
-                          leading: Icon(
-                            selected
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_off,
-                            size: 18,
-                            color: AppColors.primary,
-                          ),
-                          title: Text(
-                            item.displayLabel,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight:
-                                  selected ? FontWeight.w700 : FontWeight.w500,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '학과 ${item.departments.length}개',
-                            style: const TextStyle(fontSize: 11),
-                          ),
-                          onTap: () {
-                            setState(() {
-                              if (_selectedCampus?.key != item.key) {
-                                _selectedCampus = item;
-                                _selectedDepartment = null;
-                              }
-                            });
-                          },
-                        );
-                      },
-                    ),
-            ),
-            const SizedBox(height: 12),
-            if (_selectedCampus != null) ...[
-              DropdownButtonFormField<String>(
-                key: ValueKey(_selectedCampus!.key),
-                initialValue: _selectedDepartment,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: '학과 선택 (${_selectedCampus!.departments.length}개)',
-                ),
-                items: _selectedCampus!.departments
-                    .map(
-                      (d) => DropdownMenuItem(
-                        value: d,
-                        child: Text(d, overflow: TextOverflow.ellipsis),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => setState(() => _selectedDepartment = v),
-              ),
-              const SizedBox(height: 8),
-            ],
-            const Text(
-              '선택한 캠퍼스를 기준으로 팀원을 추천해요.',
-              style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-            ),
-          ],
-        );
-
-      case 4:
-        final grades = [
-          (1, '1학년'),
-          (2, '2학년'),
-          (3, '3학년'),
-          (4, '4학년'),
-          (5, '5학년 이상 / 대학원'),
-        ];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '현재 학년을\n알려 주세요',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '학년 · 1개 선택',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            for (final (val, label) in grades) ...[
-              _RadioOptionBox(
-                label: label,
-                selected: _grade == val,
-                onTap: () => setState(() => _grade = val),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ],
-        );
-
-      case 5:
-        const statuses = ['재학', '휴학', '졸업', '졸업 예정'];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '현재 학적 상태를\n알려 주세요',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '학적 상태 · 1개 선택',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            for (final s in statuses) ...[
-              _RadioOptionBox(
-                label: s,
-                selected: _academicStatus == s,
-                onTap: () => setState(() => _academicStatus = s),
-              ),
-              const SizedBox(height: 8),
-            ],
-            const SizedBox(height: 4),
-            const Text(
-              '학적 정보는 마이페이지에서 수정할 수 있어요.',
-              style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-            ),
-          ],
-        );
-
-      case 6:
-        const roles = [
-          '서비스 / 비즈니스 기획자',
-          'UI/UX 디자이너',
-          '프론트엔드 개발자',
-          '백엔드 개발자',
-          'AI / 데이터 분석',
-          '마케팅 / 콘텐츠',
-        ];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '어떤 분야에\n자신 있나요?',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 16),
-            for (final r in roles) ...[
-              _RadioOptionBox(
-                label: r,
-                selected: _primaryRole == r,
-                onTap: () => setState(() => _primaryRole = r),
-              ),
-              const SizedBox(height: 8),
-            ],
-            const Text(
-              '역할별 상세 업무를 확인하고 선택하세요.',
-              style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-            ),
-          ],
-        );
-
-      case 7:
-        final nick = _nicknameCtrl.text.trim().isEmpty
-            ? '모으는사람'
-            : _nicknameCtrl.text.trim();
-        final schoolLabel = _selectedCampus?.universityName ?? '대학교';
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '어떤 이름으로\n불러드릴까요?',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              '닉네임',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              key: const Key('signup-nickname-field'),
-              controller: _nicknameCtrl,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(hintText: '모으는사람'),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '2~12자 이내로 입력해 주세요.',
-              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '프로필에는 이렇게 보여요',
-                    style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    nick,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '$schoolLabel · $_grade학년 · $_primaryRole',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-
-      case 8:
-        final allAgreed = _agreeService && _agreePrivacy && _agreeMarketing;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '시작 전,\n동의해 주세요',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '서비스 이용을 위한 동의',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: AppColors.primary),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: CheckboxListTile(
-                dense: true,
-                value: allAgreed,
-                onChanged: (v) {
-                  final next = v ?? false;
-                  setState(() {
-                    _agreeService = next;
-                    _agreePrivacy = next;
-                    _agreeMarketing = next;
-                  });
-                },
-                title: const Text(
-                  '전체 동의',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                ),
-                controlAffinity: ListTileControlAffinity.leading,
-              ),
-            ),
-            const SizedBox(height: 8),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: _agreeService,
-              onChanged: (v) => setState(() => _agreeService = v ?? false),
-              controlAffinity: ListTileControlAffinity.leading,
-              title: const Text('[필수] 서비스 이용약관', style: TextStyle(fontSize: 13)),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: _agreePrivacy,
-              onChanged: (v) => setState(() => _agreePrivacy = v ?? false),
-              controlAffinity: ListTileControlAffinity.leading,
-              title: const Text(
-                '[필수] 개인정보 수집·이용',
-                style: TextStyle(fontSize: 13),
-              ),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: _agreeMarketing,
-              onChanged: (v) => setState(() => _agreeMarketing = v ?? false),
-              controlAffinity: ListTileControlAffinity.leading,
-              title: const Text(
-                '[선택] 매칭·프로젝트 알림',
-                style: TextStyle(fontSize: 13),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '가입 후 홈으로 이동해요',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    '홈·매칭·커뮤니티·일정·할 일·마이페이지는 가입 이후 하단바에서 이용할 수 있어요.',
-                    style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-
-      default:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Center(
-              child: Icon(
-                Icons.check_circle_outline,
-                size: 48,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              '회원가입 시연이 완료되었습니다',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '시연용 UI 흐름이므로 실제 계정이 생성되거나 서버 토큰·점수가 발급되지 않습니다.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            InfoKeyValueRow(label: '이메일', value: _emailCtrl.text.trim()),
-            InfoKeyValueRow(label: '닉네임', value: _nicknameCtrl.text.trim()),
-            InfoKeyValueRow(
-              label: '학교',
-              value: _selectedCampus?.displayLabel ?? '-',
-            ),
-            InfoKeyValueRow(label: '학과', value: _selectedDepartment ?? '-'),
-            InfoKeyValueRow(
-              label: '학년/학적',
-              value: '$_grade학년 · $_academicStatus',
-            ),
-            InfoKeyValueRow(label: '전문 분야', value: _primaryRole),
-            InfoKeyValueRow(label: '선택 증빙', value: _selectedFileName ?? '-'),
-            const SizedBox(height: 18),
-            FilledButton(
-              key: const Key('signup-go-login-button'),
-              onPressed: widget.onGoToLogin,
-              child: const Text('테스트 계정 이메일 로그인으로 이동'),
-            ),
-          ],
-        );
-    }
-  }
-}
-
-class _RadioOptionBox extends StatelessWidget {
-  const _RadioOptionBox({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.surfaceMuted : AppColors.surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
-            width: selected ? 1.5 : 1,
+  Widget _field(
+    String label,
+    TextEditingController controller,
+    String hint, {
+    Key? key,
+    bool password = false,
+    bool email = false,
+    double? fontSize,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(label, style: authLabelStyle),
+      const SizedBox(height: 16),
+      TextField(
+        key: key,
+        controller: controller,
+        style: TextStyle(fontSize: fontSize),
+        keyboardType: email ? TextInputType.emailAddress : TextInputType.text,
+        obscureText: password && !_showPassword,
+        decoration: InputDecoration(
+          hintText: hint,
+          filled: true,
+          fillColor: AppColors.surfaceMuted,
+          hintStyle: TextStyle(
+            fontSize: fontSize ?? 14,
+            color: AppColors.placeholder,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 18,
           ),
         ),
-        child: Row(
+        onChanged: (_) => _update(() {}),
+      ),
+    ],
+  );
+
+  List<Widget> _evidenceFields() => [
+    if (_fileName == null) ...[
+      FigmaMutedBox(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              selected ? Icons.radio_button_checked : Icons.radio_button_off,
-              size: 18,
-              color: selected ? AppColors.primary : AppColors.textMuted,
+            const Text(
+              '학생증 또는 합격증',
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
+            const SizedBox(height: 6),
+            const Text('민감한 개인정보는 가린 뒤 업로드해 주세요.', style: authHelperStyle),
+            const SizedBox(height: 14),
+            OutlinedButton(
+              onPressed: _pickEvidence,
+              child: const Text('파일 선택'),
+            ),
+            TextButton(
+              key: const Key('signup-sample-file-button'),
+              onPressed: () =>
+                  _attach('student_card.jpg', _EvidenceSource.camera),
+              child: const Text('예시 학생증 선택'),
             ),
           ],
         ),
       ),
+      const SizedBox(height: 12),
+      const FigmaMutedBox(
+        child: Text('인증 안내\n운영자가 인증 내용을 확인해요. 승인 전에는 일부 기능이 제한돼요.'),
+      ),
+    ] else ...[
+      FigmaMutedBox(
+        child: Text(
+          '첨부 완료\n$_fileName · 선택한 ${_fileSource == _EvidenceSource.file ? '파일' : '이미지'} 1개',
+        ),
+      ),
+      const SizedBox(height: 12),
+      OutlinedButton(
+        onPressed: () => _update(() => _fileName = null),
+        child: const Text('첨부 삭제'),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton(
+        onPressed: _fileSource == _EvidenceSource.camera
+            ? () => _attach('student_card.jpg', _EvidenceSource.camera)
+            : _pickEvidence,
+        child: Text(switch (_fileSource) {
+          _EvidenceSource.camera => '다시 찍기',
+          _EvidenceSource.gallery => '다른 사진 선택',
+          _ => '다른 파일 선택',
+        }),
+      ),
+      const SizedBox(height: 10),
+      const Text('다음 단계에서 학교 정보를 선택해 주세요.', style: authHelperStyle),
+    ],
+    TextButton(
+      onPressed: () => _update(() => _rejection = true),
+      child: const Text('인증 반려 화면 보기'),
+    ),
+  ];
+
+  List<Widget> _schoolFields() {
+    final query = _schoolSearch.text.trim().toLowerCase();
+    final results = widget.demoState.universities
+        .where((school) => school.displayLabel.toLowerCase().contains(query))
+        .toList();
+    return [
+      _field(
+        '학교 검색',
+        _schoolSearch,
+        '학교명·캠퍼스명',
+        key: const Key('signup-univ-search'),
+      ),
+      const SizedBox(height: 12),
+      if (widget.demoState.assetsLoading)
+        const Center(child: CircularProgressIndicator())
+      else if (results.isEmpty)
+        const FigmaMutedBox(child: Text('검색 결과가 없어요\n학교명이나 캠퍼스명을 다시 확인해 주세요.'))
+      else ...[
+        Text(
+          '검색 결과 ${results.length}개 · 학교명과 지역을 확인하세요.',
+          style: authHelperStyle,
+        ),
+        const SizedBox(height: 8),
+        for (final school in results.take(30))
+          _option(
+            school.universityName,
+            _school?.key == school.key,
+            () => _update(() {
+              if (_school?.key != school.key) {
+                _department = null;
+                _departmentSearch.clear();
+              }
+              _school = school;
+            }),
+            subtitle: [
+              school.sido,
+              school.sigungu,
+              school.campus,
+              '목록 ${school.departments.length}개',
+            ].where((value) => value.isNotEmpty).join(' · '),
+          ),
+        const Text('제공 목록 기준 · 과거·변경 명칭이 포함될 수 있어요.', style: authHelperStyle),
+      ],
+    ];
+  }
+
+  List<Widget> _departmentFields() {
+    final school = _school!;
+    final query = _departmentSearch.text.trim().toLowerCase();
+    final matches = school.departments
+        .where((value) => value.toLowerCase().contains(query))
+        .toList();
+    return [
+      FigmaMutedBox(
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                school.displayLabel,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            TextButton(
+              onPressed: () => _update(() => _step = 3),
+              child: const Text('학교 변경 →'),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      _field('학과 · 학부 · 전공 검색', _departmentSearch, '예: 컴퓨터'),
+      const SizedBox(height: 12),
+      if (matches.isEmpty) ...[
+        const FigmaMutedBox(child: Text('검색 결과가 없어요\n선택한 학교의 학과명인지 확인해 주세요.')),
+        TextButton(
+          onPressed: () => _update(_departmentSearch.clear),
+          child: const Text('다시 검색하기'),
+        ),
+      ] else ...[
+        Text('검색 결과 ${matches.length}개', style: authHelperStyle),
+        const SizedBox(height: 8),
+        for (final department in matches)
+          _option(
+            department,
+            _department == department,
+            () => _update(() => _department = department),
+            subtitle: school.universityName,
+          ),
+        const Text('선택한 학교에 속한 결과만 표시해요.', style: authHelperStyle),
+      ],
+    ];
+  }
+
+  List<Widget> _roleFields() {
+    final query = _roleSearch.text.trim().toLowerCase();
+    final results = {
+      for (final category in AppConfig.roleCategories.entries)
+        category.key: category.value
+            .where(
+              (role) =>
+                  category.key.toLowerCase().contains(query) ||
+                  role.toLowerCase().contains(query),
+            )
+            .toList(),
+    }..removeWhere((_, roles) => roles.isEmpty);
+    return [
+      _field('내 역할을 선택해 주세요.', _roleSearch, '검색어 입력'),
+      const SizedBox(height: 12),
+      if (results.isEmpty) const FigmaMutedBox(child: Text('검색 결과가 없어요')),
+      for (final category in results.entries)
+        ExpansionTile(
+          key: ValueKey('${category.key}-$query'),
+          initiallyExpanded: query.isNotEmpty || category.value.contains(_role),
+          tilePadding: EdgeInsets.zero,
+          title: Text(category.key, style: authLabelStyle),
+          children: [
+            for (final role in category.value)
+              _option(role, _role == role, () => _update(() => _role = role)),
+          ],
+        ),
+    ];
+  }
+
+  List<Widget> _nicknameFields() {
+    final name = _nickname.text.trim();
+    return [
+      _field(
+        '닉네임',
+        _nickname,
+        '모으는사람',
+        key: const Key('signup-nickname-field'),
+      ),
+      const SizedBox(height: 10),
+      const Text('2~12자 이내로 입력해 주세요.', style: authHelperStyle),
+      if (_validName || _unavailableName) ...[
+        const SizedBox(height: 8),
+        Text(
+          _unavailableName ? '✕ 사용할 수 없는 닉네임이에요' : '✓ 사용할 수 있는 닉네임이에요.',
+          style: authLabelStyle,
+        ),
+      ],
+      if (name.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        FigmaMutedBox(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('프로필에는 이렇게 보여요', style: authHelperStyle),
+              const SizedBox(height: 10),
+              Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                [_school!.universityName, _grade!, _role!].join(' · '),
+                style: authHelperStyle,
+              ),
+            ],
+          ),
+        ),
+      ],
+    ];
+  }
+
+  static const _terms = ['서비스 이용약관', '개인정보 수집·이용', '매칭·프로젝트 알림'];
+  static const _termsText = [
+    '학교 인증을 기반으로 프로젝트 팀원을 찾고, 상호 동의하에 팀에 참여하는 서비스입니다. 타인을 사칭하거나 부적절한 게시물·메시지를 보내는 행위는 제한될 수 있습니다.',
+    '계정 관리와 팀원 매칭을 위해 이메일, 학교, 학과, 학년, 학적 상태 및 프로필 정보를 수집해요. 학교 인증, 팀원 매칭 및 서비스 알림에 사용하며 회원 탈퇴 시까지 보유해요.',
+    '매칭 요청, 참여 의사 확인, 프로젝트 일정 관련 알림을 받을 수 있습니다. 선택 동의이며 설정에서 변경할 수 있습니다.',
+  ];
+
+  List<Widget> _consentFields() => [
+    const Text('서비스 이용을 위한 동의', style: authLabelStyle),
+    const SizedBox(height: 10),
+    FigmaMutedBox(
+      padding: EdgeInsets.zero,
+      child: CheckboxListTile(
+        title: const Text('전체 동의'),
+        controlAffinity: ListTileControlAffinity.leading,
+        value: _consents.every((value) => value),
+        onChanged: (value) =>
+            _update(() => _consents.fillRange(0, _consents.length, value!)),
+      ),
+    ),
+    for (var i = 0; i < _terms.length; i++)
+      Row(
+        children: [
+          Expanded(
+            child: CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text('${i < 2 ? '[필수]' : '[선택]'} ${_terms[i]}'),
+              value: _consents[i],
+              onChanged: (value) => _update(() => _consents[i] = value!),
+            ),
+          ),
+          TextButton(onPressed: () => _openTerms(i), child: const Text('보기')),
+        ],
+      ),
+  ];
+
+  Future<void> _openTerms(int index) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => StatefulBuilder(
+          builder: (context, setSheetState) => AuthStepLayout(
+            label: '',
+            title: _terms[index],
+            onBack: () => Navigator.pop(context),
+            action: FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('확인'),
+            ),
+            children: [
+              FigmaMutedBox(child: Text(_termsText[index])),
+              CheckboxListTile(
+                title: Text('${_terms[index]}에 동의해요'),
+                value: _consents[index],
+                onChanged: (value) {
+                  _update(() => _consents[index] = value!);
+                  setSheetState(() {});
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
+
+  List<Widget> _options(
+    String title,
+    List<String> values,
+    String? selection,
+    ValueChanged<String> assign,
+  ) => [
+    Text(title, style: authLabelStyle),
+    const SizedBox(height: 12),
+    for (final value in values)
+      _option(value, value == selection, () => _update(() => assign(value))),
+  ];
+
+  Widget _option(
+    String label,
+    bool selected,
+    VoidCallback select, {
+    String? subtitle,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: FigmaCard(
+      padding: const EdgeInsets.all(12),
+      onTap: select,
+      color: selected ? AppColors.surfaceSelected : AppColors.surface,
+      borderColor: selected ? AppColors.primary : AppColors.border,
+      child: Row(
+        children: [
+          Icon(
+            selected ? Icons.radio_button_checked : Icons.radio_button_off,
+            size: 19,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                if (subtitle != null) Text(subtitle, style: authHelperStyle),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
