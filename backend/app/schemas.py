@@ -1,18 +1,26 @@
 from datetime import date, datetime
+import re
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.local_model import sanitize
-from app.policy import MAX_TEAM_SIZE, SCHOOL_REGIONS
+from app.policy import MAX_TEAM_SIZE, SCHOOL_REGIONS, SIGNUP_ALLOWED_ROLES
+from app.schools import is_valid_catalog_school_department
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+SchoolText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 Grade = Annotated[int, Field(ge=1, le=6)]
-AcademicStatus = Literal["ENROLLED", "LEAVE_OF_ABSENCE", "GRADUATED"]
+AcademicStatus = Literal["ENROLLED", "LEAVE_OF_ABSENCE", "GRADUATED", "EXPECTED_GRADUATION"]
 Bio = Annotated[str, Field(max_length=3000)]
 PrimaryRole = Annotated[str, Field(max_length=40)]
+
+EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+PASSWORD_LETTER = re.compile(r"[A-Za-z]")
+PASSWORD_DIGIT = re.compile(r"[0-9]")
+PASSWORD_SPECIAL = re.compile(r"[^A-Za-z0-9\s]")
 
 
 class Input(BaseModel):
@@ -47,7 +55,7 @@ def known_school(value: str | None):
 
 class ProfilePatch(Input):
     name: ShortText | None = None
-    school: ShortText | None = None
+    school: SchoolText | None = None
     department: Annotated[str, Field(min_length=1, max_length=100)] | None = None
     grade: Grade | None = None
     consent: Consent | None = None
@@ -56,6 +64,25 @@ class ProfilePatch(Input):
     primary_role: PrimaryRole | None = None
 
     _check_school = field_validator("school")(known_school)
+
+
+class ScoreBreakdown(Output):
+    score_version: int
+    base_score: float
+    inactivity_penalty: float
+    onboarding_bio_bonus: float
+    onboarding_bio_cap: float
+    onboarding_project_bonus: float
+    onboarding_project_cap: float
+    project_bonus: float
+    project_cap: float
+    portfolio_update_bonus: float
+    portfolio_update_cap: float
+    certification_bonus: float
+    certification_cap: float
+    peer_delta: float
+    peer_bonus_cap: float
+    total_score: float
 
 
 class Profile(Output):
@@ -75,6 +102,86 @@ class Profile(Output):
     bio: Bio | None = None
     academic_status: AcademicStatus | None = None
     primary_role: PrimaryRole | None = None
+    signup_source: Literal["LEGACY", "SIGNUP"] = "LEGACY"
+    onboarding_status: Literal["PENDING", "COMPLETED"] = "COMPLETED"
+    onboarding_bio_checked: bool = False
+    score_breakdown: ScoreBreakdown | None = None
+
+
+class SignupConsentItem(Input):
+    policy_version: ShortText
+    accepted: bool
+
+
+class SignupConsents(Input):
+    terms: SignupConsentItem
+    privacy: SignupConsentItem
+    matching_notifications: SignupConsentItem
+
+    @model_validator(mode="after")
+    def require_mandatory_consents(self):
+        if not self.terms.accepted:
+            raise ValueError("terms consent is required")
+        if not self.privacy.accepted:
+            raise ValueError("privacy consent is required")
+        return self
+
+
+class SignupRegistration(Input):
+    email: Annotated[str, Field(min_length=3, max_length=320)]
+    password: Annotated[str, StringConstraints(strip_whitespace=False, min_length=8, max_length=256)]
+    school_id: SchoolText
+    department: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    grade: Grade
+    academic_status: AcademicStatus
+    primary_role: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    nickname: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    consents: SignupConsents
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not EMAIL_PATTERN.match(cleaned):
+            raise ValueError("invalid email format")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def valid_password(cls, value: str) -> str:
+        if (
+            len(value) < 8
+            or not PASSWORD_LETTER.search(value)
+            or not PASSWORD_DIGIT.search(value)
+            or not PASSWORD_SPECIAL.search(value)
+        ):
+            raise ValueError("password must include letters, digits, and special characters and be at least 8 characters")
+        return value
+
+    @field_validator("primary_role")
+    @classmethod
+    def valid_role(cls, value: str) -> str:
+        if value not in SIGNUP_ALLOWED_ROLES:
+            raise ValueError("unsupported primary_role")
+        return value
+
+    @field_validator("nickname")
+    @classmethod
+    def valid_nickname(cls, value: str) -> str:
+        collapsed = " ".join(value.split())
+        if not 2 <= len(collapsed) <= 12:
+            raise ValueError("nickname must be between 2 and 12 characters")
+        return collapsed
+
+    @model_validator(mode="after")
+    def valid_school_department(self):
+        if not is_valid_catalog_school_department(self.school_id, self.department):
+            raise ValueError("school_id and department do not match catalog")
+        return self
+
+
+class SignupResponse(Output):
+    status: Literal["EMAIL_CONFIRMATION_REQUIRED"] = "EMAIL_CONFIRMATION_REQUIRED"
 
 
 class CertificationInput(Input):
@@ -102,7 +209,7 @@ class CertificationView(Output):
 
 
 class SchoolApplication(Input):
-    school: ShortText
+    school: SchoolText
     evidence_base64: Annotated[str, Field(min_length=4, max_length=2_796_204)]
 
     _check_school = field_validator("school")(known_school)

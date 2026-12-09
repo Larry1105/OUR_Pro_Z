@@ -14,15 +14,34 @@ class User(Base):
     __table_args__ = (
         CheckConstraint("grade BETWEEN 1 AND 6", name="user_grade_range"),
         CheckConstraint(
-            "academic_status IN ('ENROLLED', 'LEAVE_OF_ABSENCE', 'GRADUATED')",
+            "academic_status IN ('ENROLLED', 'LEAVE_OF_ABSENCE', 'GRADUATED', 'EXPECTED_GRADUATION')",
             name="user_academic_status_valid",
+        ),
+        CheckConstraint(
+            "signup_source IN ('LEGACY', 'SIGNUP')",
+            name="user_signup_source_valid",
+        ),
+        CheckConstraint(
+            "onboarding_status IN ('PENDING', 'COMPLETED')",
+            name="user_onboarding_status_valid",
+        ),
+        CheckConstraint(
+            "score_version IN (1, 2)",
+            name="user_score_version_valid",
+        ),
+        Index(
+            "uq_users_normalized_name",
+            "normalized_name",
+            unique=True,
+            postgresql_where=text("normalized_name IS NOT NULL"),
         ),
     )
 
     user_id: Mapped[UUID] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(80))
+    normalized_name: Mapped[str | None] = mapped_column(String(80))
     email: Mapped[str] = mapped_column(String(320))
-    school: Mapped[str | None] = mapped_column(String(40))
+    school: Mapped[str | None] = mapped_column(String(160))
     department: Mapped[str | None] = mapped_column(String(100))
     grade: Mapped[int | None]
     bio: Mapped[str | None] = mapped_column(Text)
@@ -31,6 +50,62 @@ class User(Base):
     friend_code: Mapped[str] = mapped_column(String(24), unique=True)
     is_reviewer: Mapped[bool] = mapped_column(default=False)
     consents: Mapped[dict] = mapped_column(JSONB, default=dict)
+    signup_source: Mapped[str] = mapped_column(String(24), default="LEGACY", server_default="LEGACY")
+    score_version: Mapped[int] = mapped_column(default=1, server_default=text("1"))
+    onboarding_status: Mapped[str] = mapped_column(String(24), default="COMPLETED", server_default="COMPLETED")
+    onboarding_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    onboarding_bio_checked: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    onboarding_bio_bonus: Mapped[float] = mapped_column(default=0.0, server_default=text("0"))
+    email_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    inactivity_penalty_applied: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+
+
+class PendingSignup(Base):
+    __tablename__ = "pending_signups"
+    __table_args__ = (
+        CheckConstraint("grade BETWEEN 1 AND 6", name="pending_signup_grade_range"),
+        CheckConstraint(
+            "academic_status IN ('ENROLLED', 'LEAVE_OF_ABSENCE', 'GRADUATED', 'EXPECTED_GRADUATION')",
+            name="pending_signup_academic_status_valid",
+        ),
+        CheckConstraint(
+            "status IN ('PENDING', 'CONSUMED', 'EXISTING_ACCOUNT', 'FAILED', 'EXPIRED')",
+            name="pending_signup_status_valid",
+        ),
+        Index(
+            "uq_pending_signups_idempotency_key",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        Index("ix_pending_signups_email", "normalized_email", "created_at"),
+        Index("ix_pending_signups_expires_at", "status", "expires_at"),
+    )
+
+    signup_ref: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    email: Mapped[str] = mapped_column(String(320))
+    normalized_email: Mapped[str] = mapped_column(String(320))
+    name: Mapped[str] = mapped_column(String(80))
+    normalized_name: Mapped[str] = mapped_column(String(80))
+    school_id: Mapped[str] = mapped_column(String(160))
+    department: Mapped[str] = mapped_column(String(100))
+    grade: Mapped[int]
+    academic_status: Mapped[str] = mapped_column(String(24))
+    primary_role: Mapped[str] = mapped_column(String(40))
+    consents: Mapped[dict] = mapped_column(JSONB, default=dict)
+    evidence: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    evidence_sha256: Mapped[str] = mapped_column(String(64))
+    evidence_mime: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(24), default="PENDING", server_default="PENDING")
+    response_status: Mapped[int | None]
+    response_body: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    consumed_user_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SchoolVerification(Base):
@@ -42,7 +117,7 @@ class SchoolVerification(Base):
 
     verification_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
-    school: Mapped[str] = mapped_column(String(40))
+    school: Mapped[str] = mapped_column(String(160))
     status: Mapped[str] = mapped_column(String(16), default="PENDING")
     evidence: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -53,6 +128,15 @@ class SchoolVerification(Base):
 
 class PortfolioItem(Base):
     __tablename__ = "portfolio_items"
+    __table_args__ = (
+        Index(
+            "uq_portfolio_item_idempotency",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
 
     item_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
@@ -61,7 +145,31 @@ class PortfolioItem(Base):
     raw_text: Mapped[str] = mapped_column(Text)
     normalized_text: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     revision: Mapped[UUID] = mapped_column(default=uuid4)
+    created_during_onboarding: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    content_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PortfolioUpdateEvent(Base):
+    __tablename__ = "portfolio_update_events"
+    __table_args__ = (
+        UniqueConstraint("user_id", "item_id", "content_fingerprint", name="uq_portfolio_update_fingerprint"),
+        Index(
+            "uq_portfolio_update_idempotency",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
+
+    event_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
+    item_id: Mapped[UUID] = mapped_column(index=True)
+    content_fingerprint: Mapped[str] = mapped_column(String(64))
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PortfolioSummary(Base):

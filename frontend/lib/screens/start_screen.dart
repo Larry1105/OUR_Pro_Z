@@ -110,6 +110,7 @@ class StartScreen extends StatelessWidget {
                   MaterialPageRoute(
                     builder: (context) => SignupDemoScreen(
                       demoState: demoState,
+                      appState: appState,
                       onGoToLogin: () => Navigator.pop(context, true),
                     ),
                   ),

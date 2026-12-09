@@ -76,6 +76,20 @@ class ApiException implements Exception {
         return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
       case 'auth_unavailable':
         return '인증 서버가 일시적으로 응답하지 않습니다. 잠시 후 다시 시도해 주세요.';
+      case 'nickname_unavailable':
+        return '이미 사용 중인 닉네임이에요. 다른 닉네임을 입력해 주세요.';
+      case 'policy_version_outdated':
+        return '약관 버전이 변경되었습니다. 화면을 새로고침하고 다시 동의해 주세요.';
+      case 'evidence_too_large':
+        return '증빙 파일은 최대 2MiB까지 업로드할 수 있어요.';
+      case 'signup_rate_limited':
+        return '가입 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+      case 'signup_rejected':
+        return '가입 정보를 처리할 수 없습니다. 입력 내용을 다시 확인해 주세요.';
+      case 'idempotency_key_reused_with_different_payload':
+        return '이전 요청과 다른 가입 정보로 재전송되었습니다. 다시 시도해 주세요.';
+      case 'signup_unavailable':
+        return '일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
       case 'school_change_requires_verification':
         return '이미 학교 인증이 승인된 계정입니다. 학교를 변경하려면 새 학교 인증을 신청해 주세요.';
       case 'verification_pending':
@@ -148,6 +162,8 @@ class ApiException implements Exception {
         return '요청한 정보를 찾을 수 없습니다.';
       case 409:
         return '이미 상태가 변경되었습니다. 최신 정보를 다시 불러옵니다.';
+      case 413:
+        return '업로드한 파일 크기가 허용 한도(2MiB)를 초과했습니다.';
       case 422:
         return '입력 조건을 다시 확인해 주세요.';
       case 429:

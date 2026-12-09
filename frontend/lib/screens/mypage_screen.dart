@@ -25,11 +25,26 @@ import 'teams_screen.dart';
 const _academicStatusLabels = {
   'ENROLLED': '재학',
   'LEAVE_OF_ABSENCE': '휴학',
+  'EXPECTED_GRADUATION': '졸업 예정',
   'GRADUATED': '졸업',
 };
 
-String _schoolLabel(String? school) =>
-    AppConfig.serverSchoolLabels[school] ?? school ?? '학교 미등록';
+String _schoolLabel(String? school) {
+  if (school == null || school.isEmpty) return '학교 미등록';
+  final mapped = AppConfig.serverSchoolLabels[school];
+  if (mapped != null) return mapped;
+  final parts = school.split('|');
+  if (parts.length == 3) {
+    final univ = parts[0];
+    final campus = parts[1];
+    final sido = parts[2];
+    if (campus.isEmpty || univ.contains(campus)) {
+      return '$univ ($sido)';
+    }
+    return '$univ · $campus ($sido)';
+  }
+  return school;
+}
 
 String _affiliation(UserProfile me) => [
   _schoolLabel(me.school),
@@ -80,6 +95,7 @@ class MyPageScreen extends StatelessWidget {
                     demoState: demoState,
                     appState: appState,
                     displayName: me.name,
+                    isReplay: true,
                     onComplete: () => Navigator.maybePop(context),
                     onWriteIntroduction: () => go(
                       PortfolioScreen(appState: appState, demoState: demoState),
@@ -442,15 +458,24 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
     builder: (context, _) {
       final me = widget.appState.me;
       if (me == null) return const SectionPage(title: '나의 경험치', children: []);
+      final breakdown = me.scoreBreakdown;
+      final isV2 = breakdown?.scoreVersion == 2;
       final score = me.personalScore.clamp(0, 100);
       final bio = (me.bio ?? '').trim().runes.length;
-      final certificatePoints = _certs?.fold<double>(
-        0,
-        (total, cert) => total + cert.difficultyScore,
-      );
+      final certificatePoints = breakdown != null
+          ? breakdown.certificationBonus
+          : _certs?.fold<double>(
+              0,
+              (total, cert) => total + cert.difficultyScore,
+            );
       final activity = widget.appState.portfolioItems.length;
       final teams = widget.appState.teams.length;
       final rating = me.peerRating;
+      String fmt(double v) =>
+          v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+      final baseNote = isV2
+          ? '기본 ${fmt(breakdown!.baseScore)}점${breakdown.inactivityPenalty > 0 ? ' (6개월 미접속 -${fmt(breakdown.inactivityPenalty)}점)' : ''}에 가입 가점, 프로젝트, 포트폴리오 갱신, 자격증, 팀원 평가가 반영돼요.'
+          : '기본 ${fmt(breakdown?.baseScore ?? 50)}점에 자기소개서, 활동 이력, 자격증, 팀원 평가가 반영돼요.';
       return SectionPage(
         title: '나의 경험치',
         children: [
@@ -489,10 +514,7 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                sectionNote(
-                  '기본 50점에 자기소개서, 활동 이력, 자격증, 팀원 평가가 반영돼요.',
-                  size: 12,
-                ),
+                sectionNote(baseNote, size: 12),
               ],
             ),
           ),
@@ -521,10 +543,14 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
             ),
           ),
           _scoreRow(
-            '자기소개서',
-            '$bio자 작성 · 500자 이상이면 5점',
-            '${bio >= 500 ? 5 : 0} / 5',
-            bio >= 500
+            isV2 ? '가입 자기소개서' : '자기소개서',
+            isV2
+                ? (breakdown!.onboardingBioBonus >= 5
+                    ? '첫 등록 500자 이상으로 +5점 획득'
+                    : '$bio자 작성 · 미획득 시 포트폴리오 갱신으로 만회 가능')
+                : '$bio자 작성 · 500자 이상이면 5점',
+            '${fmt(breakdown?.onboardingBioBonus ?? (bio >= 500 ? 5 : 0))} / ${fmt(breakdown?.onboardingBioCap ?? 5)}',
+            (breakdown?.onboardingBioBonus ?? (bio >= 500 ? 5 : 0)) >= 5
                 ? 2
                 : bio == 0
                 ? 0
@@ -537,12 +563,83 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
               ),
             ).then((_) => _load()),
           ),
+          if (isV2) ...[
+            _scoreRow(
+              '가입 프로젝트 경험',
+              '가입 단계 등록 1건당 +2점 (최대 10점)',
+              '${fmt(breakdown!.onboardingProjectBonus)} / ${fmt(breakdown.onboardingProjectCap)}',
+              breakdown.onboardingProjectBonus >= breakdown.onboardingProjectCap
+                  ? 2
+                  : breakdown.onboardingProjectBonus > 0
+                  ? 1
+                  : 0,
+              () => openSection<void>(
+                context,
+                PortfolioScreen(
+                  appState: widget.appState,
+                  demoState: widget.demoState,
+                ),
+              ).then((_) => _load()),
+            ),
+            _scoreRow(
+              '프로젝트 등록',
+              '등록 1건당 +2점 · 가입 미획득분 이월 상한 ${fmt(breakdown.projectCap)}점',
+              '${fmt(breakdown.projectBonus)} / ${fmt(breakdown.projectCap)}',
+              breakdown.projectBonus >= breakdown.projectCap &&
+                      breakdown.projectCap > 0
+                  ? 2
+                  : breakdown.projectBonus > 0
+                  ? 1
+                  : 0,
+              () => openSection<void>(
+                context,
+                PortfolioScreen(
+                  appState: widget.appState,
+                  demoState: widget.demoState,
+                ),
+              ).then((_) => _load()),
+            ),
+            _scoreRow(
+              '포트폴리오 갱신',
+              '내용 수정 1건당 +1점 · 상한 ${fmt(breakdown.portfolioUpdateCap)}점',
+              '${fmt(breakdown.portfolioUpdateBonus)} / ${fmt(breakdown.portfolioUpdateCap)}',
+              breakdown.portfolioUpdateBonus >= breakdown.portfolioUpdateCap
+                  ? 2
+                  : breakdown.portfolioUpdateBonus > 0
+                  ? 1
+                  : 0,
+              () => openSection<void>(
+                context,
+                PortfolioScreen(
+                  appState: widget.appState,
+                  demoState: widget.demoState,
+                ),
+              ).then((_) => _load()),
+            ),
+          ] else
+            _scoreRow(
+              '프로젝트 참여',
+              '참여 $teams건 · 등록한 활동 $activity건',
+              '${fmt(breakdown?.projectBonus ?? math.min(20, activity * 2).toDouble())} / ${fmt(breakdown?.projectCap ?? 20)}',
+              activity >= 10
+                  ? 2
+                  : activity > 0 || teams > 0
+                  ? 1
+                  : 0,
+              () => openSection<void>(
+                context,
+                ProjectProgressScreen(
+                  appState: widget.appState,
+                  demoState: widget.demoState,
+                ),
+              ),
+            ),
           _scoreRow(
             '자격증 등록',
             _certs == null ? '자격증 점수를 불러오는 중이에요.' : '${_certs!.length}개 등록',
             certificatePoints == null
                 ? '— / 10'
-                : '${math.min(10, certificatePoints).toStringAsFixed(0)} / 10',
+                : '${fmt(math.min(10, certificatePoints))} / 10',
             certificatePoints == null || certificatePoints == 0
                 ? 0
                 : certificatePoints >= 10
@@ -557,26 +654,15 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
             ).then((_) => _load()),
           ),
           _scoreRow(
-            '프로젝트 참여',
-            '참여 $teams건 · 등록한 활동 $activity건',
-            '${math.min(20, activity * 2)} / 20',
-            activity >= 10
-                ? 2
-                : activity > 0 || teams > 0
-                ? 1
-                : 0,
-            () => openSection<void>(
-              context,
-              ProjectProgressScreen(
-                appState: widget.appState,
-                demoState: widget.demoState,
-              ),
-            ),
-          ),
-          _scoreRow(
             '팀원 평가',
-            rating == null ? '아직 받은 평가가 없어요.' : '받은 평가가 경험치에 반영돼요.',
-            rating == null ? '평가 대기' : '평가 반영',
+            rating == null
+                ? '아직 받은 평가가 없어요.'
+                : '평균 ${rating.toStringAsFixed(2)}점 · 가점 상한 +10점',
+            rating == null
+                ? '평가 대기'
+                : breakdown != null
+                ? '${breakdown.peerDelta >= 0 ? '+' : ''}${fmt(breakdown.peerDelta)} / 10'
+                : '평가 반영',
             rating == null ? 0 : 2,
             () => openSection<void>(
               context,
@@ -586,6 +672,14 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
               ),
             ),
           ),
+          if (isV2 && breakdown!.inactivityPenalty > 0)
+            _scoreRow(
+              '장기간 미접속 감점',
+              '6개월 이상 미접속으로 기본점에서 1회 차감됐어요.',
+              '-${fmt(breakdown.inactivityPenalty)}',
+              0,
+              () {},
+            ),
         ],
       );
     },
@@ -855,11 +949,19 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   }
 
   Future<void> _chooseSchool() async {
+    await widget.demoState?.ensureAssetsLoaded();
+    if (!mounted) return;
     final next = await showFigmaBottomSheet<String>(
       context: context,
       title: '학교·학과 설정',
       subtitle: '학교를 먼저 선택한 뒤 학과를 입력해 주세요.',
-      builder: (_) => _SchoolPicker(current: _school),
+      builder: (_) => _SchoolPicker(
+        current: _school,
+        catalogSchools: [
+          for (final u in widget.demoState?.universities ?? const <UniversityCampus>[])
+            u.key,
+        ],
+      ),
     );
     if (!mounted || next == null || next == _school) return;
     setState(() {
@@ -1011,8 +1113,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 }
 
 class _SchoolPicker extends StatefulWidget {
-  const _SchoolPicker({required this.current});
+  const _SchoolPicker({required this.current, this.catalogSchools = const []});
   final String? current;
+  final List<String> catalogSchools;
   @override
   State<_SchoolPicker> createState() => _SchoolPickerState();
 }
@@ -1022,7 +1125,17 @@ class _SchoolPickerState extends State<_SchoolPicker> {
   String? _selected;
   @override
   Widget build(BuildContext context) {
-    final schools = {...AppConfig.serverSchools, ?widget.current};
+    final schools = {
+      ...AppConfig.serverSchools,
+      ...widget.catalogSchools,
+      ?widget.current,
+    };
+    final filtered = schools
+        .where(
+          (school) => _schoolLabel(school).toLowerCase().contains(_query),
+        )
+        .take(30)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1034,9 +1147,7 @@ class _SchoolPickerState extends State<_SchoolPicker> {
           }),
         ),
         const SizedBox(height: 8),
-        for (final school in schools.where(
-          (school) => _schoolLabel(school).toLowerCase().contains(_query),
-        ))
+        for (final school in filtered)
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(_schoolLabel(school)),

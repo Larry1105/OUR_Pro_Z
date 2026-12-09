@@ -1,24 +1,64 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import '../core/api_exception.dart';
 import '../core/config.dart';
 import '../core/file_helper.dart';
 import '../models/demo_models.dart';
+import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'login_screen.dart';
 import 'onboarding_screen.dart';
 
+const _maxEvidenceBytes = 2 * 1024 * 1024;
+const _policyVersion = '2026-12';
+
+// Minimal valid 1x1 transparent PNG used for local sample attachment / widget tests.
+final _samplePngBytes = Uint8List.fromList(const [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+  0x42, 0x60, 0x82,
+]);
+
+const _gradeToInt = {
+  '1학년': 1,
+  '2학년': 2,
+  '3학년': 3,
+  '4학년': 4,
+  '5학년 이상': 5,
+  '대학원생': 6,
+};
+
+const _academicStatusToServer = {
+  '재학': 'ENROLLED',
+  '휴학': 'LEAVE_OF_ABSENCE',
+  '졸업 예정': 'EXPECTED_GRADUATION',
+  '졸업': 'GRADUATED',
+};
+
 class SignupDemoScreen extends StatefulWidget {
   const SignupDemoScreen({
     super.key,
     required this.demoState,
     required this.onGoToLogin,
+    this.appState,
   });
 
   final DemoUiState demoState;
   final VoidCallback onGoToLogin;
+  final AppState? appState;
 
   @override
   State<SignupDemoScreen> createState() => _SignupDemoScreenState();
@@ -52,7 +92,10 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
   int _step = 0;
   bool _showPassword = false;
   bool _rejection = false;
+  bool _submitting = false;
+  String? _submittedEmail;
   String? _fileName;
+  Uint8List? _fileBytes;
   _EvidenceSource? _fileSource;
   UniversityCampus? _school;
   String? _department;
@@ -61,16 +104,19 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
   String? _role;
   String? _error;
 
+  String? _idempotencyKey;
+  String? _idempotencySignature;
+
   bool get _longEnough => _password.text.length >= 8;
   bool get _hasPasswordTypes =>
       RegExp(r'[A-Za-z]').hasMatch(_password.text) &&
       RegExp(r'[0-9]').hasMatch(_password.text) &&
       RegExp(r'[^A-Za-z0-9\s]').hasMatch(_password.text);
-  bool get _unavailableName => _nickname.text.trim() == '캠퍼스메이커';
+  String get _collapsedNickname =>
+      _nickname.text.trim().replaceAll(RegExp(r'\s+'), ' ');
   bool get _validName =>
-      _nickname.text.trim().characters.length >= 2 &&
-      _nickname.text.trim().characters.length <= 12 &&
-      !_unavailableName;
+      _collapsedNickname.characters.length >= 2 &&
+      _collapsedNickname.characters.length <= 12;
 
   @override
   void initState() {
@@ -82,6 +128,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
 
   @override
   void dispose() {
+    _clearSensitiveInputs();
     for (final controller in [
       _email,
       _password,
@@ -96,24 +143,152 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
     super.dispose();
   }
 
+  void _clearSensitiveInputs() {
+    _password.clear();
+    _confirmation.clear();
+    _fileBytes = null;
+    _fileName = null;
+    _fileSource = null;
+  }
+
   void _update(VoidCallback change) => setState(() {
     change();
     _error = null;
   });
 
+  String _generateKey() {
+    final random = math.Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    return base64UrlEncode(bytes).replaceAll('=', '');
+  }
+
+  String _currentPayloadSignature(Map<String, dynamic> registration) {
+    final withoutPassword = Map<String, dynamic>.from(registration)
+      ..remove('password');
+    return '${jsonEncode(withoutPassword)}:${_fileBytes?.length ?? 0}:${_fileName ?? ''}';
+  }
+
+  int? _stepForField(String field) => switch (field) {
+    'email' => 0,
+    'password' => 1,
+    'evidence' => 2,
+    'school_id' => 3,
+    'department' => 4,
+    'grade' => 5,
+    'academic_status' => 6,
+    'primary_role' => 7,
+    'nickname' => 8,
+    'consents' || 'terms' || 'privacy' || 'matching_notifications' => 9,
+    _ => null,
+  };
+
+  Future<void> _submitSignup() async {
+    final app = widget.appState;
+    if (app == null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => OnboardingScreen(
+            demoState: widget.demoState,
+            displayName: _collapsedNickname,
+            onComplete: () => Navigator.pop(context),
+          ),
+        ),
+      );
+      if (mounted) widget.onGoToLogin();
+      return;
+    }
+
+    final fileBytes = _fileBytes;
+    final fileName = _fileName;
+    if (fileBytes == null || fileBytes.isEmpty || fileName == null) {
+      setState(() {
+        _step = 2;
+        _error = '학생증 또는 합격증 파일을 첨부해 주세요.';
+      });
+      return;
+    }
+
+    final registration = {
+      'email': _email.text.trim(),
+      'password': _password.text,
+      'school_id': _school!.key,
+      'department': _department!,
+      'grade': _gradeToInt[_grade!] ?? 1,
+      'academic_status': _academicStatusToServer[_academicStatus!] ?? 'ENROLLED',
+      'primary_role': _role!,
+      'nickname': _collapsedNickname,
+      'consents': {
+        'terms': {'policy_version': _policyVersion, 'accepted': _consents[0]},
+        'privacy': {'policy_version': _policyVersion, 'accepted': _consents[1]},
+        'matching_notifications': {
+          'policy_version': _policyVersion,
+          'accepted': _consents[2],
+        },
+      },
+    };
+
+    final sig = _currentPayloadSignature(registration);
+    if (_idempotencySignature != sig || _idempotencyKey == null) {
+      _idempotencySignature = sig;
+      _idempotencyKey = _generateKey();
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await app.signup(
+        registration: registration,
+        evidenceBytes: fileBytes,
+        evidenceFilename: fileName,
+        idempotencyKey: _idempotencyKey!,
+      );
+      if (!mounted) return;
+      final confirmedEmail = _email.text.trim();
+      setState(() {
+        _submitting = false;
+        _submittedEmail = confirmedEmail;
+        _clearSensitiveInputs();
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        if (error.code == 'nickname_unavailable') {
+          _step = 8;
+        } else if (error.statusCode == 413) {
+          _step = 2;
+        } else if (error.fieldErrors.isNotEmpty) {
+          final target = _stepForField(error.fieldErrors.keys.first);
+          if (target != null) _step = target;
+        }
+        _error = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = '가입 요청을 처리할 수 없어요. 다시 시도해 주세요.';
+      });
+    }
+  }
+
   Future<void> _next() async {
+    if (_submitting) return;
     final error = switch (_step) {
       0 when !isAuthEmail(_email.text) => '올바른 이메일 형식을 입력해 주세요.',
       1 when !_longEnough || !_hasPasswordTypes =>
         '영문·숫자·특수문자를 포함해 8자 이상 입력해 주세요.',
       1 when _confirmation.text != _password.text => '비밀번호가 일치하지 않아요.',
-      2 when _fileName == null => '학생증 또는 합격증을 첨부해 주세요.',
+      2 when _fileName == null || _fileBytes == null =>
+        '학생증 또는 합격증을 첨부해 주세요.',
       3 when _school == null => '소속 학교를 선택해 주세요.',
       4 when _department == null => '학과를 선택해 주세요.',
       5 when _grade == null => '현재 학년을 선택해 주세요.',
       6 when _academicStatus == null => '학적 상태를 선택해 주세요.',
       7 when _role == null => '전문 분야를 선택해 주세요.',
-      8 when !_validName => '사용할 닉네임을 확인해 주세요.',
+      8 when !_validName => '닉네임은 2~12자 이내로 입력해 주세요.',
       9 when !_consents[0] || !_consents[1] => '필수 약관에 동의해 주세요.',
       _ => null,
     };
@@ -127,19 +302,15 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       _update(() => _step++);
       return;
     }
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => OnboardingScreen(
-          demoState: widget.demoState,
-          displayName: _nickname.text.trim(),
-          onComplete: () => Navigator.pop(context),
-        ),
-      ),
-    );
-    if (mounted) widget.onGoToLogin();
+    await _submitSignup();
   }
 
   void _back() {
+    if (_submitting) return;
+    if (_submittedEmail != null) {
+      widget.onGoToLogin();
+      return;
+    }
     if (_rejection) {
       _update(() => _rejection = false);
     } else if (_step > 0) {
@@ -175,9 +346,10 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       ),
     );
     if (choice == null || !mounted) return;
-    if (choice == _EvidenceSource.camera || !kIsWeb) {
+    if (!kIsWeb) {
       _attach(
-        choice == _EvidenceSource.file ? 'admission.pdf' : 'student_card.jpg',
+        choice == _EvidenceSource.file ? 'admission.png' : 'student_card.png',
+        _samplePngBytes,
         choice,
       );
       return;
@@ -185,17 +357,68 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
     final file = await pickLocalFile(
       accept: choice == _EvidenceSource.gallery ? 'image/*' : 'image/*,.pdf',
     );
-    if (file != null && mounted) _attach(file.name, choice);
+    if (file == null || !mounted) return;
+    if (file.bytes.isEmpty) {
+      setState(() => _error = '빈 파일은 업로드할 수 없어요.');
+      return;
+    }
+    if (file.bytes.length > _maxEvidenceBytes) {
+      setState(() => _error = '증빙 파일은 최대 2MiB까지 업로드할 수 있어요.');
+      return;
+    }
+    _attach(file.name, file.bytes, choice);
   }
 
-  void _attach(String name, _EvidenceSource source) => _update(() {
-    _fileName = name;
-    _fileSource = source;
-    _rejection = false;
-  });
+  void _attach(String name, Uint8List bytes, _EvidenceSource source) =>
+      _update(() {
+        _fileName = name;
+        _fileBytes = bytes;
+        _fileSource = source;
+        _rejection = false;
+      });
 
   @override
   Widget build(BuildContext context) {
+    if (_submittedEmail case final submittedEmail?) {
+      return AuthStepLayout(
+        label: '',
+        title: '이메일을\n확인해 주세요',
+        onBack: widget.onGoToLogin,
+        backKey: const Key('signup-confirm-back-button'),
+        bodyGap: 36,
+        action: FilledButton(
+          key: const Key('signup-go-to-login-button'),
+          onPressed: widget.onGoToLogin,
+          child: const Text('로그인으로 이동'),
+        ),
+        children: [
+          FigmaMutedBox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '인증 메일을 보냈어요',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '$submittedEmail 주소로 가입 확인 링크를 보냈어요.\n이메일 확인을 마친 뒤 로그인하면 튜토리얼과 학교 인증 대기 상태를 확인할 수 있어요.',
+                  style: authHelperStyle,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          const FigmaMutedBox(
+            child: Text(
+              '학교 인증 안내\n제출한 학생증·합격증은 이메일 확인 후 운영자가 검토하며, 승인되면 소속 학교가 프로필에 연결돼요.',
+              style: authHelperStyle,
+            ),
+          ),
+        ],
+      );
+    }
+
     return AnimatedBuilder(
       animation: widget.demoState,
       builder: (context, _) {
@@ -216,22 +439,30 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
           previousLabel: _rejection ? null : '← 이전 상태로 돌아가기',
           action: FilledButton(
             key: const Key('signup-next-button'),
-            onPressed: _rejection
+            onPressed: _submitting
+                ? null
+                : _rejection
                 ? () {
                     _update(() {
                       _fileName = null;
+                      _fileBytes = null;
                       _rejection = false;
                     });
                     _pickEvidence();
                   }
                 : _next,
-            child: Text(
-              _rejection
-                  ? '다시 제출하기'
-                  : _step == 9
-                  ? '가입 완료 · 홈으로'
-                  : '다음',
-            ),
+            child: _submitting
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(
+                    _rejection
+                        ? '다시 제출하기'
+                        : _step == 9
+                        ? '가입 완료'
+                        : '다음',
+                  ),
           ),
           children: [
             if (_rejection) ...[
@@ -379,18 +610,25 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
-            const Text('민감한 개인정보는 가린 뒤 업로드해 주세요.', style: authHelperStyle),
+            const Text(
+              'JPG·PNG·WEBP·PDF 형식, 최대 2MiB까지 업로드할 수 있어요.',
+              style: authHelperStyle,
+            ),
             const SizedBox(height: 14),
             OutlinedButton(
               onPressed: _pickEvidence,
               child: const Text('파일 선택'),
             ),
-            TextButton(
-              key: const Key('signup-sample-file-button'),
-              onPressed: () =>
-                  _attach('student_card.jpg', _EvidenceSource.camera),
-              child: const Text('예시 학생증 선택'),
-            ),
+            if (!kIsWeb)
+              TextButton(
+                key: const Key('signup-sample-file-button'),
+                onPressed: () => _attach(
+                  'student_card.png',
+                  _samplePngBytes,
+                  _EvidenceSource.camera,
+                ),
+                child: const Text('예시 학생증 선택'),
+              ),
           ],
         ),
       ),
@@ -406,14 +644,15 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       ),
       const SizedBox(height: 12),
       OutlinedButton(
-        onPressed: () => _update(() => _fileName = null),
+        onPressed: () => _update(() {
+          _fileName = null;
+          _fileBytes = null;
+        }),
         child: const Text('첨부 삭제'),
       ),
       const SizedBox(height: 8),
       OutlinedButton(
-        onPressed: _fileSource == _EvidenceSource.camera
-            ? () => _attach('student_card.jpg', _EvidenceSource.camera)
-            : _pickEvidence,
+        onPressed: _pickEvidence,
         child: Text(switch (_fileSource) {
           _EvidenceSource.camera => '다시 찍기',
           _EvidenceSource.gallery => '다른 사진 선택',
@@ -423,10 +662,6 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       const SizedBox(height: 10),
       const Text('다음 단계에서 학교 정보를 선택해 주세요.', style: authHelperStyle),
     ],
-    TextButton(
-      onPressed: () => _update(() => _rejection = true),
-      child: const Text('인증 반려 화면 보기'),
-    ),
   ];
 
   List<Widget> _schoolFields() {
@@ -553,7 +788,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
   }
 
   List<Widget> _nicknameFields() {
-    final name = _nickname.text.trim();
+    final name = _collapsedNickname;
     return [
       _field(
         '닉네임',
@@ -562,15 +797,13 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
         key: const Key('signup-nickname-field'),
       ),
       const SizedBox(height: 10),
-      const Text('2~12자 이내로 입력해 주세요.', style: authHelperStyle),
-      if (_validName || _unavailableName) ...[
+      const Text('2~12자 이내로 입력해 주세요. 중복 여부는 가입 완료 시 확인해요.', style: authHelperStyle),
+      if (name.isNotEmpty) ...[
         const SizedBox(height: 8),
         Text(
-          _unavailableName ? '✕ 사용할 수 없는 닉네임이에요' : '✓ 사용할 수 있는 닉네임이에요.',
+          _validName ? '✓ 입력 형식을 충족했어요.' : '✕ 2~12자 이내로 입력해 주세요.',
           style: authLabelStyle,
         ),
-      ],
-      if (name.isNotEmpty) ...[
         const SizedBox(height: 16),
         FigmaMutedBox(
           child: Column(

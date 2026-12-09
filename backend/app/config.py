@@ -72,6 +72,9 @@ class Settings:
     matching_model: ModelEndpoint | None = field(default_factory=lambda: model_endpoint("MATCHING_MODEL", "system_one"))
     poll_seconds: float = float(os.getenv("WORKER_POLL_SECONDS", "1"))
     demo_url: str = os.getenv("DEMO_API_URL", "http://127.0.0.1:8000")
+    signup_email_redirect_url: str = os.getenv("SIGNUP_EMAIL_REDIRECT_URL", "").strip()
+    signup_pending_ttl_minutes: int = int(os.getenv("SIGNUP_PENDING_TTL_MINUTES", "60"))
+    signup_rate_limit_per_minute: int = int(os.getenv("SIGNUP_RATE_LIMIT_PER_MINUTE", "30"))
 
 
 settings = Settings()

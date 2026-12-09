@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
 
@@ -8,8 +9,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.dialects.postgresql import insert
 
 from app.config import settings
-from app.db import DB
+from app.db import DB, now
 from app.models import PortfolioSummary, User
+from app.scoring import INACTIVITY_MONTHS, add_months, recalculate_user_scores
 
 bearer = HTTPBearer(auto_error=False)
 jwks = jwt.PyJWKClient(
@@ -21,6 +23,11 @@ jwks = jwt.PyJWKClient(
 
 def unauthorized(code="authentication_required"):
     return HTTPException(401, code, {"WWW-Authenticate": "Bearer"})
+
+
+def normalize_nickname(raw: str) -> tuple[str, str]:
+    display = " ".join(raw.strip().split())
+    return display, display.casefold()
 
 
 def verify_token(token: str) -> dict:
@@ -47,10 +54,17 @@ def verify_token(token: str) -> dict:
 
 
 def provision_user(db, user_id: UUID, email: str) -> User:
+    timestamp = now()
+    display_name, _ = normalize_nickname(email.split("@")[0][:80])
     db.execute(
         insert(User).values(
-            user_id=user_id, name=email.split("@")[0][:80], email=email,
+            user_id=user_id,
+            name=display_name or email.split("@")[0][:80],
+            normalized_name=None,
+            email=email,
             friend_code=user_id.hex[:24],
+            email_confirmed_at=timestamp,
+            last_active_at=timestamp,
         ).on_conflict_do_nothing(index_elements=[User.user_id])
     )
     db.execute(
@@ -58,6 +72,40 @@ def provision_user(db, user_id: UUID, email: str) -> User:
         .on_conflict_do_nothing(index_elements=[PortfolioSummary.user_id])
     )
     return db.get(User, user_id)
+
+
+def _touch_user_activity(db, user: User) -> User:
+    current_time = now()
+    needs_confirm_sync = user.email_confirmed_at is None
+    needs_inactivity_check = (
+        user.score_version == 2
+        and not user.inactivity_penalty_applied
+        and user.last_active_at is not None
+        and current_time >= add_months(user.last_active_at, INACTIVITY_MONTHS)
+    )
+    needs_activity_refresh = (
+        user.last_active_at is None
+        or (current_time - user.last_active_at) >= timedelta(minutes=5)
+    )
+    if not (needs_confirm_sync or needs_inactivity_check or needs_activity_refresh):
+        return user
+
+    locked = db.get(User, user.user_id, with_for_update=True, populate_existing=True)
+    if locked is None:
+        return user
+    if locked.email_confirmed_at is None:
+        locked.email_confirmed_at = current_time
+    if (
+        locked.score_version == 2
+        and not locked.inactivity_penalty_applied
+        and locked.last_active_at is not None
+        and current_time >= add_months(locked.last_active_at, INACTIVITY_MONTHS)
+    ):
+        locked.inactivity_penalty_applied = True
+        recalculate_user_scores(db, locked.user_id, reference_time=current_time)
+    locked.last_active_at = current_time
+    db.commit()
+    return locked
 
 
 def current_user(db: DB, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> User:
@@ -68,6 +116,8 @@ def current_user(db: DB, credentials: Annotated[HTTPAuthorizationCredentials | N
     if user is None:
         user = provision_user(db, claims["sub"], claims["email"])
         db.commit()
+    else:
+        user = _touch_user_activity(db, user)
     return user
 
 
@@ -93,3 +143,20 @@ def password_login(email: str, password: str) -> dict:
     )
     response.raise_for_status()
     return response.json()
+
+
+def signup_email_account(email: str, password: str, signup_ref: UUID) -> httpx.Response:
+    params = {}
+    if settings.signup_email_redirect_url:
+        params["redirect_to"] = settings.signup_email_redirect_url
+    return httpx.post(
+        f"{settings.supabase_url}/auth/v1/signup",
+        params=params or None,
+        headers={"apikey": settings.public_key},
+        json={
+            "email": email,
+            "password": password,
+            "data": {"signup_ref": str(signup_ref)},
+        },
+        timeout=10,
+    )

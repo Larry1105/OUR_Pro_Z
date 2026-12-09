@@ -348,6 +348,77 @@ void main() {
       expect(submitted.status, 'RECEIVED');
     },
   );
+
+  test(
+    'signup sends multipart registration + evidence with Idempotency-Key and completes onboarding',
+    () async {
+      String? seenIdempotencyKey;
+      String? seenBody;
+      final client = _client((req) {
+        if (req.method == 'POST' && req.url.path == '/v1/auth/signup') {
+          seenIdempotencyKey = req.headers['Idempotency-Key'];
+          seenBody = utf8.decode(req.bodyBytes, allowMalformed: true);
+          return _json({'status': 'EMAIL_CONFIRMATION_REQUIRED'}, 202);
+        }
+        if (req.method == 'POST' && req.url.path == '/v1/me/onboarding/complete') {
+          return _json({
+            ..._profile,
+            'signup_source': 'SIGNUP',
+            'onboarding_status': 'COMPLETED',
+            'onboarding_bio_checked': true,
+            'personal_score': 50.0,
+            'score_breakdown': {
+              'score_version': 2,
+              'base_score': 45.0,
+              'inactivity_penalty': 0.0,
+              'onboarding_bio_bonus': 5.0,
+              'onboarding_bio_cap': 5.0,
+              'onboarding_project_bonus': 0.0,
+              'onboarding_project_cap': 10.0,
+              'project_bonus': 0.0,
+              'project_cap': 20.0,
+              'portfolio_update_bonus': 0.0,
+              'portfolio_update_cap': 10.0,
+              'certification_bonus': 0.0,
+              'certification_cap': 10.0,
+              'peer_delta': 0.0,
+              'peer_bonus_cap': 10.0,
+              'total_score': 50.0,
+            },
+          });
+        }
+        fail('Unexpected request: ${req.method} ${req.url}');
+      });
+      addTearDown(client.dispose);
+
+      final res = await client.signup(
+        registration: {
+          'email': 'new@univ.ac.kr',
+          'password': 'ValidPass!2026',
+          'school_id': '가천대학교||경기도',
+          'department': '컴퓨터공학과',
+          'grade': 3,
+          'academic_status': 'EXPECTED_GRADUATION',
+          'primary_role': '백엔드 개발자',
+          'nickname': '새유저',
+        },
+        evidenceBytes: Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]),
+        evidenceFilename: 'card.png',
+        idempotencyKey: 'idem-signup-1',
+      );
+      expect(res.status, 'EMAIL_CONFIRMATION_REQUIRED');
+      expect(seenIdempotencyKey, 'idem-signup-1');
+      expect(seenBody, contains('EXPECTED_GRADUATION'));
+      expect(seenBody, contains('card.png'));
+
+      final completed = await client.completeOnboarding();
+      expect(completed.signupSource, 'SIGNUP');
+      expect(completed.onboardingStatus, 'COMPLETED');
+      expect(completed.personalScore, 50.0);
+      expect(completed.scoreBreakdown?.baseScore, 45.0);
+      expect(completed.scoreBreakdown?.portfolioUpdateCap, 10.0);
+    },
+  );
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';

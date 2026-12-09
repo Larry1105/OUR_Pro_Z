@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import local_model, model_api
+from app.accounts import cleanup_expired_pending_signups
 from app.config import settings
 from app.db import SessionLocal, now
 from app.matching import DEFAULT_PERSONAL_SCORE, Member, Party, eligible, valid_combinations, validate_selection
@@ -227,6 +228,7 @@ def run_once(session_factory=SessionLocal, model=None):
     with session_factory.begin() as db:
         expire_proposals(db)
         recover_leases(db)
+        cleanup_expired_pending_signups(db)
     claim = claim_request(session_factory)
     if claim is None:
         return None

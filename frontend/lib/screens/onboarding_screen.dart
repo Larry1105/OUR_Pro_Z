@@ -1,5 +1,10 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../core/api_exception.dart';
+import '../core/onboarding_storage.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
@@ -12,6 +17,7 @@ class OnboardingScreen extends StatefulWidget {
     required this.demoState,
     this.appState,
     this.displayName,
+    this.isReplay = false,
     this.onComplete,
     this.onWriteIntroduction,
   });
@@ -29,6 +35,7 @@ class OnboardingScreen extends StatefulWidget {
   final DemoUiState demoState;
   final AppState? appState;
   final String? displayName;
+  final bool isReplay;
   final VoidCallback? onComplete;
   final VoidCallback? onWriteIntroduction;
 
@@ -58,17 +65,104 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   ];
 
   int _step = 0;
+  bool _completing = false;
 
-  void _finish() {
-    widget.demoState.completeOnboarding();
-    if (widget.onComplete case final complete?) {
-      complete();
-    } else {
-      Navigator.maybePop(context);
+  // Project experience step fields
+  final _projectTitle = TextEditingController();
+  final _projectText = TextEditingController();
+  bool _savingProject = false;
+  String? _projectError;
+  String? _projectNotice;
+  final _addedProjects = <String>[];
+  String? _projectIdempotencyKey;
+  String? _projectSignature;
+
+  bool get _isServerOnboarding =>
+      !widget.isReplay && widget.appState?.me?.needsFirstLoginOnboarding == true;
+
+  String? get _storageUserId =>
+      widget.isReplay ? null : widget.appState?.me?.userId;
+
+  @override
+  void initState() {
+    super.initState();
+    final userId = _storageUserId;
+    if (userId != null) {
+      final saved = readSavedOnboardingStep(userId);
+      final maxStep = _isServerOnboarding ? _steps.length + 1 : _steps.length;
+      if (saved != null && saved >= 0 && saved <= maxStep) {
+        _step = saved;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _projectTitle.dispose();
+    _projectText.dispose();
+    super.dispose();
+  }
+
+  void _setStep(int next) {
+    setState(() {
+      _step = next;
+      _projectError = null;
+    });
+    final userId = _storageUserId;
+    if (userId != null) {
+      saveOnboardingStep(userId, next);
+    }
+  }
+
+  Future<void> _finish() async {
+    if (_completing) return;
+    setState(() => _completing = true);
+    try {
+      if (_isServerOnboarding && widget.appState?.isAuthenticated == true) {
+        await widget.appState!.completeOnboarding();
+      }
+      final userId = _storageUserId;
+      if (userId != null) {
+        clearSavedOnboardingStep(userId);
+      }
+      widget.demoState.completeOnboarding();
+      if (!mounted) return;
+      if (widget.onComplete case final complete?) {
+        complete();
+      } else {
+        Navigator.maybePop(context);
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _completing = false);
+      showAppSnackBar(context, error.message, isError: true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _completing = false);
+      showAppSnackBar(context, '튜토리얼 완료를 저장하지 못했어요. 다시 시도해 주세요.', isError: true);
     }
   }
 
   Future<void> _writeIntroduction() async {
+    final app = widget.appState;
+    if (app?.isAuthenticated == true) {
+      final saved = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => IntroductionScreen(appState: app),
+        ),
+      );
+      if (!mounted) return;
+      if (saved == true) {
+        if (_isServerOnboarding) {
+          _setStep(_steps.length + 1);
+        } else {
+          await _finish();
+        }
+      }
+      return;
+    }
+
     final open = widget.onWriteIntroduction;
     if (open != null) {
       widget.demoState.completeOnboarding();
@@ -86,13 +180,77 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         builder: (_) => IntroductionScreen(appState: widget.appState),
       ),
     );
-    if (mounted && saved == true) _finish();
+    if (mounted && saved == true) await _finish();
+  }
+
+  String _generateKey() {
+    final random = math.Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    return base64UrlEncode(bytes).replaceAll('=', '');
+  }
+
+  Future<void> _addProjectExperience() async {
+    final app = widget.appState;
+    if (_savingProject || app == null || !app.isAuthenticated) return;
+    final title = _projectTitle.text.trim();
+    final rawText = _projectText.text.trim();
+    if (title.isEmpty || rawText.isEmpty) {
+      setState(() => _projectError = '프로젝트 제목과 내용을 모두 입력해 주세요.');
+      return;
+    }
+
+    final signature = '$title\x1f$rawText';
+    if (_projectSignature != signature || _projectIdempotencyKey == null) {
+      _projectSignature = signature;
+      _projectIdempotencyKey = _generateKey();
+    }
+
+    setState(() {
+      _savingProject = true;
+      _projectError = null;
+      _projectNotice = null;
+    });
+    try {
+      await app.addPortfolioItem(
+        title: title,
+        rawText: rawText,
+        idempotencyKey: _projectIdempotencyKey,
+      );
+      if (!mounted) return;
+      final score = app.me?.personalScore;
+      setState(() {
+        _addedProjects.add(title);
+        _projectTitle.clear();
+        _projectText.clear();
+        _projectSignature = null;
+        _projectIdempotencyKey = null;
+        _savingProject = false;
+        if (score != null) {
+          _projectNotice =
+              '✓ 프로젝트 경험을 등록했어요. 현재 경험치 ${score.toStringAsFixed(0)}점';
+        }
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _savingProject = false;
+        _projectError = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _savingProject = false;
+        _projectError = '프로젝트 경험을 저장할 수 없어요. 다시 시도해 주세요.';
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_step == _steps.length) return _invitation();
+    if (_step > _steps.length) return _projectExperienceStep();
     final (tab, label, title, description) = _steps[_step];
+    final isLastStep = _step == _steps.length - 1;
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -140,23 +298,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 const Positioned.fill(
                   child: ColoredBox(color: Color(0x880A0D11)),
                 ),
-                Align(
-                  alignment: Alignment.topRight,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 11, 29, 0),
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF313438),
-                        minimumSize: const Size(88, 36),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: const StadiumBorder(),
-                        textStyle: const TextStyle(fontSize: 12),
+                if (!isLastStep)
+                  Align(
+                    alignment: Alignment.topRight,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 11, 29, 0),
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF313438),
+                          minimumSize: const Size(88, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () => _setStep(_steps.length),
+                        child: const Text('건너뛰기'),
                       ),
-                      onPressed: () => setState(() => _step = _steps.length),
-                      child: const Text('건너뛰기'),
                     ),
                   ),
-                ),
                 Positioned(
                   top: targetTop,
                   left: 13,
@@ -229,8 +388,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   children: [
                                     if (_step > 0) ...[
                                       TextButton(
-                                        onPressed: () =>
-                                            setState(() => _step--),
+                                        onPressed: () => _setStep(_step - 1),
                                         child: const Text('이전'),
                                       ),
                                       const SizedBox(width: 8),
@@ -240,9 +398,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         style: FilledButton.styleFrom(
                                           minimumSize: const Size(0, 38),
                                         ),
-                                        onPressed: () =>
-                                            setState(() => _step++),
-                                        child: const Text('다음'),
+                                        onPressed: () => _setStep(_step + 1),
+                                        child: Text(isLastStep ? '시작하기' : '다음'),
                                       ),
                                     ),
                                   ],
@@ -276,37 +433,147 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _ => _steps[_step].$2,
   };
 
-  Widget _invitation() => AuthStepLayout(
-    label: '',
-    title: '자기소개 작성 안내',
-    onBack: () => setState(() => _step = _steps.length - 1),
-    action: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FilledButton(
-          onPressed: _writeIntroduction,
-          child: const Text('지금 작성하기'),
-        ),
-        const SizedBox(height: 10),
-        OutlinedButton(onPressed: _finish, child: const Text('나중에 작성하고 홈으로')),
-      ],
-    ),
-    children: const [
-      FigmaMutedBox(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '작성을 안할 시 매칭에 제한돼요',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+  Widget _invitation() {
+    final score = widget.appState?.me?.personalScore;
+    return AuthStepLayout(
+      label: '',
+      title: '자기소개 작성 안내',
+      onBack: () => _setStep(_steps.length - 1),
+      action: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton(
+            key: const Key('onboarding-write-bio-button'),
+            onPressed: _completing ? null : _writeIntroduction,
+            child: const Text('지금 작성하기'),
+          ),
+          if (_isServerOnboarding) ...[
+            const SizedBox(height: 10),
+            OutlinedButton(
+              key: const Key('onboarding-skip-to-projects-button'),
+              onPressed: _completing ? null : () => _setStep(_steps.length + 1),
+              child: const Text('프로젝트 경험 먼저 등록하기'),
             ),
-            SizedBox(height: 8),
-            Text('자기소개는 마이페이지에서 나중에 작성할 수 있어요.', style: authHelperStyle),
           ],
+          const SizedBox(height: 10),
+          OutlinedButton(
+            key: const Key('onboarding-skip-home-button'),
+            onPressed: _completing ? null : _finish,
+            child: const Text('나중에 작성하고 홈으로'),
+          ),
+        ],
+      ),
+      children: [
+        FigmaMutedBox(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '자기소개 작성으로 가입 경험치를 받아 보세요',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '처음 작성하는 자기소개가 500자 이상이면 가입 가점 +5점을 받을 수 있어요.\n지금 작성하지 않아도 매칭은 진행할 수 있고, 이후 포트폴리오 갱신으로 만회할 수 있어요.',
+                style: authHelperStyle,
+              ),
+              if (score != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '현재 경험치 ${score.toStringAsFixed(0)} / 100',
+                  style: authLabelStyle,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _projectExperienceStep() {
+    final me = widget.appState?.me;
+    final breakdown = me?.scoreBreakdown;
+    final currentScore = me?.personalScore ?? 45.0;
+    final onbProjectBonus = breakdown?.onboardingProjectBonus ??
+        math.min(10.0, _addedProjects.length * 2.0);
+    return AuthStepLayout(
+      label: '가입 선택 단계',
+      title: '프로젝트 경험을\n등록해 볼까요?',
+      onBack: () => _setStep(_steps.length),
+      bodyGap: 24,
+      action: FilledButton(
+        key: const Key('onboarding-complete-button'),
+        onPressed: _completing || _savingProject ? null : _finish,
+        child: Text(
+          _addedProjects.isEmpty ? '건너뛰고 홈으로' : '완료하고 홈으로',
         ),
       ),
-    ],
-  );
+      children: [
+        FigmaMutedBox(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '현재 경험치 ${currentScore.toStringAsFixed(0)} / 100 · 가입 경험 +${onbProjectBonus.toStringAsFixed(0)} / 10점',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '가입 단계에서 프로젝트 경험을 등록하면 건당 +2점(최대 +10점)을 받을 수 있어요. 지금 채우지 못한 점수는 이후 프로젝트 등록에서 만회할 수 있어요.',
+                style: authHelperStyle,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          key: const Key('onboarding-project-title'),
+          controller: _projectTitle,
+          maxLength: 120,
+          decoration: const InputDecoration(
+            labelText: '프로젝트 제목',
+            hintText: '예: 캠퍼스 지도 서비스',
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const Key('onboarding-project-text'),
+          controller: _projectText,
+          maxLines: 4,
+          maxLength: 8000,
+          decoration: const InputDecoration(
+            labelText: '역할 · 기여 · 결과',
+            hintText: '맡은 역할과 진행한 프로젝트 내용을 입력해 주세요.',
+          ),
+        ),
+        if (_projectError != null) ...[
+          const SizedBox(height: 8),
+          Text(_projectError!, style: authLabelStyle),
+        ],
+        if (_projectNotice != null) ...[
+          const SizedBox(height: 8),
+          Text(_projectNotice!, style: authLabelStyle),
+        ],
+        const SizedBox(height: 10),
+        OutlinedButton(
+          key: const Key('onboarding-project-add-button'),
+          onPressed: _savingProject || _completing ? null : _addProjectExperience,
+          child: Text(_savingProject ? '등록 중…' : '경험 추가하기 (+2점)'),
+        ),
+        if (_addedProjects.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text('이번에 등록한 경험 (${_addedProjects.length}건)', style: authLabelStyle),
+          const SizedBox(height: 6),
+          for (final title in _addedProjects)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: FigmaMutedBox(child: Text('✓ $title')),
+            ),
+        ],
+      ],
+    );
+  }
 
   Widget _target() {
     if (_step == 0) {
@@ -502,7 +769,9 @@ class _IntroductionScreenState extends State<IntroductionScreen> {
     setState(() => _saving = true);
     try {
       if (widget.appState?.isAuthenticated == true) {
-        await widget.appState!.updateProfile({'bio': _bio.text.trim()});
+        await widget.appState!.updateProfile({
+          'bio': _bio.text.trim(),
+        });
       }
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
@@ -514,23 +783,38 @@ class _IntroductionScreenState extends State<IntroductionScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => AuthStepLayout(
-    label: '',
-    title: '자기소개 작성',
-    onBack: () => Navigator.pop(context),
-    action: FilledButton(
-      onPressed: _saving ? null : _save,
-      child: const Text('완료'),
-    ),
-    children: [
-      TextField(
-        controller: _bio,
-        maxLines: 5,
-        maxLength: 500,
-        decoration: const InputDecoration(
-          hintText: '관심 분야와 함께하고 싶은 프로젝트를 소개해 주세요.',
-        ),
+  Widget build(BuildContext context) {
+    final trimmedLength = _bio.text.trim().runes.length;
+    final remaining = math.max(0, 500 - trimmedLength);
+    return AuthStepLayout(
+      label: '',
+      title: '자기소개 작성',
+      onBack: () => Navigator.pop(context),
+      bodyGap: 28,
+      action: FilledButton(
+        key: const Key('intro-save-button'),
+        onPressed: _saving || trimmedLength == 0 ? null : _save,
+        child: Text(_saving ? '저장 중…' : '완료'),
       ),
-    ],
-  );
+      children: [
+        Text(
+          trimmedLength >= 500
+              ? '✓ $trimmedLength자 작성 · 500자 이상 가입 가점(+5점) 기준 충족'
+              : '$trimmedLength자 작성 · 500자 이상까지 $remaining자 남았어요',
+          style: authLabelStyle,
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('intro-bio-field'),
+          controller: _bio,
+          maxLines: 8,
+          maxLength: 3000,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            hintText: '관심 분야와 함께하고 싶은 프로젝트를 소개해 주세요.',
+          ),
+        ),
+      ],
+    );
+  }
 }

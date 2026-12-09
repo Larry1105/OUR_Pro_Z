@@ -1,8 +1,9 @@
+from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from app.scoring import calculate_scores
+from app.scoring import add_months, calculate_scores, calculate_v2_scores
 
 
 class ScoringTests(unittest.TestCase):
@@ -47,3 +48,135 @@ class ScoringTests(unittest.TestCase):
         # The current weights max out at 95, so a higher base exercises the upper clamp.
         with patch("app.scoring.BASE_SCORE", 60.0):
             self.assertEqual(calculate_scores("a" * 500, 10, [5, 5], high_ratings), (100.0, 5.0))
+
+
+class ScoringV2Tests(unittest.TestCase):
+    def test_v2_base_and_onboarding_bio_carryover_cap(self):
+        no_bio = calculate_v2_scores(
+            onboarding_bio_bonus=0.0,
+            onboarding_project_count=0,
+            post_project_count=0,
+            portfolio_update_count=0,
+            certification_scores=[],
+            ratings=[],
+        )
+        self.assertEqual(no_bio.total_score, 45.0)
+        self.assertEqual(no_bio.portfolio_update_cap, 15.0)
+        self.assertEqual(no_bio.project_cap, 20.0)
+
+        with_bio = calculate_v2_scores(
+            onboarding_bio_bonus=5.0,
+            onboarding_project_count=0,
+            post_project_count=0,
+            portfolio_update_count=20,
+            certification_scores=[],
+            ratings=[],
+        )
+        self.assertEqual(with_bio.onboarding_bio_bonus, 5.0)
+        self.assertEqual(with_bio.portfolio_update_cap, 10.0)
+        self.assertEqual(with_bio.portfolio_update_bonus, 10.0)
+        self.assertEqual(with_bio.total_score, 60.0)
+
+        made_up = calculate_v2_scores(
+            onboarding_bio_bonus=0.0,
+            onboarding_project_count=0,
+            post_project_count=0,
+            portfolio_update_count=20,
+            certification_scores=[],
+            ratings=[],
+        )
+        self.assertEqual(made_up.portfolio_update_cap, 15.0)
+        self.assertEqual(made_up.portfolio_update_bonus, 15.0)
+        self.assertEqual(made_up.total_score, 60.0)
+
+    def test_v2_onboarding_projects_carryover_caps(self):
+        for onb_count, expected_onb, expected_post_cap in (
+            (0, 0.0, 20.0),
+            (2, 4.0, 16.0),
+            (5, 10.0, 10.0),
+            (7, 10.0, 10.0),
+        ):
+            with self.subTest(onb_count=onb_count):
+                result = calculate_v2_scores(
+                    onboarding_bio_bonus=0.0,
+                    onboarding_project_count=onb_count,
+                    post_project_count=12,
+                    portfolio_update_count=0,
+                    certification_scores=[],
+                    ratings=[],
+                )
+                self.assertEqual(result.onboarding_project_bonus, expected_onb)
+                self.assertEqual(result.project_cap, expected_post_cap)
+                self.assertEqual(result.project_bonus, expected_post_cap)
+                self.assertEqual(result.total_score, 65.0)
+
+    def test_v2_inactivity_penalty_triggers_at_six_months_and_caps_at_six(self):
+        last_active = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
+        before_six = datetime(2026, 7, 15, 11, 59, 59, tzinfo=timezone.utc)
+        at_six = add_months(last_active, 6)
+        way_later = datetime(2028, 1, 15, 12, 0, tzinfo=timezone.utc)
+
+        not_penalized = calculate_v2_scores(
+            onboarding_bio_bonus=0.0,
+            onboarding_project_count=0,
+            post_project_count=0,
+            portfolio_update_count=0,
+            certification_scores=[],
+            ratings=[],
+            inactivity_penalty_applied=False,
+            last_active_at=last_active,
+            reference_time=before_six,
+        )
+        self.assertEqual(not_penalized.inactivity_penalty, 0.0)
+        self.assertEqual(not_penalized.total_score, 45.0)
+
+        penalized = calculate_v2_scores(
+            onboarding_bio_bonus=0.0,
+            onboarding_project_count=0,
+            post_project_count=0,
+            portfolio_update_count=0,
+            certification_scores=[],
+            ratings=[],
+            inactivity_penalty_applied=False,
+            last_active_at=last_active,
+            reference_time=at_six,
+        )
+        self.assertEqual(penalized.inactivity_penalty, 6.0)
+        self.assertEqual(penalized.total_score, 39.0)
+
+        never_double = calculate_v2_scores(
+            onboarding_bio_bonus=0.0,
+            onboarding_project_count=0,
+            post_project_count=0,
+            portfolio_update_count=0,
+            certification_scores=[],
+            ratings=[],
+            inactivity_penalty_applied=True,
+            last_active_at=last_active,
+            reference_time=way_later,
+        )
+        self.assertEqual(never_double.inactivity_penalty, 6.0)
+        self.assertEqual(never_double.total_score, 39.0)
+
+    def test_v2_max_score_reaches_100_and_clamps_bounds(self):
+        high_ratings = [(uuid4(), 5) for _ in range(5)]
+        perfect = calculate_v2_scores(
+            onboarding_bio_bonus=5.0,
+            onboarding_project_count=5,
+            post_project_count=5,
+            portfolio_update_count=10,
+            certification_scores=[5.0, 5.0, 5.0],
+            ratings=high_ratings,
+        )
+        self.assertEqual(perfect.total_score, 100.0)
+
+        floored = calculate_v2_scores(
+            onboarding_bio_bonus=0.0,
+            onboarding_project_count=0,
+            post_project_count=0,
+            portfolio_update_count=0,
+            certification_scores=[],
+            ratings=[(uuid4(), 1) for _ in range(15)],
+            inactivity_penalty_applied=True,
+        )
+        self.assertEqual(floored.total_score, 0.0)

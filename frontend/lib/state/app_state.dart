@@ -232,6 +232,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<SignupAcceptedResponse> signup({
+    required Map<String, dynamic> registration,
+    required Uint8List evidenceBytes,
+    required String evidenceFilename,
+    required String idempotencyKey,
+  }) {
+    return api.signup(
+      registration: registration,
+      evidenceBytes: evidenceBytes,
+      evidenceFilename: evidenceFilename,
+      idempotencyKey: idempotencyKey,
+    );
+  }
+
+  Future<UserProfile> completeOnboarding() async {
+    final gen = _sessionGeneration;
+    final updated = await api.completeOnboarding();
+    if (gen == _sessionGeneration) {
+      _me = updated;
+      notifyListeners();
+    }
+    return updated;
+  }
+
   Future<UserProfile> updateProfile(Map<String, dynamic> patchFields) async {
     final gen = _sessionGeneration;
     final updated = await api.patchMe(patchFields);
@@ -312,12 +336,14 @@ class AppState extends ChangeNotifier {
     required String title,
     required String rawText,
     String? sourceFileRef,
+    String? idempotencyKey,
   }) async {
     final gen = _sessionGeneration;
     final item = await api.createPortfolioItem(
       title: title,
       rawText: rawText,
       sourceFileRef: sourceFileRef,
+      idempotencyKey: idempotencyKey,
     );
     if (gen == _sessionGeneration) {
       await Future.wait([loadPortfolio(), refreshMe()]);
@@ -328,11 +354,13 @@ class AppState extends ChangeNotifier {
   Future<PortfolioItem> editPortfolioItem({
     required String itemId,
     required Map<String, dynamic> patchFields,
+    String? idempotencyKey,
   }) async {
     final gen = _sessionGeneration;
     final item = await api.updatePortfolioItem(
       itemId: itemId,
       patchFields: patchFields,
+      idempotencyKey: idempotencyKey,
     );
     if (gen == _sessionGeneration) {
       await Future.wait([loadPortfolio(), refreshMe()]);

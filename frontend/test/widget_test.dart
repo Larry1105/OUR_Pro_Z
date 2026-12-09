@@ -732,6 +732,302 @@ void main() {
       expect(chatReads, lastRead);
     },
   );
+
+  testWidgets(
+    'Signup submits multipart API, returns to nickname on 409, and shows email confirmation on 202',
+    (tester) async {
+      var attempts = 0;
+      String? firstKey;
+      String? secondKey;
+      final mock = MockClient((req) async {
+        if (req.method == 'POST' && req.url.path == '/v1/auth/signup') {
+          attempts++;
+          if (attempts == 1) {
+            firstKey = req.headers['Idempotency-Key'];
+            return _json({'detail': 'nickname_unavailable'}, 409);
+          }
+          secondKey = req.headers['Idempotency-Key'];
+          return _json({'status': 'EMAIL_CONFIRMATION_REQUIRED'}, 202);
+        }
+        return _json({}, 200);
+      });
+      final appState = AppState(
+        apiClient: ApiClient(
+          httpClient: mock,
+          uriBuilder: (p, [q]) => Uri.http('127.0.0.1:8000', p, q),
+        ),
+      );
+      final demoState = DemoUiState()
+        ..loadFromParsed(
+          universities: const [
+            UniversityCampus(
+              key: '가천대학교||경기도',
+              universityName: '가천대학교',
+              campus: '',
+              sido: '경기도',
+              sigungu: '성남시',
+              departments: ['컴퓨터공학과'],
+            ),
+          ],
+          contests: const [],
+          certifications: const [],
+        );
+      addTearDown(appState.dispose);
+      addTearDown(demoState.dispose);
+      var wentToLogin = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SignupDemoScreen(
+            demoState: demoState,
+            appState: appState,
+            onGoToLogin: () => wentToLogin = true,
+          ),
+        ),
+      );
+
+      // Step 0: Email
+      await tester.enterText(
+        find.byKey(const Key('signup-email-field')),
+        'fresh@univ.ac.kr',
+      );
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      // Step 1: Password
+      await tester.enterText(
+        find.byKey(const Key('signup-pw-field')),
+        'ValidPass!2026',
+      );
+      await tester.enterText(
+        find.byKey(const Key('signup-pw-confirm-field')),
+        'ValidPass!2026',
+      );
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      // Step 2: Evidence
+      await tester.tap(find.byKey(const Key('signup-sample-file-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      // Step 3: School
+      await tester.tap(find.text('가천대학교'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      // Step 4: Department
+      await tester.tap(find.text('컴퓨터공학과'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      // Step 5: Grade
+      await tester.tap(find.text('3학년'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      // Step 6: Academic status (졸업 예정)
+      await tester.tap(find.text('졸업 예정'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      // Step 7: Role (use role search to filter and auto-expand category)
+      await tester.enterText(find.byType(TextField), '백엔드');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('백엔드 개발자'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      // Step 8: Nickname
+      await tester.enterText(
+        find.byKey(const Key('signup-nickname-field')),
+        '중복닉네임',
+      );
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      // Step 9: Consents -> submit -> 409 bounces back to step 8!
+      await tester.tap(find.text('전체 동의'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 1);
+      expect(find.byKey(const Key('signup-nickname-field')), findsOneWidget);
+      expect(find.textContaining('이미 사용 중인 닉네임'), findsOneWidget);
+
+      // Change nickname and re-submit -> 202 email confirmation screen!
+      await tester.enterText(
+        find.byKey(const Key('signup-nickname-field')),
+        '새닉네임',
+      );
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signup-next-button')));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 2);
+      expect(firstKey, isNotNull);
+      expect(secondKey, isNotNull);
+      expect(secondKey, isNot(equals(firstKey)));
+      expect(find.textContaining('인증 메일을 보냈어요'), findsOneWidget);
+      expect(find.textContaining('fresh@univ.ac.kr'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('signup-go-to-login-button')));
+      await tester.pumpAndSettle();
+      expect(wentToLogin, isTrue);
+    },
+  );
+
+  testWidgets(
+    'First-login signup onboarding walks 8 steps (with 시작하기 on 8/8), saves 500+ bio & project, and displays v2 score breakdown',
+    (tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var onboardingStatus = 'PENDING';
+      var bioBonus = 0.0;
+      var onbProjectBonus = 0.0;
+      var savedBio = '';
+      var completedCalls = 0;
+
+      Map<String, dynamic> currentProfile() => {
+        ..._profile,
+        'user_id': 'new-signup-user',
+        'name': '신규유저',
+        'school': null,
+        'bio': savedBio.isEmpty ? null : savedBio,
+        'academic_status': 'EXPECTED_GRADUATION',
+        'signup_source': 'SIGNUP',
+        'onboarding_status': onboardingStatus,
+        'onboarding_bio_checked': bioBonus > 0 || onboardingStatus == 'COMPLETED',
+        'personal_score': 45.0 + bioBonus + onbProjectBonus,
+        'score_breakdown': {
+          'score_version': 2,
+          'base_score': 45.0,
+          'inactivity_penalty': 0.0,
+          'onboarding_bio_bonus': bioBonus,
+          'onboarding_bio_cap': 5.0,
+          'onboarding_project_bonus': onbProjectBonus,
+          'onboarding_project_cap': 10.0,
+          'project_bonus': 0.0,
+          'project_cap': 20.0 - onbProjectBonus,
+          'portfolio_update_bonus': 0.0,
+          'portfolio_update_cap': bioBonus >= 5.0 ? 10.0 : 15.0,
+          'certification_bonus': 0.0,
+          'certification_cap': 10.0,
+          'peer_delta': 0.0,
+          'peer_bonus_cap': 10.0,
+          'total_score': 45.0 + bioBonus + onbProjectBonus,
+        },
+      };
+
+      final appState = await _signedIn((req) {
+        if (req.method == 'GET' && req.url.path == '/v1/me') {
+          return _json(currentProfile());
+        }
+        if (req.method == 'PATCH' && req.url.path == '/v1/me') {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          savedBio = (body['bio'] as String?) ?? savedBio;
+          if (savedBio.trim().length >= 500) bioBonus = 5.0;
+          return _json(currentProfile());
+        }
+        if (req.method == 'POST' && req.url.path == '/v1/me/portfolio-items') {
+          onbProjectBonus = (onbProjectBonus + 2.0).clamp(0.0, 10.0);
+          return _json({
+            'item_id': 'item-1',
+            'title': '가입 프로젝트',
+            'raw_text': '백엔드 구현',
+            'source_file_ref': null,
+            'normalized_text': null,
+            'updated_at': _timestamp,
+          }, 201);
+        }
+        if (req.method == 'POST' && req.url.path == '/v1/me/onboarding/complete') {
+          completedCalls++;
+          onboardingStatus = 'COMPLETED';
+          return _json(currentProfile());
+        }
+        return null;
+      });
+      final demoState = DemoUiState()..loadFromParsed();
+      addTearDown(appState.dispose);
+      addTearDown(demoState.dispose);
+
+      await tester.pumpWidget(ProZApp(appState: appState, demoState: demoState));
+      await tester.pumpAndSettle();
+
+      // Auto-opened OnboardingScreen on step 1 / 8!
+      expect(find.textContaining('1 / 8'), findsOneWidget);
+      expect(find.text('건너뛰기'), findsOneWidget);
+
+      // Walk through steps 1..7 to reach 8 / 8
+      for (var i = 0; i < 7; i++) {
+        await tester.tap(find.text('다음'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.textContaining('8 / 8'), findsOneWidget);
+      expect(find.text('건너뛰기'), findsNothing);
+      expect(find.text('시작하기'), findsOneWidget);
+
+      await tester.tap(find.text('시작하기'));
+      await tester.pumpAndSettle();
+      expect(find.text('자기소개 작성 안내'), findsOneWidget);
+
+      // Open IntroductionScreen directly and save 500-char bio
+      await tester.tap(find.byKey(const Key('onboarding-write-bio-button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('intro-bio-field')),
+        '가' * 500,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('intro-save-button')));
+      await tester.pumpAndSettle();
+
+      // Advances to project experience step!
+      expect(find.byKey(const Key('onboarding-project-title')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('onboarding-project-title')),
+        '가입 프로젝트',
+      );
+      await tester.enterText(
+        find.byKey(const Key('onboarding-project-text')),
+        '백엔드 구현',
+      );
+      await tester.tap(find.byKey(const Key('onboarding-project-add-button')));
+      await tester.pumpAndSettle();
+
+      // Complete onboarding
+      await tester.tap(find.byKey(const Key('onboarding-complete-button')));
+      await tester.pumpAndSettle();
+      expect(completedCalls, 1);
+      expect(appState.me!.personalScore, 52.0);
+
+      // Verify ExperienceScoreScreen renders server v2 breakdown accurately!
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ExperienceScoreScreen(appState: appState, demoState: demoState),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('가입 자기소개서'), findsOneWidget);
+      expect(find.text('5 / 5'), findsOneWidget);
+      expect(find.text('가입 프로젝트 경험'), findsOneWidget);
+      expect(find.text('2 / 10'), findsOneWidget);
+      expect(find.text('0 / 18'), findsOneWidget);
+      expect(find.text('포트폴리오 갱신'), findsOneWidget);
+      expect(find.text('0 / 10'), findsNWidgets(2));
+    },
+  );
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';

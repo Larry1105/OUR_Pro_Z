@@ -42,11 +42,15 @@ class ApiClient {
     String path, {
     Object? body,
     Map<String, String>? query,
+    Map<String, String>? extraHeaders,
     bool auth = true,
   }) async {
     final uri = _uriBuilder(path, query);
     final encodedBody = body != null ? jsonEncode(body) : null;
     final headers = _headers(auth: auth, jsonBody: body != null);
+    if (extraHeaders != null) {
+      headers.addAll(extraHeaders);
+    }
 
     http.Response response;
     try {
@@ -120,6 +124,64 @@ class ApiClient {
       body: {'email': email, 'password': password},
     );
     return AccessTokenResponse.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<SignupAcceptedResponse> signup({
+    required Map<String, dynamic> registration,
+    required Uint8List evidenceBytes,
+    required String evidenceFilename,
+    required String idempotencyKey,
+  }) async {
+    final uri = _uriBuilder('/v1/auth/signup');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Idempotency-Key'] = idempotencyKey
+      ..fields['registration'] = jsonEncode(registration)
+      ..files.add(
+        http.MultipartFile.fromBytes(
+          'evidence',
+          evidenceBytes,
+          filename: evidenceFilename,
+        ),
+      );
+
+    http.Response response;
+    try {
+      final streamed =
+          await _client.send(request).timeout(const Duration(seconds: 25));
+      response = await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw ApiException.network(
+        '서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
+      );
+    } catch (_) {
+      throw ApiException.network();
+    }
+
+    dynamic decoded;
+    if (response.bodyBytes.isNotEmpty) {
+      final text = utf8.decode(response.bodyBytes);
+      if (text.trim().isNotEmpty) {
+        try {
+          decoded = jsonDecode(text);
+        } catch (_) {
+          decoded = text;
+        }
+      }
+    }
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (decoded is Map<String, dynamic>) {
+        return SignupAcceptedResponse.fromJson(decoded);
+      }
+      return const SignupAcceptedResponse(status: 'EMAIL_CONFIRMATION_REQUIRED');
+    }
+
+    throw ApiException.fromResponse(response.statusCode, decoded);
+  }
+
+  Future<UserProfile> completeOnboarding() async {
+    final data = await _requestJson('POST', '/v1/me/onboarding/complete');
+    return UserProfile.fromJson(data as Map<String, dynamic>);
   }
 
   Future<UserProfile> getMe() async {
@@ -312,6 +374,7 @@ class ApiClient {
     required String title,
     required String rawText,
     String? sourceFileRef,
+    String? idempotencyKey,
   }) async {
     final body = <String, dynamic>{
       'title': title,
@@ -324,6 +387,9 @@ class ApiClient {
       'POST',
       '/v1/me/portfolio-items',
       body: body,
+      extraHeaders: idempotencyKey != null
+          ? {'Idempotency-Key': idempotencyKey}
+          : null,
     );
     return PortfolioItem.fromJson(data as Map<String, dynamic>);
   }
@@ -331,11 +397,15 @@ class ApiClient {
   Future<PortfolioItem> updatePortfolioItem({
     required String itemId,
     required Map<String, dynamic> patchFields,
+    String? idempotencyKey,
   }) async {
     final data = await _requestJson(
       'PATCH',
       '/v1/me/portfolio-items/$itemId',
       body: patchFields,
+      extraHeaders: idempotencyKey != null
+          ? {'Idempotency-Key': idempotencyKey}
+          : null,
     );
     return PortfolioItem.fromJson(data as Map<String, dynamic>);
   }

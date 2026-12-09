@@ -3,7 +3,7 @@ from uuid import UUID
 
 import httpx
 from app import local_model
-from app.auth import provision_user
+from app.auth import normalize_nickname, provision_user
 from app.config import settings
 from app.db import SessionLocal, now
 from app.models import PortfolioItem, PortfolioSummary, SchoolVerification, User
@@ -41,7 +41,13 @@ def auth_accounts(emails):
             if email in known:
                 continue
             response = client.post(
-                "admin/users", json={"email": email, "password": DEMO_PASSWORD, "email_confirm": True}
+                "admin/users",
+                json={
+                    "email": email,
+                    "password": DEMO_PASSWORD,
+                    "email_confirm": True,
+                    "app_metadata": {"dalrigi_provision_mode": "admin_seed"},
+                },
             )
             response.raise_for_status()
             known[email] = UUID(response.json()["id"])
@@ -54,7 +60,7 @@ def seed(students=STUDENTS):
     with SessionLocal.begin() as db:
         if db.get(User, reviewer_id) is None:
             reviewer = provision_user(db, reviewer_id, REVIEWER_EMAIL)
-            reviewer.name = "로컬 검수자"
+            reviewer.name, reviewer.normalized_name = normalize_nickname("로컬 검수자")
             reviewer.is_reviewer = True
     for email, name, school, department, grade, code, contribution in students:
         user_id = accounts[email]
@@ -62,7 +68,9 @@ def seed(students=STUDENTS):
             user = db.get(User, user_id)
             if user is None:
                 user = provision_user(db, user_id, email)
-                user.name, user.school, user.department, user.grade = name, school, department, grade
+                display_name, norm_name = normalize_nickname(name)
+                user.name, user.normalized_name = display_name, norm_name
+                user.school, user.department, user.grade = school, department, grade
                 user.friend_code = code
                 db.add(SchoolVerification(
                     user_id=user_id, school=school, evidence=b"Fictional school verification for local demo",

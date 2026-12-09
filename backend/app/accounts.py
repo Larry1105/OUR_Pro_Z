@@ -1,23 +1,357 @@
 import base64
 import binascii
+from collections import deque
 import csv
+from datetime import timedelta
 from functools import lru_cache
+import hashlib
+import json
 from pathlib import Path
-from uuid import UUID
+from threading import Lock
+from time import monotonic
+from uuid import UUID, uuid4
 
 import httpx
-from fastapi import APIRouter, HTTPException, Response
-from sqlalchemy import delete, select
+from fastapi import APIRouter, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 
-from app.auth import CurrentUser, Reviewer, password_login, unauthorized
+from app.auth import CurrentUser, Reviewer, normalize_nickname, password_login, signup_email_account, unauthorized
+from app.config import settings
 from app.db import DB, now
-from app.models import PortfolioSummary, SchoolVerification, User, UserCertification
+from app.models import PendingSignup, PortfolioSummary, SchoolVerification, User, UserCertification
+from app.policy import CURRENT_POLICY_VERSIONS
 from app.schemas import AccessToken, CertificationInput, CertificationView, Credentials, Profile, ProfilePatch
-from app.schemas import SchoolApplication, SchoolDecision, SchoolReview
-from app.scoring import recalculate_user_scores
+from app.schemas import SchoolApplication, SchoolDecision, SchoolReview, ScoreBreakdown, SignupRegistration, SignupResponse
+from app.scoring import compute_user_score_breakdown, recalculate_user_scores
 
 router = APIRouter(prefix="/v1", tags=["Account and school verification"])
 CERTIFICATION_CATALOG = Path(__file__).resolve().parents[1] / "dataSet" / "nationalCerti.csv"
+MAX_EVIDENCE_BYTES = 2 * 1024 * 1024
+
+_signup_rate_lock = Lock()
+_signup_rate_windows: dict[str, deque[float]] = {}
+
+
+def reset_signup_rate_limiter() -> None:
+    with _signup_rate_lock:
+        _signup_rate_windows.clear()
+
+
+def _enforce_signup_rate_limit(client_key: str) -> None:
+    limit = settings.signup_rate_limit_per_minute
+    if limit <= 0:
+        return
+    current = monotonic()
+    cutoff = current - 60.0
+    with _signup_rate_lock:
+        bucket = _signup_rate_windows.setdefault(client_key, deque())
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= limit:
+            raise HTTPException(429, "signup_rate_limited")
+        bucket.append(current)
+
+
+def detect_evidence_mime(data: bytes) -> str | None:
+    if data.startswith(b"\xFF\xD8\xFF"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith(b"%PDF-"):
+        return "application/pdf"
+    return None
+
+
+def cleanup_expired_pending_signups(db) -> int:
+    result = db.execute(
+        update(PendingSignup)
+        .where(PendingSignup.status == "PENDING", PendingSignup.expires_at <= now())
+        .values(status="EXPIRED", evidence=None)
+    )
+    return result.rowcount or 0
+
+
+def _validation_error_response(errors: list[dict]) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
+def _signup_request_hash(
+    *,
+    normalized_email: str,
+    school_id: str,
+    department: str,
+    grade: int,
+    academic_status: str,
+    primary_role: str,
+    normalized_name: str,
+    consents: dict,
+    evidence_sha256: str,
+) -> str:
+    canonical = json.dumps(
+        {
+            "email": normalized_email,
+            "school_id": school_id,
+            "department": department,
+            "grade": grade,
+            "academic_status": academic_status,
+            "primary_role": primary_role,
+            "nickname": normalized_name,
+            "consents": consents,
+            "evidence_sha256": evidence_sha256,
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+@router.post("/auth/signup", status_code=202, response_model=SignupResponse)
+def signup(
+    request: Request,
+    db: DB,
+    registration: str = Form(...),
+    evidence: UploadFile = File(...),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    client_host = request.client.host if request.client else "unknown"
+    _enforce_signup_rate_limit(client_host)
+
+    clean_key = idempotency_key.strip() if idempotency_key else None
+    if clean_key == "":
+        clean_key = None
+    if clean_key is not None and len(clean_key) > 128:
+        return _validation_error_response([
+            {"loc": ["header", "Idempotency-Key"], "msg": "Idempotency-Key is too long", "type": "string_too_long"}
+        ])
+
+    try:
+        raw_payload = json.loads(registration)
+    except json.JSONDecodeError:
+        return _validation_error_response([
+            {"loc": ["body", "registration"], "msg": "invalid registration JSON", "type": "json_invalid"}
+        ])
+    if not isinstance(raw_payload, dict):
+        return _validation_error_response([
+            {"loc": ["body", "registration"], "msg": "registration must be a JSON object", "type": "model_type"}
+        ])
+
+    try:
+        reg = SignupRegistration.model_validate(raw_payload)
+    except ValidationError as exc:
+        # Never echo raw password or user input in error responses.
+        return _validation_error_response([
+            {"loc": ["body", "registration", *err["loc"]], "msg": err["msg"], "type": err["type"]}
+            for err in exc.errors()
+        ])
+
+    if (
+        reg.consents.terms.policy_version != CURRENT_POLICY_VERSIONS["terms"]
+        or reg.consents.privacy.policy_version != CURRENT_POLICY_VERSIONS["privacy"]
+        or reg.consents.matching_notifications.policy_version != CURRENT_POLICY_VERSIONS["matching_notifications"]
+    ):
+        raise HTTPException(409, "policy_version_outdated")
+
+    evidence_bytes = evidence.file.read(MAX_EVIDENCE_BYTES + 1)
+    if len(evidence_bytes) == 0:
+        return _validation_error_response([
+            {"loc": ["body", "evidence"], "msg": "evidence file is required", "type": "value_error"}
+        ])
+    if len(evidence_bytes) > MAX_EVIDENCE_BYTES:
+        raise HTTPException(413, "evidence_too_large")
+
+    evidence_mime = detect_evidence_mime(evidence_bytes)
+    if evidence_mime is None:
+        return _validation_error_response([
+            {"loc": ["body", "evidence"], "msg": "unsupported evidence file type", "type": "value_error"}
+        ])
+
+    normalized_email = reg.email.strip().lower()
+    display_name, normalized_name = normalize_nickname(reg.nickname)
+    evidence_sha256 = hashlib.sha256(evidence_bytes).hexdigest()
+    consent_summary = {
+        "terms": {"policy_version": reg.consents.terms.policy_version, "accepted": reg.consents.terms.accepted},
+        "privacy": {"policy_version": reg.consents.privacy.policy_version, "accepted": reg.consents.privacy.accepted},
+        "matching_notifications": {
+            "policy_version": reg.consents.matching_notifications.policy_version,
+            "accepted": reg.consents.matching_notifications.accepted,
+        },
+    }
+    req_hash = _signup_request_hash(
+        normalized_email=normalized_email,
+        school_id=reg.school_id,
+        department=reg.department,
+        grade=reg.grade,
+        academic_status=reg.academic_status,
+        primary_role=reg.primary_role,
+        normalized_name=normalized_name,
+        consents=consent_summary,
+        evidence_sha256=evidence_sha256,
+    )
+
+    cleanup_expired_pending_signups(db)
+
+    pending: PendingSignup | None = None
+    if clean_key is not None:
+        existing = db.scalar(select(PendingSignup).where(PendingSignup.idempotency_key == clean_key))
+        if existing is not None:
+            if existing.request_hash != req_hash:
+                db.commit()
+                raise HTTPException(409, "idempotency_key_reused_with_different_payload")
+            if existing.status in {"CONSUMED", "EXISTING_ACCOUNT"} or existing.consumed_user_id is not None:
+                db.commit()
+                return SignupResponse()
+            pending = existing
+
+    nickname_owner = db.scalar(select(User).where(User.normalized_name == normalized_name))
+    if nickname_owner is not None and nickname_owner.email.strip().lower() != normalized_email:
+        db.commit()
+        raise HTTPException(409, "nickname_unavailable")
+
+    current_time = now()
+    recorded_at = current_time.isoformat()
+    consents_record = {
+        f"terms:{reg.consents.terms.policy_version}/{recorded_at}": {
+            "accepted": reg.consents.terms.accepted,
+            "recorded_at": recorded_at,
+        },
+        f"privacy:{reg.consents.privacy.policy_version}/{recorded_at}": {
+            "accepted": reg.consents.privacy.accepted,
+            "recorded_at": recorded_at,
+        },
+        f"matching_notifications:{reg.consents.matching_notifications.policy_version}/{recorded_at}": {
+            "accepted": reg.consents.matching_notifications.accepted,
+            "recorded_at": recorded_at,
+        },
+    }
+    expires_at = current_time + timedelta(minutes=max(5, settings.signup_pending_ttl_minutes))
+
+    if pending is None:
+        pending = PendingSignup(
+            signup_ref=uuid4(),
+            idempotency_key=clean_key,
+            request_hash=req_hash,
+            email=reg.email,
+            normalized_email=normalized_email,
+            name=display_name,
+            normalized_name=normalized_name,
+            school_id=reg.school_id,
+            department=reg.department,
+            grade=reg.grade,
+            academic_status=reg.academic_status,
+            primary_role=reg.primary_role,
+            consents=consents_record,
+            evidence=evidence_bytes,
+            evidence_sha256=evidence_sha256,
+            evidence_mime=evidence_mime,
+            status="PENDING",
+            expires_at=expires_at,
+        )
+        db.add(pending)
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            if clean_key is not None:
+                existing = db.scalar(select(PendingSignup).where(PendingSignup.idempotency_key == clean_key))
+                if existing is not None:
+                    if existing.request_hash != req_hash:
+                        raise HTTPException(409, "idempotency_key_reused_with_different_payload") from exc
+                    if existing.status in {"CONSUMED", "EXISTING_ACCOUNT"} or existing.consumed_user_id is not None:
+                        return SignupResponse()
+                    pending = existing
+                else:
+                    raise HTTPException(503, "signup_unavailable") from exc
+            else:
+                raise HTTPException(503, "signup_unavailable") from exc
+    else:
+        pending.status = "PENDING"
+        pending.evidence = evidence_bytes
+        pending.consents = consents_record
+        pending.expires_at = expires_at
+        db.commit()
+
+    signup_ref = pending.signup_ref
+    try:
+        auth_response = signup_email_account(reg.email, reg.password, signup_ref)
+    except httpx.RequestError as exc:
+        refreshed = db.get(PendingSignup, signup_ref, populate_existing=True)
+        if refreshed is not None and (refreshed.status == "CONSUMED" or refreshed.consumed_user_id is not None):
+            return SignupResponse()
+        if refreshed is not None:
+            refreshed.status = "FAILED"
+            refreshed.evidence = None
+            db.commit()
+        raise HTTPException(503, "auth_unavailable") from exc
+
+    refreshed = db.get(PendingSignup, signup_ref, populate_existing=True)
+    if refreshed is not None and (refreshed.status == "CONSUMED" or refreshed.consumed_user_id is not None):
+        if refreshed.evidence is not None:
+            refreshed.evidence = None
+            db.commit()
+        return SignupResponse()
+
+    if auth_response.status_code == 429:
+        if refreshed is not None:
+            refreshed.status = "FAILED"
+            refreshed.evidence = None
+            db.commit()
+        raise HTTPException(429, "auth_rate_limited")
+
+    if 200 <= auth_response.status_code < 300:
+        # Trigger did not consume signup_ref: email already exists in Auth. Do not overwrite or leak existence.
+        if refreshed is not None:
+            refreshed.status = "EXISTING_ACCOUNT"
+            refreshed.evidence = None
+            refreshed.response_status = 202
+            refreshed.response_body = {"status": "EMAIL_CONFIRMATION_REQUIRED"}
+            db.commit()
+        return SignupResponse()
+
+    error_text = ""
+    try:
+        err_json = auth_response.json()
+        if isinstance(err_json, dict):
+            error_text = " ".join(
+                str(err_json.get(field, "")) for field in ("error_code", "code", "msg", "message", "error")
+            ).lower()
+    except ValueError:
+        error_text = auth_response.text.lower()
+
+    if auth_response.status_code in {400, 422} and (
+        "already_exists" in error_text
+        or "already registered" in error_text
+        or "user_already_exists" in error_text
+    ):
+        if refreshed is not None:
+            refreshed.status = "EXISTING_ACCOUNT"
+            refreshed.evidence = None
+            refreshed.response_status = 202
+            refreshed.response_body = {"status": "EMAIL_CONFIRMATION_REQUIRED"}
+            db.commit()
+        return SignupResponse()
+
+    # Check if a concurrent signup claimed the nickname and caused trigger unique_violation.
+    racing_owner = db.scalar(select(User).where(User.normalized_name == normalized_name))
+    if racing_owner is not None and racing_owner.email.strip().lower() != normalized_email:
+        if refreshed is not None:
+            refreshed.status = "FAILED"
+            refreshed.evidence = None
+            db.commit()
+        raise HTTPException(409, "nickname_unavailable")
+
+    if refreshed is not None:
+        refreshed.status = "FAILED"
+        refreshed.evidence = None
+        db.commit()
+
+    if auth_response.status_code in {400, 422}:
+        raise HTTPException(422, "signup_rejected")
+    raise HTTPException(503, "auth_unavailable")
 
 
 @router.post("/auth/token", response_model=AccessToken)
@@ -45,14 +379,51 @@ def user_verifications(db, user_id):
 def profile(db: DB, user: CurrentUser):
     summary = db.get(PortfolioSummary, user.user_id)
     latest = db.scalar(user_verifications(db, user.user_id).limit(1))
+    breakdown = compute_user_score_breakdown(db, user)
+    personal_score = summary.personal_score if summary is not None else breakdown.total_score
+    peer_rating = summary.peer_rating if summary is not None else breakdown.peer_rating
+    keywords = summary.keywords if summary is not None else []
     return Profile(
         user_id=user.user_id, name=user.name, email=user.email, school=user.school,
         department=user.department, grade=user.grade, friend_code=user.friend_code,
         is_reviewer=user.is_reviewer, consents=user.consents,
         bio=user.bio, academic_status=user.academic_status, primary_role=user.primary_role,
         school_verification_status=latest.status if latest else None,
-        keywords=summary.keywords, personal_score=summary.personal_score, peer_rating=summary.peer_rating,
+        keywords=keywords, personal_score=personal_score, peer_rating=peer_rating,
+        signup_source=user.signup_source,
+        onboarding_status=user.onboarding_status,
+        onboarding_bio_checked=user.onboarding_bio_checked,
+        score_breakdown=ScoreBreakdown(
+            score_version=breakdown.score_version,
+            base_score=breakdown.base_score,
+            inactivity_penalty=breakdown.inactivity_penalty,
+            onboarding_bio_bonus=breakdown.onboarding_bio_bonus,
+            onboarding_bio_cap=breakdown.onboarding_bio_cap,
+            onboarding_project_bonus=breakdown.onboarding_project_bonus,
+            onboarding_project_cap=breakdown.onboarding_project_cap,
+            project_bonus=breakdown.project_bonus,
+            project_cap=breakdown.project_cap,
+            portfolio_update_bonus=breakdown.portfolio_update_bonus,
+            portfolio_update_cap=breakdown.portfolio_update_cap,
+            certification_bonus=breakdown.certification_bonus,
+            certification_cap=breakdown.certification_cap,
+            peer_delta=breakdown.peer_delta,
+            peer_bonus_cap=breakdown.peer_bonus_cap,
+            total_score=breakdown.total_score,
+        ),
     )
+
+
+@router.post("/me/onboarding/complete", response_model=Profile)
+def complete_onboarding(db: DB, user: CurrentUser):
+    locked = db.get(User, user.user_id, with_for_update=True, populate_existing=True)
+    if locked.onboarding_status == "PENDING":
+        locked.onboarding_status = "COMPLETED"
+        locked.onboarding_completed_at = now()
+        locked.onboarding_bio_checked = True
+        recalculate_user_scores(db, locked.user_id)
+        db.commit()
+    return profile(db, locked)
 
 
 @router.patch("/me", response_model=Profile)
@@ -67,6 +438,10 @@ def patch_profile(body: ProfilePatch, db: DB, user: CurrentUser):
         )
         if approved is not None:
             raise HTTPException(409, "school_change_requires_verification")
+    if "name" in fields:
+        display_name, norm_name = normalize_nickname(fields["name"])
+        fields["name"] = display_name
+        user.normalized_name = norm_name
     for field, value in fields.items():
         setattr(user, field, value)
     if body.consent:
@@ -77,8 +452,19 @@ def patch_profile(body: ProfilePatch, db: DB, user: CurrentUser):
         history[f"{version}/{record['recorded_at']}"] = record
         user.consents = history
     if "bio" in fields:
+        if (
+            user.score_version == 2
+            and user.onboarding_status == "PENDING"
+            and not user.onboarding_bio_checked
+        ):
+            user.onboarding_bio_checked = True
+            user.onboarding_bio_bonus = 5.0 if len((user.bio or "").strip()) >= 500 else 0.0
         recalculate_user_scores(db, user.user_id)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "nickname_unavailable") from exc
     return profile(db, user)
 
 
@@ -140,7 +526,7 @@ def apply_school(body: SchoolApplication, db: DB, user: CurrentUser):
         evidence = base64.b64decode(body.evidence_base64, validate=True)
     except (ValueError, binascii.Error) as exc:
         raise HTTPException(422, "evidence_must_be_base64") from exc
-    if not 0 < len(evidence) <= 2 * 1024 * 1024:
+    if not 0 < len(evidence) <= MAX_EVIDENCE_BYTES:
         raise HTTPException(422, "evidence_size_out_of_range")
 
     user = db.get(User, user.user_id, with_for_update=True, populate_existing=True)
@@ -171,7 +557,12 @@ def read_evidence(verification_id: UUID, db: DB, user: CurrentUser):
 @router.get("/admin/school-verifications", response_model=list[SchoolReview])
 def review_queue(db: DB, reviewer: Reviewer, status: str = "PENDING"):
     return db.scalars(
-        select(SchoolVerification).where(SchoolVerification.status == status)
+        select(SchoolVerification)
+        .join(User, User.user_id == SchoolVerification.user_id)
+        .where(
+            SchoolVerification.status == status,
+            User.email_confirmed_at.is_not(None),
+        )
         .order_by(SchoolVerification.requested_at, SchoolVerification.verification_id)
     ).all()
 

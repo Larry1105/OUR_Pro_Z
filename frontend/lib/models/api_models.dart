@@ -18,6 +18,82 @@ class AccessTokenResponse {
   }
 }
 
+class SignupAcceptedResponse {
+  const SignupAcceptedResponse({required this.status});
+
+  final String status;
+
+  factory SignupAcceptedResponse.fromJson(Map<String, dynamic> json) {
+    return SignupAcceptedResponse(
+      status: json['status']?.toString() ?? 'EMAIL_CONFIRMATION_REQUIRED',
+    );
+  }
+}
+
+class ScoreBreakdown {
+  const ScoreBreakdown({
+    required this.scoreVersion,
+    required this.baseScore,
+    required this.inactivityPenalty,
+    required this.onboardingBioBonus,
+    required this.onboardingBioCap,
+    required this.onboardingProjectBonus,
+    required this.onboardingProjectCap,
+    required this.projectBonus,
+    required this.projectCap,
+    required this.portfolioUpdateBonus,
+    required this.portfolioUpdateCap,
+    required this.certificationBonus,
+    required this.certificationCap,
+    required this.peerDelta,
+    required this.peerBonusCap,
+    required this.totalScore,
+  });
+
+  final int scoreVersion;
+  final double baseScore;
+  final double inactivityPenalty;
+  final double onboardingBioBonus;
+  final double onboardingBioCap;
+  final double onboardingProjectBonus;
+  final double onboardingProjectCap;
+  final double projectBonus;
+  final double projectCap;
+  final double portfolioUpdateBonus;
+  final double portfolioUpdateCap;
+  final double certificationBonus;
+  final double certificationCap;
+  final double peerDelta;
+  final double peerBonusCap;
+  final double totalScore;
+
+  factory ScoreBreakdown.fromJson(Map<String, dynamic> json) {
+    return ScoreBreakdown(
+      scoreVersion: (json['score_version'] as num?)?.toInt() ?? 1,
+      baseScore: (json['base_score'] as num?)?.toDouble() ?? 50.0,
+      inactivityPenalty: (json['inactivity_penalty'] as num?)?.toDouble() ?? 0.0,
+      onboardingBioBonus: (json['onboarding_bio_bonus'] as num?)?.toDouble() ?? 0.0,
+      onboardingBioCap: (json['onboarding_bio_cap'] as num?)?.toDouble() ?? 5.0,
+      onboardingProjectBonus:
+          (json['onboarding_project_bonus'] as num?)?.toDouble() ?? 0.0,
+      onboardingProjectCap:
+          (json['onboarding_project_cap'] as num?)?.toDouble() ?? 0.0,
+      projectBonus: (json['project_bonus'] as num?)?.toDouble() ?? 0.0,
+      projectCap: (json['project_cap'] as num?)?.toDouble() ?? 20.0,
+      portfolioUpdateBonus:
+          (json['portfolio_update_bonus'] as num?)?.toDouble() ?? 0.0,
+      portfolioUpdateCap:
+          (json['portfolio_update_cap'] as num?)?.toDouble() ?? 0.0,
+      certificationBonus:
+          (json['certification_bonus'] as num?)?.toDouble() ?? 0.0,
+      certificationCap: (json['certification_cap'] as num?)?.toDouble() ?? 10.0,
+      peerDelta: (json['peer_delta'] as num?)?.toDouble() ?? 0.0,
+      peerBonusCap: (json['peer_bonus_cap'] as num?)?.toDouble() ?? 10.0,
+      totalScore: (json['total_score'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
 class ConsentRecord {
   const ConsentRecord({
     required this.key,
@@ -48,6 +124,10 @@ class UserProfile {
     this.bio,
     this.academicStatus,
     this.primaryRole,
+    this.signupSource = 'LEGACY',
+    this.onboardingStatus = 'COMPLETED',
+    this.onboardingBioChecked = false,
+    this.scoreBreakdown,
   });
 
   final String userId;
@@ -66,6 +146,13 @@ class UserProfile {
   final String? bio;
   final String? academicStatus;
   final String? primaryRole;
+  final String signupSource;
+  final String onboardingStatus;
+  final bool onboardingBioChecked;
+  final ScoreBreakdown? scoreBreakdown;
+
+  bool get needsFirstLoginOnboarding =>
+      signupSource == 'SIGNUP' && onboardingStatus == 'PENDING';
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     final rawConsents = json['consents'] as Map<String, dynamic>? ?? const {};
@@ -108,6 +195,14 @@ class UserProfile {
       bio: json['bio'] as String?,
       academicStatus: json['academic_status'] as String?,
       primaryRole: json['primary_role'] as String?,
+      signupSource: json['signup_source'] as String? ?? 'LEGACY',
+      onboardingStatus: json['onboarding_status'] as String? ?? 'COMPLETED',
+      onboardingBioChecked: json['onboarding_bio_checked'] == true,
+      scoreBreakdown: json['score_breakdown'] is Map<String, dynamic>
+          ? ScoreBreakdown.fromJson(
+              json['score_breakdown'] as Map<String, dynamic>,
+            )
+          : null,
     );
   }
 }

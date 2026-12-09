@@ -23,21 +23,42 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _tabIndex = 0;
-  bool _onboardingPrompted = false;
+  String? _onboardingPromptedUserId;
 
   @override
   void initState() {
     super.initState();
     OnboardingScreen.bindDemoState(widget.appState, widget.demoState);
+    widget.appState.addListener(_maybePromptOnboarding);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _onboardingPrompted) {
-        return;
-      }
-      if (widget.demoState.needsOnboarding) {
-        _onboardingPrompted = true;
-        _openOnboarding();
-      }
+      _maybePromptOnboarding();
     });
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeListener(_maybePromptOnboarding);
+    super.dispose();
+  }
+
+  void _maybePromptOnboarding() {
+    if (!mounted) return;
+    final me = widget.appState.me;
+    if (me == null) {
+      _onboardingPromptedUserId = null;
+      return;
+    }
+    if (me.needsFirstLoginOnboarding && _onboardingPromptedUserId != me.userId) {
+      _onboardingPromptedUserId = me.userId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.appState.me?.needsFirstLoginOnboarding == true) {
+          _openOnboarding(isReplay: false);
+        }
+      });
+    } else if (!me.needsFirstLoginOnboarding && widget.demoState.needsOnboarding) {
+      widget.demoState.completeOnboarding();
+      _openOnboarding(isReplay: true);
+    }
   }
 
   void _selectTab(int idx) {
@@ -47,13 +68,14 @@ class _MainShellState extends State<MainShell> {
     setState(() => _tabIndex = idx);
   }
 
-  void _openOnboarding() {
+  void _openOnboarding({bool isReplay = true}) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (routeContext) => OnboardingScreen(
           demoState: widget.demoState,
           appState: widget.appState,
           displayName: widget.appState.me?.name,
+          isReplay: isReplay,
           onComplete: () {
             widget.demoState.completeOnboarding();
             Navigator.of(routeContext).pop();
