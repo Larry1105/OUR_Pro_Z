@@ -187,14 +187,15 @@ def test_school_catalog_loads_univs_csv_and_keeps_legacy_regions():
     assert school_region(school_id) is not None
 
 
-def test_signup_happy_path_email_confirmation_evidence_privacy_and_approval(env, monkeypatch):
+def test_signup_happy_path_auto_confirms_without_email_and_approves_school(env, monkeypatch):
     client, factory, reviewer_id, legacy_id, _ = env
     payload = _registration_payload(email="fresh@hanyang.ac.kr", nickname="새유저")
     created_ids: list[UUID] = []
 
     def fake_auth_signup(email: str, password: str, signup_ref: UUID):
         assert password == payload["password"]
-        uid = _simulate_auth_trigger_commit(factory, signup_ref, email_confirmed=False)
+        # Admin createUser with email_confirm=True populates email_confirmed_at immediately without sending email.
+        uid = _simulate_auth_trigger_commit(factory, signup_ref, email_confirmed=True)
         created_ids.append(uid)
         return httpx.Response(200, json={"id": str(uid), "email": email})
 
@@ -211,11 +212,6 @@ def test_signup_happy_path_email_confirmation_evidence_privacy_and_approval(env,
     assert "access_token" not in resp.text
 
     new_uid = created_ids[0]
-    # Unconfirmed signup evidence must not appear in admin review queue yet.
-    queue_before = client.get("/v1/admin/school-verifications", headers=_auth_header(reviewer_id))
-    assert queue_before.status_code == 200
-    assert queue_before.json() == []
-
     # Temporary evidence in pending_signups is cleared after consumption.
     with factory() as db:
         pending = db.scalar(select(PendingSignup).where(PendingSignup.idempotency_key == "signup-key-1"))
@@ -223,11 +219,7 @@ def test_signup_happy_path_email_confirmation_evidence_privacy_and_approval(env,
         assert pending.status == "CONSUMED"
         assert pending.evidence is None
 
-    # After email confirmation, user logs in and sees profile, consents, PENDING verification, and score 45.
-    with factory.begin() as db:
-        user = db.get(User, new_uid)
-        user.email_confirmed_at = now()
-
+    # User can immediately log in without email verification and sees profile, consents, PENDING verification, score 45.
     me_resp = client.get("/v1/me", headers=_auth_header(new_uid, payload["email"]))
     assert me_resp.status_code == 200
     me = me_resp.json()
@@ -376,11 +368,14 @@ def test_signup_idempotency_existing_email_and_timeout_recovery(env, monkeypatch
     )
     assert r3.status_code == 409
 
-    # Existing email: Auth returns obfuscated 200 without triggering insert -> 202, no overwrite!
-    def obfuscated_existing(email: str, password: str, signup_ref: UUID):
-        return httpx.Response(200, json={"id": str(legacy_id), "email": email, "identities": []})
+    # Existing email: Admin API returns 422 email_exists without triggering insert -> 202, no overwrite!
+    def admin_existing_email(email: str, password: str, signup_ref: UUID):
+        return httpx.Response(
+            422,
+            json={"code": 422, "error_code": "email_exists", "msg": "A user with this email address has already been registered"},
+        )
 
-    monkeypatch.setattr(accounts, "signup_email_account", obfuscated_existing)
+    monkeypatch.setattr(accounts, "signup_email_account", admin_existing_email)
     existing_payload = _registration_payload(email="legacy@test.example", nickname="기존유저")
     r_existing = client.post(
         "/v1/auth/signup",
@@ -552,6 +547,31 @@ def test_onboarding_bio_projects_updates_dedup_and_inactivity_scoring(env):
     assert legacy_me["signup_source"] == "LEGACY"
     assert legacy_me["score_breakdown"]["score_version"] == 1
     assert legacy_me["personal_score"] == 50.0
+
+
+def test_signup_email_account_uses_admin_api_with_email_confirm_true(monkeypatch):
+    captured = {}
+
+    def fake_post(url, *, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["json"] = json
+        return httpx.Response(200, json={"id": str(uuid4())})
+
+    monkeypatch.setattr(auth, "settings", replace(auth.settings, supabase_url="https://proj.supabase.co", admin_key="eyJtestkey"))
+    monkeypatch.setattr(auth.httpx, "post", fake_post)
+
+    ref = uuid4()
+    res = auth.signup_email_account("test@univ.ac.kr", "ValidPass!2026", ref)
+    assert res.status_code == 200
+    assert captured["url"] == "https://proj.supabase.co/auth/v1/admin/users"
+    assert captured["headers"] == {"apikey": "eyJtestkey", "Authorization": "Bearer eyJtestkey"}
+    assert captured["json"] == {
+        "email": "test@univ.ac.kr",
+        "password": "ValidPass!2026",
+        "email_confirm": True,
+        "user_metadata": {"signup_ref": str(ref)},
+    }
 
 
 def test_signup_rate_limit_returns_429(env, monkeypatch):

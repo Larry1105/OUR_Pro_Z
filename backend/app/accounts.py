@@ -278,7 +278,7 @@ def signup(
     signup_ref = pending.signup_ref
     try:
         auth_response = signup_email_account(reg.email, reg.password, signup_ref)
-    except httpx.RequestError as exc:
+    except (httpx.RequestError, RuntimeError) as exc:
         refreshed = db.get(PendingSignup, signup_ref, populate_existing=True)
         if refreshed is not None and (refreshed.status == "CONSUMED" or refreshed.consumed_user_id is not None):
             return SignupResponse()
@@ -323,7 +323,8 @@ def signup(
         error_text = auth_response.text.lower()
 
     if auth_response.status_code in {400, 422} and (
-        "already_exists" in error_text
+        "email_exists" in error_text
+        or "already_exists" in error_text
         or "already registered" in error_text
         or "user_already_exists" in error_text
     ):

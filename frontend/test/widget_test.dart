@@ -876,7 +876,8 @@ void main() {
       expect(firstKey, isNotNull);
       expect(secondKey, isNotNull);
       expect(secondKey, isNot(equals(firstKey)));
-      expect(find.textContaining('인증 메일을 보냈어요'), findsOneWidget);
+      expect(find.text('이메일 인증'), findsOneWidget);
+      expect(find.text('이메일 인증하기'), findsOneWidget);
       expect(find.textContaining('fresh@univ.ac.kr'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('signup-go-to-login-button')));

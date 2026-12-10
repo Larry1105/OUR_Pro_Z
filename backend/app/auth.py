@@ -146,17 +146,19 @@ def password_login(email: str, password: str) -> dict:
 
 
 def signup_email_account(email: str, password: str, signup_ref: UUID) -> httpx.Response:
-    params = {}
-    if settings.signup_email_redirect_url:
-        params["redirect_to"] = settings.signup_email_redirect_url
+    if not settings.admin_key:
+        raise RuntimeError("SUPABASE_ADMIN_KEY is missing")
+    headers = {"apikey": settings.admin_key}
+    if settings.admin_key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {settings.admin_key}"
     return httpx.post(
-        f"{settings.supabase_url}/auth/v1/signup",
-        params=params or None,
-        headers={"apikey": settings.public_key},
+        f"{settings.supabase_url}/auth/v1/admin/users",
+        headers=headers,
         json={
             "email": email,
             "password": password,
-            "data": {"signup_ref": str(signup_ref)},
+            "email_confirm": True,
+            "user_metadata": {"signup_ref": str(signup_ref)},
         },
         timeout=10,
     )

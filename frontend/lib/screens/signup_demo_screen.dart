@@ -382,14 +382,14 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
     if (_submittedEmail case final submittedEmail?) {
       return AuthStepLayout(
         label: '',
-        title: '이메일을\n확인해 주세요',
+        title: '이메일 인증',
         onBack: widget.onGoToLogin,
         backKey: const Key('signup-confirm-back-button'),
         bodyGap: 36,
         action: FilledButton(
           key: const Key('signup-go-to-login-button'),
           onPressed: widget.onGoToLogin,
-          child: const Text('로그인으로 이동'),
+          child: const Text('이메일 인증하기'),
         ),
         children: [
           FigmaMutedBox(
@@ -397,12 +397,12 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  '인증 메일을 보냈어요',
+                  '이메일 인증 안내',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '$submittedEmail 주소로 가입 확인 링크를 보냈어요.\n이메일 확인을 마친 뒤 로그인하면 튜토리얼과 학교 인증 대기 상태를 확인할 수 있어요.',
+                  '$submittedEmail 계정이 생성되었어요.\n테스트 모드에서는 인증 메일을 발송하지 않으며, 아래 버튼을 누르면 별도 이메일 인증 없이 바로 로그인으로 넘어가요.',
                   style: authHelperStyle,
                 ),
               ],
@@ -411,7 +411,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
           const SizedBox(height: 12),
           const FigmaMutedBox(
             child: Text(
-              '학교 인증 안내\n제출한 학생증·합격증은 이메일 확인 후 운영자가 검토하며, 승인되면 소속 학교가 프로필에 연결돼요.',
+              '학교 인증 안내\n제출한 학생증·합격증은 운영자가 검토하며, 승인되면 소속 학교가 프로필에 연결돼요.',
               style: authHelperStyle,
             ),
           ),

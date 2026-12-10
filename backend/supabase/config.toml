@@ -19,7 +19,7 @@ jwt_expiry = 3600
 enable_signup = true
 
 [auth.email]
-enable_confirmations = true
+enable_confirmations = false
 
 # The Windows Docker daemon endpoint is not needed for local API development.
 [analytics]
