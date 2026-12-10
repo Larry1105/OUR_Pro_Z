@@ -49,7 +49,17 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
-          flutter build web --release
+          flutter build web --release --pwa-strategy=none
+          cat <<'EOF' > build/web/flutter_service_worker.js
+          self.addEventListener('install', () => self.skipWaiting());
+          self.addEventListener('activate', (event) => {
+            event.waitUntil(
+              caches.keys()
+                .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+                .then(() => self.registration.unregister())
+            );
+          });
+          EOF
 
       - name: Configure SSH key
         env:

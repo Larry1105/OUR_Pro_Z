@@ -1344,6 +1344,103 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'Matching cancel restores submitted keywords and allows immediate re-submit with same conditions',
+    (tester) async {
+      final createdBodies = <Map<String, dynamic>>[];
+      final requests = <String, Map<String, dynamic>>{};
+      var seq = 0;
+      final appState = await _signedIn((req) {
+        if (req.method == 'POST' && req.url.path == '/v1/match-requests') {
+          seq += 1;
+          final id = 'r$seq';
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          createdBodies.add(body);
+          requests[id] = {
+            ...body,
+            'request_id': id,
+            'requester_user_id': 'me',
+            'member_ids': ['me'],
+            'status': 'DRAFT',
+            'requested_at': null,
+            'failure_reason': null,
+            'proposal_id': null,
+          };
+          return _json(requests[id]!, 201);
+        }
+        if (req.method == 'POST' && req.url.path.endsWith('/submit')) {
+          final id = req.url.pathSegments[2];
+          requests[id] = {
+            ...requests[id]!,
+            'status': 'QUEUED',
+            'requested_at': DateTime.utc(2026, 12, 10, 8, 0).toIso8601String(),
+          };
+          return _json(requests[id]!, 202);
+        }
+        if (req.method == 'POST' && req.url.path.endsWith('/cancel')) {
+          final id = req.url.pathSegments[2];
+          requests[id] = {...requests[id]!, 'status': 'CANCELLED'};
+          return _json(requests[id]!, 200);
+        }
+        if (req.method == 'GET' && req.url.path == '/v1/match-requests') {
+          return _json(requests.values.toList().reversed.toList());
+        }
+        if (req.method == 'GET' && req.url.path.startsWith('/v1/match-requests/')) {
+          final id = req.url.pathSegments[2];
+          if (requests.containsKey(id)) return _json(requests[id]!);
+        }
+        return null;
+      });
+      final demoState = DemoUiState()..loadFromParsed();
+      demoState.setPendingMatchingIdea(
+        ProjectIdea(
+          id: 'contest--1',
+          title: '대학생 서비스 아이디어 공모전',
+          summary: '기획/아이디어',
+          description: '설명',
+          matchReason: '추천',
+          tags: ['기획', '아이디어'],
+          recommendedRoles: [],
+          teamSizeLabel: '2~4인',
+          durationLabel: '2026.11',
+        ),
+      );
+      addTearDown(appState.dispose);
+      addTearDown(demoState.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MatchingScreen(appState: appState, demoState: demoState),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1st submit using contest tags
+      await tester.tap(find.byKey(const Key('matching-create-draft-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(createdBodies.last['keywords'], ['기획', '아이디어']);
+
+      // Cancel active request -> form restores the exact submitted keywords
+      await tester.tap(find.text('대기 취소'));
+      await tester.pumpAndSettle();
+      expect(find.text('어떤 팀원과 함께할까요?'), findsOneWidget);
+      expect(find.text('기획'), findsOneWidget);
+      expect(find.text('아이디어'), findsOneWidget);
+
+      // Re-submit immediately with the exact same conditions
+      await tester.tap(find.byKey(const Key('matching-create-draft-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(createdBodies.length, 2);
+      expect(createdBodies[1]['keywords'], ['기획', '아이디어']);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';

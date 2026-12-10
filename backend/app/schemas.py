@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
-from app.local_model import sanitize
+from app.local_model import sanitize, sanitize_keyword
 from app.policy import MAX_TEAM_SIZE, SCHOOL_REGIONS, SIGNUP_ALLOWED_ROLES
 from app.schools import is_valid_catalog_school_department
 
@@ -342,10 +342,14 @@ class RequestInput(Input):
             and self.min_personal_score > self.max_personal_score
         ):
             raise ValueError("min_personal_score must be <= max_personal_score")
-        if any(sanitize(keyword, 60) != keyword for keyword in self.keywords):
-            raise ValueError("keywords must be plain project terms")
+        cleaned_keywords = []
+        for keyword in self.keywords:
+            collapsed = " ".join(keyword.split())
+            if not collapsed or sanitize_keyword(collapsed, 60) != collapsed:
+                raise ValueError("keywords must be plain project terms")
+            cleaned_keywords.append(collapsed.casefold())
         self.grade_filter = sorted(set(self.grade_filter))
-        self.keywords = sorted({keyword.casefold() for keyword in self.keywords})
+        self.keywords = sorted(set(cleaned_keywords))
         return self
 
 

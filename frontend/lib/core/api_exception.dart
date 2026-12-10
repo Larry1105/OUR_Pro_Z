@@ -150,6 +150,9 @@ class ApiException implements Exception {
 
     if (fieldErrors.isNotEmpty) {
       final first = fieldErrors.entries.first;
+      if (first.value.contains('keywords must be plain project terms')) {
+        return '키워드에는 URL, 이메일, 파일 경로를 제외한 일반 프로젝트 키워드만 입력해 주세요.';
+      }
       return '입력값 확인 필요 (${first.key}): ${first.value}';
     }
 

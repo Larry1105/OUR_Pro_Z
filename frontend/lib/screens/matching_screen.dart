@@ -302,7 +302,10 @@ class _MatchingScreenState extends State<MatchingScreen> {
         _localSubmittedAt.remove(draft.requestId);
         rethrow;
       }
-      if (_appliedIdea != null) _demo.setPendingMatchingIdea(null);
+      if (_appliedIdea != null) {
+        _appliedIdea = null;
+        _demo.setPendingMatchingIdea(null);
+      }
       if (mounted) {
         setState(() => _showStatus = true);
       } else {
@@ -338,6 +341,70 @@ class _MatchingScreenState extends State<MatchingScreen> {
     _ => role,
   };
 
+  List<String> _restoreRoles(List<String> roleFilter) {
+    final aliases = {
+      for (final role in roleFilter)
+        if (_serverRole(role) != role) _serverRole(role),
+    };
+    final filtered = roleFilter
+        .where((role) => !aliases.contains(role))
+        .toList();
+    return filtered.isEmpty ? roleFilter : filtered;
+  }
+
+  void _restoreFromRequest(MatchRequestView request) {
+    if (request.keywords.isNotEmpty) {
+      final currentFolded = _keywords
+          .map((k) => k.trim().toLowerCase())
+          .toSet();
+      final requestFolded = request.keywords
+          .map((k) => k.trim().toLowerCase())
+          .toSet();
+      if (currentFolded.length != requestFolded.length ||
+          !currentFolded.containsAll(requestFolded)) {
+        final canonicalByLower = <String, String>{
+          for (final item in _suggestedKeywords) item.toLowerCase(): item,
+          for (final items in AppConfig.keywordCategories.values)
+            for (final item in items) item.toLowerCase(): item,
+        };
+        _keywords
+          ..clear()
+          ..addAll(
+            request.keywords.map((k) => canonicalByLower[k.toLowerCase()] ?? k),
+          );
+      }
+    }
+    _sameSchool = request.regionFilter == 'SAME_SCHOOL';
+    if (_sameSchool) _university = null;
+    final sortedGrades = [...request.gradeFilter]..sort();
+    if (sortedGrades.length == _allGrades.length &&
+        _allGrades.every(sortedGrades.contains)) {
+      _grades.clear();
+    } else {
+      _grades
+        ..clear()
+        ..addAll(sortedGrades);
+    }
+    _departments
+      ..clear()
+      ..addAll(request.departmentFilter ?? const <String>[]);
+    _size = RangeValues(
+      request.minTeamSize.clamp(2, 10).toDouble(),
+      request.maxTeamSize.clamp(2, 10).toDouble(),
+    );
+    _score = RangeValues(
+      (request.minPersonalScore ?? 0).clamp(0, 100).toDouble(),
+      (request.maxPersonalScore ?? 100).clamp(0, 100).toDouble(),
+    );
+    if (request.roleFilter != null && request.roleFilter!.isNotEmpty) {
+      _neededRoles
+        ..clear()
+        ..addAll(_restoreRoles(request.roleFilter!));
+    } else {
+      _neededRoles.clear();
+    }
+  }
+
   Future<void> _cancel(MatchRequestView request) async {
     if (_busy) return;
     setState(() {
@@ -346,7 +413,12 @@ class _MatchingScreenState extends State<MatchingScreen> {
     });
     try {
       await _app.cancelMatchRequest(request.requestId);
-      if (mounted) setState(() => _showStatus = false);
+      if (mounted) {
+        setState(() {
+          _restoreFromRequest(request);
+          _showStatus = false;
+        });
+      }
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {

@@ -58,6 +58,28 @@ class RequestFilterTests(unittest.TestCase):
             with self.subTest(filters=filters), self.assertRaises(ValidationError):
                 self.request(**filters)
 
+    def test_accepts_plain_slash_keywords_and_rejects_paths_or_pii(self):
+        accepted = RequestInput(
+            grade_filter=[2],
+            keywords=["모바일  앱", "UX/UI", "UI/UX 디자인", "AI/데이터", "기획/아이디어"],
+        )
+        self.assertEqual(
+            accepted.keywords,
+            ["ai/데이터", "ui/ux 디자인", "ux/ui", "기획/아이디어", "모바일 앱"],
+        )
+        for bad_keyword in (
+            "student@univ.ac.kr",
+            "https://example.com/a",
+            "010-1234-5678",
+            "/etc/passwd",
+            "docs/report.pdf",
+            "a/b/c",
+            "private-bucket/file-key",
+            r"C:\Users\me\resume.pdf",
+        ):
+            with self.subTest(keyword=bad_keyword), self.assertRaises(ValidationError):
+                RequestInput(grade_filter=[2], keywords=[bad_keyword])
+
 
 class MatchingFilterTests(unittest.TestCase):
     def setUp(self):

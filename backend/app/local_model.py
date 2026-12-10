@@ -47,12 +47,26 @@ _BIO_STYLE_TERMS = (
 )
 
 
+_SLASH_KEYWORD_PLACEHOLDER = "\x00"
+_PLAIN_SLASH_TERM = re.compile(
+    r"(?i)(?<![\w/\\.-])([a-z가-힣0-9]+)/([a-z가-힣0-9]+)(?![a-z가-힣0-9/\\-]|\.[a-z0-9])"
+)
+
+
 def sanitize(value: str, limit: int = 400) -> str:
     return " ".join(CONTACT_OR_PATH.sub(" ", value).split())[:limit].strip()
 
 
+def sanitize_keyword(value: str, limit: int = 60) -> str:
+    collapsed = " ".join(value.split())
+    if _SLASH_KEYWORD_PLACEHOLDER in collapsed:
+        return sanitize(collapsed, limit)
+    protected = _PLAIN_SLASH_TERM.sub(rf"\1{_SLASH_KEYWORD_PLACEHOLDER}\2", collapsed)
+    return sanitize(protected, limit).replace(_SLASH_KEYWORD_PLACEHOLDER, "/")
+
+
 def safe_keywords(values: list[str]) -> list[str]:
-    return sorted({cleaned for value in values if (cleaned := sanitize(value, 60).casefold())})[:30]
+    return sorted({cleaned for value in values if (cleaned := sanitize_keyword(value, 60).casefold())})[:30]
 
 
 _PRESERVED_SLASH_TERMS = re.compile(
