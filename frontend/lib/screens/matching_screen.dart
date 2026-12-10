@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
@@ -18,11 +20,15 @@ class MatchingScreen extends StatefulWidget {
     required this.appState,
     this.demoState,
     this.onSelectTab,
+    this.noCandidatesGracePeriod = const Duration(minutes: 5),
+    this.clock,
   });
 
   final AppState appState;
   final DemoUiState? demoState;
   final ValueChanged<int>? onSelectTab;
+  final Duration noCandidatesGracePeriod;
+  final DateTime Function()? clock;
 
   @override
   State<MatchingScreen> createState() => _MatchingScreenState();
@@ -48,18 +54,24 @@ class _MatchingScreenState extends State<MatchingScreen> {
   bool _bioPromptHandled = false;
   String? _dismissedResultId;
   String? _error;
+  final Map<String, DateTime> _localSubmittedAt = <String, DateTime>{};
+  Timer? _graceTimer;
+  String? _graceTimerRequestId;
 
   AppState get _app => widget.appState;
   DemoUiState get _demo =>
       widget.demoState ?? OnboardingScreen.demoStateFor(_app);
   ValueChanged<int>? get _selectTab =>
       widget.onSelectTab ?? HomeScreen.tabSelectorFor(_app);
+  DateTime _now() => (widget.clock ?? DateTime.now)();
 
   @override
   void initState() {
     super.initState();
+    _app.addListener(_syncGraceTimer);
     _demo.addListener(_syncIdea);
     _applyIdea();
+    _syncGraceTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _refresh();
     });
@@ -67,10 +79,67 @@ class _MatchingScreenState extends State<MatchingScreen> {
 
   @override
   void dispose() {
+    _graceTimer?.cancel();
+    _graceTimer = null;
+    _graceTimerRequestId = null;
+    _app.removeListener(_syncGraceTimer);
     _demo.removeListener(_syncIdea);
     _search.dispose();
     _app.stopPolling();
     super.dispose();
+  }
+
+  bool _shouldShowNoCandidates(MatchRequestView? request) {
+    if (request == null ||
+        request.failureReason != 'no_candidates' ||
+        _dismissedResultId == request.requestId) {
+      return false;
+    }
+    if (request.status == 'FAILED') return true;
+    if (!request.isActive) return false;
+    final startedAt =
+        _localSubmittedAt[request.requestId] ?? request.requestedAt;
+    if (startedAt == null) return false;
+    return _now().toUtc().difference(startedAt.toUtc()) >=
+        widget.noCandidatesGracePeriod;
+  }
+
+  void _syncGraceTimer() {
+    final request = _app.activeRequest;
+    final waitingNoCandidates =
+        request != null &&
+        request.isWaiting &&
+        request.failureReason == 'no_candidates' &&
+        _dismissedResultId != request.requestId;
+    if (!waitingNoCandidates) {
+      _graceTimer?.cancel();
+      _graceTimer = null;
+      _graceTimerRequestId = null;
+      return;
+    }
+    final startedAt =
+        _localSubmittedAt[request.requestId] ??
+        request.requestedAt ??
+        (_localSubmittedAt[request.requestId] = _now());
+    final remaining =
+        widget.noCandidatesGracePeriod -
+        _now().toUtc().difference(startedAt.toUtc());
+    if (remaining <= Duration.zero) {
+      _graceTimer?.cancel();
+      _graceTimer = null;
+      _graceTimerRequestId = null;
+      return;
+    }
+    if (_graceTimerRequestId == request.requestId && _graceTimer != null) {
+      return;
+    }
+    _graceTimer?.cancel();
+    _graceTimerRequestId = request.requestId;
+    _graceTimer = Timer(remaining, () {
+      _graceTimer = null;
+      _graceTimerRequestId = null;
+      if (mounted) setState(() {});
+    });
   }
 
   void _syncIdea() {
@@ -225,7 +294,14 @@ class _MatchingScreenState extends State<MatchingScreen> {
                 : previous.maxPersonalScore,
           );
       if (!_app.isAuthenticated) return;
-      await _app.submitMatchRequest(draft.requestId);
+      _localSubmittedAt[draft.requestId] = _now();
+      try {
+        final submitted = await _app.submitMatchRequest(draft.requestId);
+        _localSubmittedAt[submitted.requestId] = _now();
+      } catch (_) {
+        _localSubmittedAt.remove(draft.requestId);
+        rethrow;
+      }
       if (_appliedIdea != null) _demo.setPendingMatchingIdea(null);
       if (mounted) {
         setState(() => _showStatus = true);
@@ -285,10 +361,7 @@ class _MatchingScreenState extends State<MatchingScreen> {
       final current = _app.activeRequest;
       final last = _app.selectedRequest ?? _app.matchRequests.firstOrNull;
       final request = current ?? last;
-      final noCandidates =
-          request?.failureReason == 'no_candidates' &&
-          (request?.isActive == true || request?.status == 'FAILED') &&
-          _dismissedResultId != request?.requestId;
+      final noCandidates = _shouldShowNoCandidates(request);
       final status = _showStatus && current != null || noCandidates;
       final proposalId = current?.status == 'PROPOSED'
           ? current?.proposalId

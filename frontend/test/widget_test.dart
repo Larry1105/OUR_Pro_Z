@@ -1217,6 +1217,133 @@ void main() {
       expect(savedPatch?['bio_analysis']?['strength_roles'], ['백엔드 개발', '서비스 기획']);
     },
   );
+
+  testWidgets(
+    'Matching keeps waiting screen for 5 minutes even when no_candidates arrives early',
+    (tester) async {
+      var now = DateTime.utc(2026, 12, 10, 8, 0, 0);
+      Map<String, dynamic>? request;
+      final appState = await _signedIn((req) {
+        switch ((req.method, req.url.path)) {
+          case ('POST', '/v1/match-requests'):
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            request = {
+              ...body,
+              'request_id': 'r1',
+              'requester_user_id': 'me',
+              'member_ids': ['me'],
+              'status': 'DRAFT',
+            };
+            return _json(request!, 201);
+          case ('POST', '/v1/match-requests/r1/submit'):
+            request = {
+              ...request!,
+              'status': 'QUEUED',
+              'requested_at': now.toIso8601String(),
+              'failure_reason': null,
+            };
+            return _json(request!, 202);
+          case ('GET', '/v1/match-requests'):
+            return _json([?request]);
+          case ('GET', '/v1/match-requests/r1'):
+            if (request != null && request!['status'] == 'QUEUED') {
+              request = {...request!, 'failure_reason': 'no_candidates'};
+            }
+            return _json(request!);
+        }
+        return null;
+      });
+      final demoState = DemoUiState()..loadFromParsed();
+      addTearDown(appState.dispose);
+      addTearDown(demoState.dispose);
+
+      final screen = MatchingScreen(
+        appState: appState,
+        demoState: demoState,
+        clock: () => now,
+      );
+      expect(screen.noCandidatesGracePeriod, const Duration(minutes: 5));
+
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: screen)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('matching-create-draft-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+
+      // First 2-second poll receives failure_reason='no_candidates', but UI stays on waiting screen.
+      now = now.add(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(appState.activeRequest?.failureReason, 'no_candidates');
+      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(find.text('추천할 팀원을 아직 찾지 못했어요'), findsNothing);
+
+      // At 4m 59s elapsed, waiting screen is still displayed.
+      now = now.add(const Duration(minutes: 4, seconds: 57));
+      await tester.pump(const Duration(minutes: 4, seconds: 57));
+      await tester.pump();
+      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(find.text('추천할 팀원을 아직 찾지 못했어요'), findsNothing);
+
+      // Once 5 minutes have elapsed, transitions to the no-candidates view.
+      now = now.add(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.text('추천할 팀원을 아직 찾지 못했어요'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Matching shows no_candidates immediately when active request waited 5+ minutes',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 10, 8, 10, 0);
+      final oldRequest = {
+        'request_id': 'r1',
+        'requester_user_id': 'me',
+        'region_filter': 'SAME_SCHOOL',
+        'grade_filter': [1, 2, 3, 4],
+        'keywords': ['모바일 앱'],
+        'min_team_size': 3,
+        'max_team_size': 5,
+        'status': 'QUEUED',
+        'requested_at': now.subtract(const Duration(minutes: 6)).toIso8601String(),
+        'failure_reason': 'no_candidates',
+        'member_ids': ['me'],
+        'proposal_id': null,
+      };
+      final appState = await _signedIn((req) {
+        if (req.method == 'GET' && req.url.path == '/v1/match-requests') {
+          return _json([oldRequest]);
+        }
+        if (req.method == 'GET' && req.url.path == '/v1/match-requests/r1') {
+          return _json(oldRequest);
+        }
+        return null;
+      });
+      final demoState = DemoUiState()..loadFromParsed();
+      addTearDown(appState.dispose);
+      addTearDown(demoState.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MatchingScreen(
+              appState: appState,
+              demoState: demoState,
+              clock: () => now,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('추천할 팀원을 아직 찾지 못했어요'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';
