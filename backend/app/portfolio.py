@@ -45,7 +45,15 @@ def refresh_keywords(db, user_id):
         )
     )
     summary = db.get(PortfolioSummary, user_id, populate_existing=True)
-    summary.keywords = sorted({word for item in items for word in item["keywords"]})
+    if summary is None:
+        return
+    bio_keywords = []
+    if isinstance(summary.bio_analysis, dict) and isinstance(summary.bio_analysis.get("keywords"), list):
+        bio_keywords = [word for word in summary.bio_analysis["keywords"] if isinstance(word, str)]
+    summary.keywords = sorted({
+        *(word for item in items for word in item["keywords"]),
+        *bio_keywords,
+    })
     summary.keywords_updated_at = now()
 
 

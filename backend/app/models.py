@@ -181,6 +181,7 @@ class PortfolioSummary(Base):
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
     keywords: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    bio_analysis: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     personal_score: Mapped[float] = mapped_column(default=50)
     peer_rating: Mapped[float | None]
     keywords_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

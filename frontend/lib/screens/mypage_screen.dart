@@ -214,13 +214,18 @@ class MyPageScreen extends StatelessWidget {
                       sectionTitle('자기소개서 분석', size: 16),
                       const SizedBox(height: 7),
                       sectionNote(
-                        '강점 역할: ${demoState.strengthRoles.join(' · ')}',
+                        '강점 역할: ${(me.bioAnalysis?.strengthRoles ?? demoState.strengthRoles).isEmpty ? '분석 대기' : (me.bioAnalysis?.strengthRoles ?? demoState.strengthRoles).join(' · ')}',
                         size: 12,
                       ),
                       sectionNote(
-                        '관심 프로젝트: ${demoState.interestProjects.join(' · ')}',
+                        '관심 프로젝트: ${(me.bioAnalysis?.interestProjects ?? demoState.interestProjects).isEmpty ? '분석 대기' : (me.bioAnalysis?.interestProjects ?? demoState.interestProjects).join(' · ')}',
                         size: 12,
                       ),
+                      if (me.bioAnalysis?.keywords.isNotEmpty == true)
+                        sectionNote(
+                          '추출 키워드: ${me.bioAnalysis!.keywords.take(5).join(' · ')}',
+                          size: 12,
+                        ),
                       const SizedBox(height: 6),
                       sectionTitle('분석 결과 확인 · 수정 →', size: 13),
                     ],
@@ -807,11 +812,26 @@ class ProfileAnalysisScreen extends StatefulWidget {
 }
 
 class _ProfileAnalysisScreenState extends State<ProfileAnalysisScreen> {
-  late final _groups = {
-    '강점 역할': [...widget.demoState.strengthRoles],
-    '관심 프로젝트': [...widget.demoState.interestProjects],
-    '협업 스타일': [...widget.demoState.collaborationStyles],
-  };
+  late Map<String, List<String>> _groups = _initialGroups();
+  bool _saving = false;
+  bool _analyzing = false;
+  String? _error;
+
+  Map<String, List<String>> _initialGroups() {
+    final analysis = widget.appState.me?.bioAnalysis;
+    if (analysis != null) {
+      return {
+        '강점 역할': [...analysis.strengthRoles],
+        '관심 프로젝트': [...analysis.interestProjects],
+        '협업 스타일': [...analysis.collaborationStyles],
+      };
+    }
+    return {
+      '강점 역할': [...widget.demoState.strengthRoles],
+      '관심 프로젝트': [...widget.demoState.interestProjects],
+      '협업 스타일': [...widget.demoState.collaborationStyles],
+    };
+  }
 
   Future<void> _add(String title, List<String> tags) async {
     final value = await showDialog<String>(
@@ -823,35 +843,120 @@ class _ProfileAnalysisScreenState extends State<ProfileAnalysisScreen> {
     }
   }
 
+  Future<void> _reanalyze() async {
+    if (_analyzing || _saving) return;
+    setState(() {
+      _analyzing = true;
+      _error = null;
+    });
+    try {
+      final updated = await widget.appState.reanalyzeBio();
+      if (!mounted) return;
+      final analysis = updated.bioAnalysis;
+      if (analysis != null) {
+        widget.demoState.saveProfileAnalysis(
+          strengthRoles: analysis.strengthRoles,
+          interestProjects: analysis.interestProjects,
+          collaborationStyles: analysis.collaborationStyles,
+        );
+      }
+      setState(() {
+        _groups = _initialGroups();
+        _analyzing = false;
+      });
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _analyzing = false;
+          _error = error.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _analyzing = false;
+          _error = '자기소개서를 분석할 수 없어요. 다시 시도해 주세요.';
+        });
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving || _analyzing) return;
+    final roles = _groups['강점 역할']!;
+    final projects = _groups['관심 프로젝트']!;
+    final styles = _groups['협업 스타일']!;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      if (widget.appState.isAuthenticated) {
+        await widget.appState.updateProfile({
+          'bio_analysis': {
+            'strength_roles': roles,
+            'interest_projects': projects,
+            'collaboration_styles': styles,
+          },
+        });
+      }
+      widget.demoState.saveProfileAnalysis(
+        strengthRoles: roles,
+        interestProjects: projects,
+        collaborationStyles: styles,
+      );
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = '분석 결과를 저장할 수 없어요. 다시 시도해 주세요.';
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = widget.appState.me;
-    final certCount = widget.demoState.certSubmissions
-        .where((item) => item.applicantName == profile?.name)
-        .length;
+    final hasBio = profile?.bio?.trim().isNotEmpty == true;
+    final keywords = profile?.bioAnalysis?.keywords ?? profile?.keywords ?? const [];
     final sources = [
-      profile?.bio?.trim().isNotEmpty == true ? '자기소개서' : '자기소개서 미작성',
-      '자격증 $certCount개',
+      hasBio ? '자기소개서' : '자기소개서 미작성',
+      '활동 이력 ${widget.appState.portfolioItems.length}건',
       profile?.peerRating == null ? '팀원 평가 대기' : '팀원 평가',
     ];
     return SectionPage(
       title: '자기소개서 분석',
       backLabel: '마이페이지',
       bottom: FilledButton(
-        onPressed: () {
-          widget.demoState.saveProfileAnalysis(
-            strengthRoles: _groups['강점 역할']!,
-            interestProjects: _groups['관심 프로젝트']!,
-            collaborationStyles: _groups['협업 스타일']!,
-          );
-          Navigator.pop(context);
-        },
-        child: const Text('저장하기'),
+        key: const Key('bio-analysis-save-button'),
+        onPressed: _saving || _analyzing ? null : _save,
+        child: Text(_saving ? '저장 중…' : '저장하기'),
       ),
       children: [
         sectionNote(
-          '자기소개서 · 활동 이력 · 자격증 · 팀원 평가를 분석한 결과예요.\n잘못된 태그는 지우고, 빠진 태그는 직접 추가할 수 있어요.',
+          '자기소개서를 저장하면 AI가 강점 역할·관심 프로젝트·협업 스타일·매칭 키워드를 추출해요.\n잘못된 태그는 지우고, 빠진 태그는 직접 추가할 수 있어요.',
         ),
+        if (hasBio && widget.appState.isAuthenticated) ...[
+          const SizedBox(height: 10),
+          OutlinedButton(
+            key: const Key('bio-analysis-reanalyze-button'),
+            onPressed: _analyzing || _saving ? null : _reanalyze,
+            child: Text(_analyzing ? 'AI 분석 중…' : 'AI로 자기소개서 다시 분석하기'),
+          ),
+        ],
+        if (_error case final error?) ...[
+          const SizedBox(height: 10),
+          ErrorBanner(message: error),
+        ],
         for (final entry in _groups.entries) ...[
           const SizedBox(height: 12),
           sectionTitle(entry.key),
@@ -870,6 +975,18 @@ class _ProfileAnalysisScreenState extends State<ProfileAnalysisScreen> {
                 label: '추가 +',
                 onTap: () => _add(entry.key, entry.value),
               ),
+            ],
+          ),
+        ],
+        if (keywords.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          sectionTitle('추출된 매칭 키워드'),
+          const SizedBox(height: 7),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final word in keywords) FigmaTagPill(label: '#$word'),
             ],
           ),
         ],
@@ -1576,13 +1693,13 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
           child: Text(_saving ? '저장 중…' : '저장'),
         ),
         children: [
-          sectionNote('튜토리얼에서 작성한 자기소개를 확인·수정해요.'),
+          sectionNote('저장하면 AI가 강점 역할·관심 프로젝트·매칭 키워드를 자동 분석해요.'),
           const SizedBox(height: 14),
           sectionTitle('자기소개글'),
           const SizedBox(height: 8),
           TextField(
             controller: _bio,
-            maxLength: 8000,
+            maxLength: 3000,
             minLines: 5,
             maxLines: 10,
             decoration: const InputDecoration(

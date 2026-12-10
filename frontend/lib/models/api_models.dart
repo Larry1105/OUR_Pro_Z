@@ -106,6 +106,38 @@ class ConsentRecord {
   final DateTime? recordedAt;
 }
 
+class BioAnalysis {
+  const BioAnalysis({
+    required this.strengthRoles,
+    required this.interestProjects,
+    required this.collaborationStyles,
+    required this.keywords,
+  });
+
+  final List<String> strengthRoles;
+  final List<String> interestProjects;
+  final List<String> collaborationStyles;
+  final List<String> keywords;
+
+  factory BioAnalysis.fromJson(Map<String, dynamic> json) {
+    List<String> strList(String key) =>
+        (json[key] as List<dynamic>? ?? const []).map((e) => e.toString()).toList();
+    return BioAnalysis(
+      strengthRoles: strList('strength_roles'),
+      interestProjects: strList('interest_projects'),
+      collaborationStyles: strList('collaboration_styles'),
+      keywords: strList('keywords'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'strength_roles': strengthRoles,
+    'interest_projects': interestProjects,
+    'collaboration_styles': collaborationStyles,
+    'keywords': keywords,
+  };
+}
+
 class UserProfile {
   const UserProfile({
     required this.userId,
@@ -122,6 +154,7 @@ class UserProfile {
     required this.personalScore,
     required this.peerRating,
     this.bio,
+    this.bioAnalysis,
     this.academicStatus,
     this.primaryRole,
     this.signupSource = 'LEGACY',
@@ -144,6 +177,7 @@ class UserProfile {
   final double personalScore;
   final double? peerRating;
   final String? bio;
+  final BioAnalysis? bioAnalysis;
   final String? academicStatus;
   final String? primaryRole;
   final String signupSource;
@@ -193,6 +227,9 @@ class UserProfile {
       personalScore: (json['personal_score'] as num?)?.toDouble() ?? 0.0,
       peerRating: (json['peer_rating'] as num?)?.toDouble(),
       bio: json['bio'] as String?,
+      bioAnalysis: json['bio_analysis'] is Map<String, dynamic>
+          ? BioAnalysis.fromJson(json['bio_analysis'] as Map<String, dynamic>)
+          : null,
       academicStatus: json['academic_status'] as String?,
       primaryRole: json['primary_role'] as String?,
       signupSource: json['signup_source'] as String? ?? 'LEGACY',

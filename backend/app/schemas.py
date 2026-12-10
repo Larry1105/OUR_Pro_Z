@@ -12,6 +12,7 @@ from app.schools import is_valid_catalog_school_department
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 SchoolText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+TagText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 Grade = Annotated[int, Field(ge=1, le=6)]
 AcademicStatus = Literal["ENROLLED", "LEAVE_OF_ABSENCE", "GRADUATED", "EXPECTED_GRADUATION"]
 Bio = Annotated[str, Field(max_length=3000)]
@@ -53,6 +54,20 @@ def known_school(value: str | None):
     return value
 
 
+class BioAnalysisInput(Input):
+    strength_roles: Annotated[list[TagText], Field(max_length=12)] = Field(default_factory=list)
+    interest_projects: Annotated[list[TagText], Field(max_length=12)] = Field(default_factory=list)
+    collaboration_styles: Annotated[list[TagText], Field(max_length=12)] = Field(default_factory=list)
+    keywords: Annotated[list[Keyword], Field(max_length=20)] | None = None
+
+
+class BioAnalysis(Output):
+    strength_roles: list[str] = Field(default_factory=list)
+    interest_projects: list[str] = Field(default_factory=list)
+    collaboration_styles: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list)
+
+
 class ProfilePatch(Input):
     name: ShortText | None = None
     school: SchoolText | None = None
@@ -60,6 +75,7 @@ class ProfilePatch(Input):
     grade: Grade | None = None
     consent: Consent | None = None
     bio: Bio | None = None
+    bio_analysis: BioAnalysisInput | None = None
     academic_status: AcademicStatus | None = None
     primary_role: PrimaryRole | None = None
 
@@ -100,6 +116,7 @@ class Profile(Output):
     personal_score: float
     peer_rating: float | None
     bio: Bio | None = None
+    bio_analysis: BioAnalysis | None = None
     academic_status: AcademicStatus | None = None
     primary_role: PrimaryRole | None = None
     signup_source: Literal["LEGACY", "SIGNUP"] = "LEGACY"

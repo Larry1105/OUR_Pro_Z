@@ -184,6 +184,11 @@ class ApiClient {
     return UserProfile.fromJson(data as Map<String, dynamic>);
   }
 
+  Future<UserProfile> reanalyzeBio() async {
+    final data = await _requestJson('POST', '/v1/me/bio/analyze');
+    return UserProfile.fromJson(data as Map<String, dynamic>);
+  }
+
   Future<UserProfile> getMe() async {
     final data = await _requestJson('GET', '/v1/me');
     return UserProfile.fromJson(data as Map<String, dynamic>);

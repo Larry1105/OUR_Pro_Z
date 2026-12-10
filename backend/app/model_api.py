@@ -75,7 +75,15 @@ def infer(endpoint: ModelEndpoint, task: str, payload: dict) -> dict:
         choice = response["choices"][0]
         if choice.get("finish_reason") not in {None, "stop"}:
             raise ValueError("incomplete completion")
-        output = json.loads(choice["message"]["content"])
+        content = choice["message"]["content"]
+        if not isinstance(content, str):
+            raise TypeError("content must be str")
+        stripped = content.strip()
+        if stripped.startswith("```"):
+            lines = stripped.splitlines()
+            if len(lines) >= 2 and lines[-1].strip() == "```":
+                stripped = "\n".join(lines[1:-1]).strip()
+        output = json.loads(stripped)
     except (LookupError, TypeError, ValueError, AttributeError, RecursionError):
         raise InvalidModelResponse("invalid_model_response") from None
     if not isinstance(output, dict):
@@ -139,6 +147,12 @@ def normalize(clean_text: str) -> dict:
     if settings.portfolio_model is None:
         return local_model.normalize(clean_text)
     return infer(settings.portfolio_model, "normalize_portfolio", {"text": clean_text})
+
+
+def analyze_bio(clean_text: str) -> dict:
+    if settings.portfolio_model is None:
+        return local_model.analyze_bio(clean_text)
+    return infer(settings.portfolio_model, "analyze_bio", {"text": clean_text})
 
 
 def choose_parties(payload: dict) -> dict:

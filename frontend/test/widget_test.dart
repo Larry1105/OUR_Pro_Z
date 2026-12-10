@@ -1153,6 +1153,70 @@ void main() {
       expect(demoState.pendingMatchingIdea?.title, '대학생 서비스 아이디어 공모전');
     },
   );
+
+  testWidgets(
+    'MyPage displays server bio_analysis tags, reanalyzes via API, and persists edits',
+    (tester) async {
+      var reanalyzeCalls = 0;
+      Map<String, dynamic>? savedPatch;
+      var analysis = <String, dynamic>{
+        'strength_roles': ['백엔드 개발'],
+        'interest_projects': ['AI·데이터'],
+        'collaboration_styles': ['일정 관리'],
+        'keywords': ['fastapi', 'llm'],
+      };
+      final appState = await _signedIn((req) {
+        if (req.method == 'GET' && req.url.path == '/v1/me') {
+          return _json({..._profile, 'bio_analysis': analysis, 'keywords': analysis['keywords']});
+        }
+        if (req.method == 'POST' && req.url.path == '/v1/me/bio/analyze') {
+          reanalyzeCalls++;
+          analysis = {
+            'strength_roles': ['백엔드 개발', '서비스 기획'],
+            'interest_projects': ['모바일 앱'],
+            'collaboration_styles': ['문서 정리'],
+            'keywords': ['fastapi', '모바일 앱'],
+          };
+          return _json({..._profile, 'bio_analysis': analysis, 'keywords': analysis['keywords']});
+        }
+        if (req.method == 'PATCH' && req.url.path == '/v1/me') {
+          savedPatch = jsonDecode(req.body) as Map<String, dynamic>;
+          final next = savedPatch!['bio_analysis'] as Map<String, dynamic>;
+          analysis = {...analysis, ...next};
+          return _json({..._profile, 'bio_analysis': analysis, 'keywords': analysis['keywords']});
+        }
+        return null;
+      });
+      final demo = DemoUiState()..loadFromParsed();
+      addTearDown(appState.dispose);
+      addTearDown(demo.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MyPageScreen(appState: appState, demoState: demo),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('강점 역할: 백엔드 개발'), findsOneWidget);
+      expect(find.textContaining('추출 키워드: fastapi · llm'), findsOneWidget);
+
+      await tester.tap(find.text('자기소개서 분석'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('bio-analysis-reanalyze-button')));
+      await tester.pumpAndSettle();
+      expect(reanalyzeCalls, 1);
+      expect(find.text('서비스 기획'), findsOneWidget);
+      expect(find.text('#모바일 앱'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('bio-analysis-save-button')));
+      await tester.pumpAndSettle();
+      expect(savedPatch?['bio_analysis']?['strength_roles'], ['백엔드 개발', '서비스 기획']);
+    },
+  );
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';

@@ -419,6 +419,29 @@ void main() {
       expect(completed.scoreBreakdown?.portfolioUpdateCap, 10.0);
     },
   );
+
+  test('reanalyzeBio posts /v1/me/bio/analyze and parses bio_analysis', () async {
+    final client = _client((req) {
+      expect((req.method, req.url.path), ('POST', '/v1/me/bio/analyze'));
+      return _json({
+        ..._profile,
+        'keywords': ['fastapi', 'ai'],
+        'bio_analysis': {
+          'strength_roles': ['백엔드 개발'],
+          'interest_projects': ['AI·데이터'],
+          'collaboration_styles': ['일정 관리'],
+          'keywords': ['fastapi', 'ai'],
+        },
+      });
+    });
+    addTearDown(client.dispose);
+
+    final updated = await client.reanalyzeBio();
+    expect(updated.bioAnalysis?.strengthRoles, ['백엔드 개발']);
+    expect(updated.bioAnalysis?.interestProjects, ['AI·데이터']);
+    expect(updated.bioAnalysis?.collaborationStyles, ['일정 관리']);
+    expect(updated.bioAnalysis?.keywords, ['fastapi', 'ai']);
+  });
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';

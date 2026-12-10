@@ -6,6 +6,7 @@ from datetime import timedelta
 from functools import lru_cache
 import hashlib
 import json
+import logging
 from pathlib import Path
 from threading import Lock
 from time import monotonic
@@ -16,18 +17,22 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, Request, Respo
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
+from app import local_model, model_api
 from app.auth import CurrentUser, Reviewer, normalize_nickname, password_login, signup_email_account, unauthorized
 from app.config import settings
 from app.db import DB, now
 from app.models import PendingSignup, PortfolioSummary, SchoolVerification, User, UserCertification
 from app.policy import CURRENT_POLICY_VERSIONS
-from app.schemas import AccessToken, CertificationInput, CertificationView, Credentials, Profile, ProfilePatch
+from app.portfolio import refresh_keywords
+from app.schemas import AccessToken, BioAnalysis, CertificationInput, CertificationView, Credentials, Profile, ProfilePatch
 from app.schemas import SchoolApplication, SchoolDecision, SchoolReview, ScoreBreakdown, SignupRegistration, SignupResponse
 from app.scoring import compute_user_score_breakdown, recalculate_user_scores
 
 router = APIRouter(prefix="/v1", tags=["Account and school verification"])
+logger = logging.getLogger(__name__)
 CERTIFICATION_CATALOG = Path(__file__).resolve().parents[1] / "dataSet" / "nationalCerti.csv"
 MAX_EVIDENCE_BYTES = 2 * 1024 * 1024
 
@@ -376,19 +381,55 @@ def user_verifications(db, user_id):
     )
 
 
+def _ensure_summary(db, user_id: UUID) -> PortfolioSummary:
+    summary = db.get(PortfolioSummary, user_id, with_for_update=True, populate_existing=True)
+    if summary is None:
+        db.execute(
+            insert(PortfolioSummary).values(user_id=user_id)
+            .on_conflict_do_nothing(index_elements=[PortfolioSummary.user_id])
+        )
+        summary = db.get(PortfolioSummary, user_id, with_for_update=True, populate_existing=True)
+    return summary
+
+
+def _analyze_and_save_bio(db, user_id: UUID, saved_bio: str) -> None:
+    clean_input = local_model.sanitize_bio_text(saved_bio, 3000)
+    try:
+        raw_output = model_api.analyze_bio(clean_input)
+        validated = local_model.validate_bio_analysis(raw_output)
+    except (ValueError, RuntimeError):
+        logger.warning("Bio LLM analysis failed for %s; falling back to local extractor", user_id)
+        validated = local_model.analyze_bio(clean_input)
+
+    locked_user = db.get(User, user_id, with_for_update=True, populate_existing=True)
+    if locked_user is None or locked_user.bio != saved_bio:
+        db.rollback()
+        return
+    summary = _ensure_summary(db, user_id)
+    summary.bio_analysis = validated
+    refresh_keywords(db, user_id)
+    db.commit()
+
+
 @router.get("/me", response_model=Profile)
 def profile(db: DB, user: CurrentUser):
-    summary = db.get(PortfolioSummary, user.user_id)
+    summary = db.get(PortfolioSummary, user.user_id, populate_existing=True)
     latest = db.scalar(user_verifications(db, user.user_id).limit(1))
     breakdown = compute_user_score_breakdown(db, user)
     personal_score = summary.personal_score if summary is not None else breakdown.total_score
     peer_rating = summary.peer_rating if summary is not None else breakdown.peer_rating
     keywords = summary.keywords if summary is not None else []
+    bio_analysis = (
+        BioAnalysis.model_validate(summary.bio_analysis)
+        if summary is not None and isinstance(summary.bio_analysis, dict)
+        else None
+    )
     return Profile(
         user_id=user.user_id, name=user.name, email=user.email, school=user.school,
         department=user.department, grade=user.grade, friend_code=user.friend_code,
         is_reviewer=user.is_reviewer, consents=user.consents,
-        bio=user.bio, academic_status=user.academic_status, primary_role=user.primary_role,
+        bio=user.bio, bio_analysis=bio_analysis,
+        academic_status=user.academic_status, primary_role=user.primary_role,
         school_verification_status=latest.status if latest else None,
         keywords=keywords, personal_score=personal_score, peer_rating=peer_rating,
         signup_source=user.signup_source,
@@ -415,6 +456,22 @@ def profile(db: DB, user: CurrentUser):
     )
 
 
+@router.post("/me/bio/analyze", response_model=Profile)
+def reanalyze_bio(db: DB, user: CurrentUser):
+    locked = db.get(User, user.user_id, with_for_update=True, populate_existing=True)
+    saved_bio = (locked.bio or "").strip()
+    if not saved_bio:
+        summary = _ensure_summary(db, locked.user_id)
+        summary.bio_analysis = None
+        refresh_keywords(db, locked.user_id)
+        db.commit()
+        return profile(db, locked)
+    raw_bio = locked.bio
+    db.commit()
+    _analyze_and_save_bio(db, locked.user_id, raw_bio)
+    return profile(db, db.get(User, locked.user_id, populate_existing=True))
+
+
 @router.post("/me/onboarding/complete", response_model=Profile)
 def complete_onboarding(db: DB, user: CurrentUser):
     locked = db.get(User, user.user_id, with_for_update=True, populate_existing=True)
@@ -430,7 +487,9 @@ def complete_onboarding(db: DB, user: CurrentUser):
 @router.patch("/me", response_model=Profile)
 def patch_profile(body: ProfilePatch, db: DB, user: CurrentUser):
     user = db.get(User, user.user_id, with_for_update=True, populate_existing=True)
-    fields = body.model_dump(exclude_unset=True, exclude={"consent"})
+    old_bio = user.bio
+    fields = body.model_dump(exclude_unset=True, exclude={"consent", "bio_analysis"})
+    has_manual_analysis = "bio_analysis" in body.model_fields_set
     if "name" in fields and fields["name"] is None:
         raise HTTPException(422, "name_required")
     if "school" in fields and fields["school"] != user.school:
@@ -452,7 +511,35 @@ def patch_profile(body: ProfilePatch, db: DB, user: CurrentUser):
         # Keep each change, including later withdrawal of the same policy version.
         history[f"{version}/{record['recorded_at']}"] = record
         user.consents = history
-    if "bio" in fields:
+
+    existing_summary = db.get(PortfolioSummary, user.user_id, populate_existing=True)
+    had_analysis = existing_summary is not None and isinstance(existing_summary.bio_analysis, dict)
+
+    if has_manual_analysis:
+        summary = _ensure_summary(db, user.user_id)
+        if body.bio_analysis is None:
+            summary.bio_analysis = None
+        else:
+            existing_keywords = (
+                summary.bio_analysis.get("keywords", [])
+                if isinstance(summary.bio_analysis, dict) and isinstance(summary.bio_analysis.get("keywords"), list)
+                else []
+            )
+            merged_keywords = (
+                body.bio_analysis.keywords
+                if body.bio_analysis.keywords is not None
+                else [*existing_keywords, *body.bio_analysis.strength_roles, *body.bio_analysis.interest_projects]
+            )
+            summary.bio_analysis = local_model.validate_bio_analysis({
+                "strength_roles": body.bio_analysis.strength_roles,
+                "interest_projects": body.bio_analysis.interest_projects,
+                "collaboration_styles": body.bio_analysis.collaboration_styles,
+                "keywords": merged_keywords,
+            })
+        refresh_keywords(db, user.user_id)
+
+    bio_updated = "bio" in fields
+    if bio_updated:
         if (
             user.score_version == 2
             and user.onboarding_status == "PENDING"
@@ -460,12 +547,22 @@ def patch_profile(body: ProfilePatch, db: DB, user: CurrentUser):
         ):
             user.onboarding_bio_checked = True
             user.onboarding_bio_bonus = 5.0 if len((user.bio or "").strip()) >= 500 else 0.0
+        if not (user.bio or "").strip() and not has_manual_analysis:
+            summary = _ensure_summary(db, user.user_id)
+            summary.bio_analysis = None
+            refresh_keywords(db, user.user_id)
         recalculate_user_scores(db, user.user_id)
     try:
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(409, "nickname_unavailable") from exc
+
+    if bio_updated and not has_manual_analysis and (user.bio or "").strip():
+        if user.bio != old_bio or not had_analysis:
+            _analyze_and_save_bio(db, user.user_id, user.bio)
+            user = db.get(User, user.user_id, populate_existing=True)
+
     return profile(db, user)
 
 

@@ -256,6 +256,16 @@ class AppState extends ChangeNotifier {
     return updated;
   }
 
+  Future<UserProfile> reanalyzeBio() async {
+    final gen = _sessionGeneration;
+    final updated = await api.reanalyzeBio();
+    if (gen == _sessionGeneration) {
+      _me = updated;
+      notifyListeners();
+    }
+    return updated;
+  }
+
   Future<UserProfile> updateProfile(Map<String, dynamic> patchFields) async {
     final gen = _sessionGeneration;
     final updated = await api.patchMe(patchFields);
