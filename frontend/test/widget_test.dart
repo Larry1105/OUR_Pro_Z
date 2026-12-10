@@ -1029,6 +1029,85 @@ void main() {
       expect(find.text('0 / 10'), findsNWidgets(2));
     },
   );
+
+  testWidgets(
+    'Logging in via LoginScreen after signup opens OnboardingScreen and keeps it open after LoginScreen pops',
+    (tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final signupProfile = {
+        ..._profile,
+        'user_id': 'fresh-login-user',
+        'name': '신규가입자',
+        'signup_source': 'SIGNUP',
+        'onboarding_status': 'PENDING',
+        'onboarding_bio_checked': false,
+        'personal_score': 45.0,
+      };
+      final mock = MockClient((req) async {
+        if (req.url.path == '/v1/auth/token') {
+          return _json({
+            'access_token': 'tok-fresh',
+            'token_type': 'bearer',
+            'expires_in': 3600,
+          });
+        }
+        if (req.url.path == '/v1/me' && req.method == 'GET') {
+          return _json(signupProfile);
+        }
+        if (req.url.path == '/v1/match-requests') {
+          // Simulate async dashboard latency while LoginScreen is still mounted.
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          return _json([]);
+        }
+        return _json([]);
+      });
+      final appState = AppState(
+        apiClient: ApiClient(
+          httpClient: mock,
+          uriBuilder: (p, [q]) => Uri.http('127.0.0.1:8000', p, q),
+        ),
+      );
+      final demoState = DemoUiState()..loadFromParsed();
+      addTearDown(appState.dispose);
+      addTearDown(demoState.dispose);
+
+      await tester.pumpWidget(ProZApp(appState: appState, demoState: demoState));
+      await tester.pumpAndSettle();
+
+      // Open LoginScreen from StartScreen (LoginScreen is pushed on top of root route).
+      final startLogin = find.byKey(const Key('start-login-button'));
+      await tester.ensureVisible(startLogin);
+      await tester.tap(startLogin);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('login-email-field')),
+        'fresh@univ.ac.kr',
+      );
+      await tester.tap(find.byKey(const Key('login-next-button')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('login-password-field')),
+        'ValidPass!2026',
+      );
+      await tester.tap(find.byKey(const Key('login-submit-button')));
+
+      // Pump through login + refreshDashboard + LoginScreen popUntil + OnboardingScreen open.
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pumpAndSettle();
+
+      // OnboardingScreen must be visible and remain open (not dismissed by LoginScreen.popUntil)!
+      expect(find.textContaining('1 / 8'), findsOneWidget);
+      expect(find.text('건너뛰기'), findsOneWidget);
+      expect(find.text('다음'), findsOneWidget);
+    },
+  );
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';

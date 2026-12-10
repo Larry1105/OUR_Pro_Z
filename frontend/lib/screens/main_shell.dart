@@ -24,21 +24,39 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tabIndex = 0;
   String? _onboardingPromptedUserId;
+  bool _onboardingCheckScheduled = false;
 
   @override
   void initState() {
     super.initState();
     OnboardingScreen.bindDemoState(widget.appState, widget.demoState);
-    widget.appState.addListener(_maybePromptOnboarding);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybePromptOnboarding();
-    });
+    widget.appState.addListener(_scheduleOnboardingCheck);
+    _scheduleOnboardingCheck();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Subscribe to route status so when LoginScreen pops and MainShell becomes current,
+    // first-login onboarding opens after popUntil completes instead of being popped by it.
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      _scheduleOnboardingCheck();
+    }
   }
 
   @override
   void dispose() {
-    widget.appState.removeListener(_maybePromptOnboarding);
+    widget.appState.removeListener(_scheduleOnboardingCheck);
     super.dispose();
+  }
+
+  void _scheduleOnboardingCheck() {
+    if (_onboardingCheckScheduled) return;
+    _onboardingCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onboardingCheckScheduled = false;
+      _maybePromptOnboarding();
+    });
   }
 
   void _maybePromptOnboarding() {
@@ -48,13 +66,16 @@ class _MainShellState extends State<MainShell> {
       _onboardingPromptedUserId = null;
       return;
     }
+    if (widget.appState.isLoggingIn) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return;
+    }
     if (me.needsFirstLoginOnboarding && _onboardingPromptedUserId != me.userId) {
       _onboardingPromptedUserId = me.userId;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.appState.me?.needsFirstLoginOnboarding == true) {
-          _openOnboarding(isReplay: false);
-        }
-      });
+      _openOnboarding(isReplay: false);
     } else if (!me.needsFirstLoginOnboarding && widget.demoState.needsOnboarding) {
       widget.demoState.completeOnboarding();
       _openOnboarding(isReplay: true);
