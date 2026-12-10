@@ -5,6 +5,7 @@ import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'calendar_screen.dart';
 import 'notifications_screen.dart';
 import 'onboarding_screen.dart';
 import 'proposal_screen.dart';
@@ -62,6 +63,32 @@ class HomeScreen extends StatelessWidget {
           if (context.mounted && selected != null) {
             demo.setPendingMatchingIdea(selected);
             onSelectTab(1);
+          }
+        }
+
+        Future<void> openContest(int number) async {
+          final contest = calendarContests(demo)
+              .where((item) => item.number == number)
+              .firstOrNull;
+          if (contest == null) {
+            onSelectTab(3);
+            return;
+          }
+          final focusedDay = await Navigator.of(context).push<DateTime>(
+            MaterialPageRoute(
+              builder: (_) => ContestDetailScreen(
+                demoState: demo,
+                contest: contest,
+                onJoinProjectWithContest: (selected) {
+                  prepareContestMatching(demo, selected);
+                  onSelectTab(1);
+                },
+              ),
+            ),
+          );
+          if (context.mounted && focusedDay != null) {
+            focusCalendarDate(demo, focusedDay);
+            onSelectTab(3);
           }
         }
 
@@ -239,14 +266,14 @@ class HomeScreen extends StatelessWidget {
                       action: '캘린더에서 보기 →',
                       onTap: () => onSelectTab(3),
                     ),
-                    for (final (badge, title, body, tags)
+                    for (final (number, badge, title, body, tags)
                         in _contestPreviews) ...[
                       _FeatureCard(
                         badge: badge,
                         title: title,
                         body: body,
                         tags: tags,
-                        onTap: () => onSelectTab(3),
+                        onTap: () => openContest(number),
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -300,18 +327,26 @@ const _muted = TextStyle(
 );
 const _contestPreviews = [
   (
+    -1,
     '활동 기반 추천',
     '대학생 서비스 아이디어 공모전',
     '대학생활의 문제를 해결할 아이디어를 제안해요.',
     ['기획', '개발', '공모전'],
   ),
   (
+    -2,
     '스크랩한 공모전과 비슷해요',
     '캠퍼스 디자인 공모전',
     '대학생활을 더 편리하게 만드는 디자인을 제안해요.',
     ['디자인', '대학생활', '공모전'],
   ),
-  ('활동 기반 추천', '청년 영상 공모전', '우리 주변의 이야기를 영상으로 전해 보세요.', ['영상', '기획', '공모전']),
+  (
+    -3,
+    '활동 기반 추천',
+    '청년 영상 공모전',
+    '우리 주변의 이야기를 영상으로 전해 보세요.',
+    ['영상', '기획', '공모전'],
+  ),
 ];
 
 class _HomeHeading extends StatelessWidget {

@@ -1108,6 +1108,51 @@ void main() {
       expect(find.text('다음'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Tapping a recommended contest card on Home opens ContestDetailScreen instead of jumping to Calendar',
+    (tester) async {
+      final appState = await _signedIn((_) => null);
+      final demoState = DemoUiState()..loadFromParsed();
+      addTearDown(appState.dispose);
+      addTearDown(demoState.dispose);
+      int? selectedTab;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomeScreen(
+              appState: appState,
+              demoState: demoState,
+              onSelectTab: (tab) => selectedTab = tab,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final contestCard = find.text('대학생 서비스 아이디어 공모전');
+      await tester.scrollUntilVisible(
+        contestCard,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(contestCard);
+      await tester.pumpAndSettle();
+      await tester.tap(contestCard);
+      await tester.pumpAndSettle();
+
+      expect(selectedTab, isNull);
+      expect(find.text('공모전 상세'), findsOneWidget);
+      expect(find.text('대학생 창업 지원 협회 (예시)'), findsOneWidget);
+      expect(find.text('프로젝트 참여하기'), findsOneWidget);
+
+      await tester.tap(find.text('프로젝트 참여하기'));
+      await tester.pumpAndSettle();
+      expect(selectedTab, 1);
+      expect(demoState.pendingMatchingIdea?.title, '대학생 서비스 아이디어 공모전');
+    },
+  );
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';
