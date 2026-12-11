@@ -155,6 +155,22 @@ def load_job(session_factory, request_id, token):
         anchor_party = party_from(anchor, groups[request_id], summaries)
         candidates = [party_from(row, groups[row.request_id], summaries) for row in queued]
         combinations = valid_combinations(anchor_party, candidates, limit=CANDIDATE_LIMIT)
+        by_id = {party.request_id: party for party in [anchor_party, *candidates]}
+        requested_at = {row.request_id: row.requested_at for row in [anchor, *queued]}
+        fill_wait = timedelta(seconds=settings.match_fill_wait_seconds)
+
+        def size(group):
+            return sum(len(by_id[rid].members) for rid in group)
+
+        # Until every party has waited out the fill window, only teams at the smallest max size qualify.
+        combinations = sorted(
+            (
+                group for group in combinations
+                if size(group) == min(by_id[rid].max_size for rid in group)
+                or all(timestamp - requested_at[rid] >= fill_wait for rid in group)
+            ),
+            key=size, reverse=True,
+        )
         if not combinations:
             return {}, {}
         included = {request_id for group in combinations for request_id in group}

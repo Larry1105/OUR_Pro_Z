@@ -71,6 +71,7 @@ class Settings:
     portfolio_model: ModelEndpoint | None = field(default_factory=lambda: model_endpoint("PORTFOLIO_MODEL", "general_llm"))
     matching_model: ModelEndpoint | None = field(default_factory=lambda: model_endpoint("MATCHING_MODEL", "system_one"))
     poll_seconds: float = float(os.getenv("WORKER_POLL_SECONDS", "1"))
+    match_fill_wait_seconds: float = float(os.getenv("MATCH_FILL_WAIT_SECONDS", "120"))
     demo_url: str = os.getenv("DEMO_API_URL", "http://127.0.0.1:8000")
     signup_email_redirect_url: str = os.getenv("SIGNUP_EMAIL_REDIRECT_URL", "").strip()
     signup_pending_ttl_minutes: int = int(os.getenv("SIGNUP_PENDING_TTL_MINUTES", "60"))
@@ -80,3 +81,5 @@ class Settings:
 settings = Settings()
 if settings.poll_seconds <= 0:
     raise ValueError("Use a positive WORKER_POLL_SECONDS")
+if settings.match_fill_wait_seconds < 0:
+    raise ValueError("Use a non-negative MATCH_FILL_WAIT_SECONDS")

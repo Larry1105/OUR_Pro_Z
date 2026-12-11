@@ -220,6 +220,21 @@ def test_invite_rejection_queue_freeze_and_active_reservation(env):
     assert submit(client, a, other)["status"] == "QUEUED"
 
 
+def test_partial_team_waits_for_fill_window_then_matches(env):
+    client, factory, (a, _, c, d, _) = env
+    paths = [create(client, uid, min_team_size=3, max_team_size=6) for uid in (a, c, d)]
+    for uid, path in zip((a, c, d), paths, strict=True):
+        submit(client, uid, path)
+    # Three of six seats are filled, so a fresh queue keeps waiting for more people.
+    assert run_once(factory) is None
+    assert call(client, a, "GET", paths[0])["failure_reason"] == "no_candidates"
+    with factory.begin() as db:
+        for row in db.scalars(select(MatchRequest)):
+            row.requested_at = row.next_attempt_at = now() - timedelta(seconds=121)
+    proposal = proposal_path(env)
+    assert len(call(client, a, "GET", proposal)["parties"]) == 3
+
+
 @pytest.mark.parametrize("final_status", ["EXPIRED", "REJECTED"])
 def test_proposal_end_releases_every_party_for_new_applications(env, final_status):
     client, factory, (a, b, c, d, _) = env
