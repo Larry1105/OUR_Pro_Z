@@ -4,6 +4,7 @@ import '../models/demo_models.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/common_widgets.dart';
 import 'calendar_screen.dart';
 import 'community_screen.dart';
 import 'home_screen.dart';
@@ -163,105 +164,23 @@ class _MainShellState extends State<MainShell> {
         }
 
         return Scaffold(
-          body: SafeArea(child: body),
-          bottomNavigationBar: DecoratedBox(
-            decoration: const BoxDecoration(
-              color: AppColors.surface,
-              border: Border(top: BorderSide(color: AppColors.border)),
-            ),
-            child: SafeArea(
-              top: false,
-              child: SizedBox(
-                height: 68,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (index, tab) in _tabs.indexed)
-                        Expanded(
-                          child: _BottomTab(
-                            key: tab.$1,
-                            icon: tab.$2,
-                            label: tab.$3,
-                            selected: _tabIndex == index,
-                            onTap: () => _selectTab(index),
-                          ),
-                        ),
-                    ],
-                  ),
+          backgroundColor: AppColors.background,
+          body: Stack(
+            children: [
+              Positioned.fill(child: body),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IosGlassTabBar(
+                  selectedIndex: _tabIndex,
+                  onSelectTab: _selectTab,
                 ),
               ),
-            ),
+            ],
           ),
         );
       },
-    );
-  }
-}
-
-const _tabs = [
-  (Key('nav-home'), Icons.home_outlined, '홈'),
-  (Key('nav-matching'), Icons.people_outline, '매칭'),
-  (Key('nav-community'), Icons.chat_bubble_outline, '커뮤니티'),
-  (Key('nav-calendar'), Icons.calendar_today_outlined, '캘린더'),
-  (Key('nav-mypage'), Icons.person_outline, '마이페이지'),
-];
-
-class _BottomTab extends StatelessWidget {
-  const _BottomTab({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? AppColors.textPrimary : AppColors.textSecondary;
-    const radius = BorderRadius.all(Radius.circular(AppRadii.control));
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? AppColors.surfaceSelected : Colors.transparent,
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 22, color: color),
-                const SizedBox(height: 4),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 10,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

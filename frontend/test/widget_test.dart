@@ -47,7 +47,8 @@ void main() {
     addTearDown(demoState.dispose);
 
     await tester.pumpWidget(ProZApp(appState: appState, demoState: demoState));
-    expect(find.textContaining('팀 프로젝트'), findsOneWidget);
+    expect(find.text('ProZ'), findsOneWidget);
+    expect(find.text('함께할 팀원 찾기'), findsOneWidget);
     expect(find.text('회원가입'), findsOneWidget);
 
     final startLogin = find.byKey(const Key('start-login-button'));
@@ -59,7 +60,7 @@ void main() {
       find.byKey(const Key('login-email-field')),
       'student1@dalrigi.example',
     );
-    await tester.tap(find.text('다음 · 비밀번호'));
+    await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('login-password-field')), findsOneWidget);
@@ -252,7 +253,7 @@ void main() {
         ),
       );
 
-      expect(find.text('팀원 모집 게시판'), findsOneWidget);
+      expect(find.text('모집 글'), findsOneWidget);
       expect(find.text('앱 서비스 기획자 한 분 구해요'), findsOneWidget);
       expect(find.text('지역'), findsOneWidget);
       expect(find.text('캠퍼스'), findsOneWidget);
@@ -477,7 +478,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('어떤 팀원과 함께할까요?'), findsOneWidget);
+      expect(find.text('팀원 조건'), findsOneWidget);
       await tester.tap(find.byKey(const Key('matching-create-draft-button')));
       await tester.pumpAndSettle();
 
@@ -513,9 +514,16 @@ void main() {
       expect(find.text('나의 경험치 20 / 100'), findsOneWidget);
       expect(find.text('자기소개서 분석'), findsOneWidget);
 
-      await tester.tap(find.text('수정 →'));
+      await tester.tap(find.byKey(const Key('mypage-edit-profile-tile')));
       await tester.pumpAndSettle();
-      await _selectDropdown(tester, '학적 상태', '졸업');
+      final graduatedOption = find.text('○   졸업');
+      await tester.scrollUntilVisible(
+        graduatedOption,
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(graduatedOption);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
 
@@ -1427,7 +1435,7 @@ void main() {
       // Cancel active request -> form restores the exact submitted keywords
       await tester.tap(find.text('대기 취소'));
       await tester.pumpAndSettle();
-      expect(find.text('어떤 팀원과 함께할까요?'), findsOneWidget);
+      expect(find.text('팀원 조건'), findsOneWidget);
       expect(find.text('기획'), findsOneWidget);
       expect(find.text('아이디어'), findsOneWidget);
 
@@ -1518,20 +1526,3 @@ Future<AppState> _signedIn(
 Finder _field(String label) => find.byWidgetPredicate(
   (widget) => widget is TextField && widget.decoration?.labelText == label,
 );
-
-Future<void> _selectDropdown(
-  WidgetTester tester,
-  String label,
-  String value,
-) async {
-  final dropdown = find.widgetWithText(DropdownButtonFormField<String>, label);
-  await tester.scrollUntilVisible(
-    dropdown,
-    100,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await tester.tap(dropdown);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(value).last);
-  await tester.pumpAndSettle();
-}

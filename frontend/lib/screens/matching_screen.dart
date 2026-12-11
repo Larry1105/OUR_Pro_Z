@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
@@ -38,6 +39,7 @@ class _MatchingScreenState extends State<MatchingScreen> {
   static const _allGrades = [1, 2, 3, 4, 5, 6];
   static const _suggestedKeywords = ['모바일 앱', 'UX/UI', '사회 문제 해결'];
   final _search = TextEditingController();
+  final _description = TextEditingController();
   final _keywords = <String>{..._suggestedKeywords};
   final _regions = <String>{};
   final _departments = <String>{};
@@ -45,6 +47,7 @@ class _MatchingScreenState extends State<MatchingScreen> {
   final _grades = <int>{};
   RangeValues _size = const RangeValues(3, 5);
   RangeValues _score = const RangeValues(0, 100);
+  bool _scoreRangeEnabled = false;
   bool _sameSchool = true;
   String? _university;
   String? _myRole;
@@ -85,6 +88,7 @@ class _MatchingScreenState extends State<MatchingScreen> {
     _app.removeListener(_syncGraceTimer);
     _demo.removeListener(_syncIdea);
     _search.dispose();
+    _description.dispose();
     _app.stopPolling();
     super.dispose();
   }
@@ -215,13 +219,39 @@ class _MatchingScreenState extends State<MatchingScreen> {
       final result = await showFigmaBottomSheet<String>(
         context: context,
         title: '자기소개가 필요해요',
-        subtitle: '팀원이 나를 이해할 수 있도록 자기소개를 남겨 주세요.',
         builder: (context) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const FigmaCard(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '자기소개를 작성하지 않아 매칭이 제한돼요',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      height: 1.55,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    '추천 매칭 · 구인글 지원 · 공모전 매칭 모두\n자기소개를 작성해야 이용할 수 있어요.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.55,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
             FilledButton(
               onPressed: () => Navigator.pop(context, 'write'),
-              child: const Text('자기소개 작성하기'),
+              child: const Text('자기소개 작성하러 가기'),
             ),
             const SizedBox(height: 8),
             OutlinedButton(
@@ -287,10 +317,14 @@ class _MatchingScreenState extends State<MatchingScreen> {
                   }.take(20).toList()
                 : previous.roleFilter,
             minPersonalScore: previous == null
-                ? (_score.start == 0 ? null : _score.start.round())
+                ? (!_scoreRangeEnabled || _score.start == 0
+                      ? null
+                      : _score.start.round())
                 : previous.minPersonalScore,
             maxPersonalScore: previous == null
-                ? (_score.end == 100 ? null : _score.end.round())
+                ? (!_scoreRangeEnabled || _score.end == 100
+                      ? null
+                      : _score.end.round())
                 : previous.maxPersonalScore,
           );
       if (!_app.isAuthenticated) return;
@@ -392,6 +426,8 @@ class _MatchingScreenState extends State<MatchingScreen> {
       request.minTeamSize.clamp(2, 10).toDouble(),
       request.maxTeamSize.clamp(2, 10).toDouble(),
     );
+    _scoreRangeEnabled =
+        request.minPersonalScore != null || request.maxPersonalScore != null;
     _score = RangeValues(
       (request.minPersonalScore ?? 0).clamp(0, 100).toDouble(),
       (request.maxPersonalScore ?? 100).clamp(0, 100).toDouble(),
@@ -426,6 +462,14 @@ class _MatchingScreenState extends State<MatchingScreen> {
     }
   }
 
+  void _goHome() {
+    if (_selectTab case final select?) {
+      select(0);
+    } else {
+      Navigator.maybePop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: Listenable.merge([_app, _demo]),
@@ -438,108 +482,117 @@ class _MatchingScreenState extends State<MatchingScreen> {
       final proposalId = current?.status == 'PROPOSED'
           ? current?.proposalId
           : null;
-      return Column(
-        children: [
-          if (status)
-            FigmaSubPageHeader(
-              title: noCandidates
-                  ? '매칭 결과'
-                  : proposalId != null
-                  ? '받은 제안'
-                  : current?.status == 'DRAFT'
-                  ? '진행 현황'
-                  : '추천 요청 완료',
-              onBack: () => setState(() {
-                _showStatus = false;
-                if (noCandidates) _dismissedResultId = request?.requestId;
-              }),
-            )
-          else
-            const FigmaTabHeader(
+      final canCancel =
+          request != null &&
+          request.isLeader(_app.me?.userId ?? '') &&
+          (request.status == 'QUEUED' || request.status == 'DRAFT');
+
+      if (status) {
+        return _buildStatusScaffold(
+          request: request!,
+          noCandidates: noCandidates,
+          proposalId: proposalId,
+          canCancel: canCancel,
+        );
+      }
+
+      return ColoredBox(
+        color: AppColors.background,
+        child: Column(
+          children: [
+            FigmaTabHeader(
               title: '매칭',
-              subtitle: '부족한 역할을 채워줄 팀원을 추천해 드려요',
+              titleStyle: const TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                height: 35 / 26,
+                color: AppColors.textPrimary,
+              ),
+              subtitle: _appliedIdea != null
+                  ? '추천 프로젝트 · ${_appliedIdea!.title}'
+                  : '프로젝트에 필요한 역할과 조건을 골라주세요.',
+              trailing: _appliedIdea != null
+                  ? IconButton(
+                      tooltip: '추천 프로젝트 제거',
+                      onPressed: () => _demo.setPendingMatchingIdea(null),
+                      icon: const Icon(
+                        Icons.close,
+                        size: 20,
+                        color: AppColors.textSecondary,
+                      ),
+                    )
+                  : null,
             ),
-          Expanded(
-            child: ListView(
-              key: ValueKey(status),
-              padding: EdgeInsets.fromLTRB(20, status ? 28 : 19, 20, 14),
-              children: [
-                if (status)
-                  ..._statusContent(request!, noCandidates, proposalId)
-                else ...[
-                  Row(
-                    children: [
-                      Expanded(child: _tab('프로젝트 매칭', true, () {})),
-                      if (current != null) ...[
-                        const SizedBox(width: 6),
+            Expanded(
+              child: ListView(
+                key: const ValueKey(false),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                children: [
+                  if (current != null || _appliedIdea != null) ...[
+                    Row(
+                      children: [
                         Expanded(
-                          child: _tab(
-                            proposalId == null ? '진행 현황' : '받은 제안',
-                            false,
-                            () => setState(() => _showStatus = true),
+                          child: _ModeTabPill(
+                            title: '프로젝트 매칭',
+                            selected: true,
+                            onTap: () {},
                           ),
                         ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  if (_appliedIdea case final idea?) ...[
-                    FigmaMutedBox(
-                      child: Row(
-                        children: [
+                        if (current != null) ...[
+                          const SizedBox(width: 6),
                           Expanded(
-                            child: Text(
-                              '추천 프로젝트 · ${idea.title}',
-                              style: _label,
+                            child: _ModeTabPill(
+                              title: proposalId == null ? '진행 현황' : '받은 제안',
+                              selected: false,
+                              onTap: () => setState(() => _showStatus = true),
                             ),
                           ),
-                          IconButton(
-                            tooltip: '추천 프로젝트 제거',
-                            onPressed: () => _demo.setPendingMatchingIdea(null),
-                            icon: const Icon(Icons.close, size: 18),
-                          ),
                         ],
-                      ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                   ],
-                  const Text(
-                    '어떤 팀원과 함께할까요?',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  Text(
+                    _appliedIdea != null ? '어떤 팀원과 함께할까요?' : '팀원 조건',
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      height: 1.5,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                  const SizedBox(height: 17),
+                  const SizedBox(height: 20),
                   ..._form(),
-                ],
-                if (status && _error != null) ...[
-                  const SizedBox(height: 12),
-                  ErrorBanner(
-                    message: _error!,
-                    onDismiss: () => setState(() => _error = null),
+                  const SizedBox(height: 16),
+                  CollapsibleDemoInfo(
+                    title: '개발용',
+                    children: [
+                      if (request != null) ...[
+                        SelectableText('request_id: ${request.requestId}'),
+                        Text('status: ${request.status}'),
+                        if (request.proposalId != null)
+                          SelectableText('proposal_id: ${request.proposalId}'),
+                        if (request.failureReason != null)
+                          Text('failure_reason: ${request.failureReason}'),
+                      ],
+                      if (_app.me case final me?)
+                        SelectableText('user_id: ${me.userId}'),
+                      TextButton(onPressed: _refresh, child: const Text('새로고침')),
+                    ],
                   ),
                 ],
-                const SizedBox(height: 16),
-                CollapsibleDemoInfo(
-                  title: '개발용',
-                  children: [
-                    if (request != null) ...[
-                      SelectableText('request_id: ${request.requestId}'),
-                      Text('status: ${request.status}'),
-                      if (request.proposalId != null)
-                        SelectableText('proposal_id: ${request.proposalId}'),
-                      if (request.failureReason != null)
-                        Text('failure_reason: ${request.failureReason}'),
-                    ],
-                    if (_app.me case final me?)
-                      SelectableText('user_id: ${me.userId}'),
-                    TextButton(onPressed: _refresh, child: const Text('새로고침')),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
-          if (!status)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 9, 20, 16),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                8,
+                20,
+                MediaQuery.paddingOf(context).bottom +
+                    IosChromeMetrics.glassTabBarHeight +
+                    IosChromeMetrics.glassTabBarBottomGap +
+                    12,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -552,132 +605,385 @@ class _MatchingScreenState extends State<MatchingScreen> {
                   ],
                   FilledButton(
                     key: const Key('matching-create-draft-button'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 53),
+                      textStyle: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        height: 1.5,
+                      ),
+                    ),
                     onPressed: _busy ? null : () => _match(),
-                    child: Text(_busy ? '매칭 요청 중…' : '매칭하기'),
+                    child: Text(
+                      _busy
+                          ? '매칭 요청 중…'
+                          : (_appliedIdea != null ? '매칭하기' : '팀원 찾기'),
+                    ),
                   ),
                 ],
               ),
             ),
-        ],
+          ],
+        ),
       );
     },
   );
 
-  List<Widget> _statusContent(
-    MatchRequestView request,
-    bool noCandidates,
-    String? proposalId,
-  ) {
-    final canCancel =
-        request.isLeader(_app.me?.userId ?? '') &&
-        (request.status == 'QUEUED' || request.status == 'DRAFT');
-    return [
-      if (noCandidates) ...[
-        const _StatusHeadline(
-          icon: Icons.people_outline,
-          title: '추천할 팀원을 아직 찾지 못했어요',
-          body: '지금 추천할 팀원이 부족해요.',
-        ),
-        const SizedBox(height: 16),
-        FigmaMutedBox(
-          child: Text(
-            request.regionFilter == 'SAME_SCHOOL'
-                ? '다른 대학까지 조건을 넓혀 볼 수 있어요.\n지역과 학년 조건은 유지돼요.'
-                : '같은 지역의 대학까지 찾고 있어요. 프로젝트 키워드나 필요한 역할을 바꿔 볼 수 있어요.',
+  Widget _buildStatusScaffold({
+    required MatchRequestView request,
+    required bool noCandidates,
+    required String? proposalId,
+    required bool canCancel,
+  }) {
+    final isWaiting = !noCandidates && proposalId == null && request.status != 'DRAFT';
+    final headerTitle = noCandidates
+        ? '매칭 결과'
+        : proposalId != null
+        ? '받은 제안'
+        : request.status == 'DRAFT'
+        ? '진행 현황'
+        : null;
+
+    return ColoredBox(
+      color: AppColors.background,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _MatchingStatusHeader(
+            title: headerTitle,
+            onBack: () => setState(() {
+              _showStatus = false;
+              if (noCandidates) _dismissedResultId = request.requestId;
+            }),
           ),
-        ),
-        const SizedBox(height: 14),
-        FilledButton(
-          onPressed: _busy || (request.isActive && !canCancel)
-              ? null
-              : () async {
-                  if (request.regionFilter == 'SAME_SCHOOL') {
-                    await _match(previous: request);
-                  } else if (request.isActive) {
-                    await _cancel(request);
-                  } else {
-                    setState(() => _dismissedResultId = request.requestId);
-                  }
-                },
-          child: const Text('조건 넓혀서 다시 찾기'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: _selectTab == null ? null : () => _selectTab!(2),
-          child: const Text('구인글 올리기'),
-        ),
-      ] else if (proposalId != null) ...[
-        const _StatusHeadline(
-          icon: Icons.people_outline,
-          title: '팀 추천이 도착했어요',
-          body: '팀원 프로필을 확인하고 참여를 정해 주세요.',
-        ),
-        const SizedBox(height: 20),
-        FilledButton(
-          key: const Key('matching-open-proposal-button'),
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ProposalScreen(
-                appState: _app,
-                proposalId: proposalId,
-                demoState: _demo,
-                onSelectTab: _selectTab,
-              ),
+          Expanded(
+            child: ListView(
+              key: const ValueKey(true),
+              padding: const EdgeInsets.fromLTRB(24, 36, 24, 16),
+              children: [
+                if (noCandidates) ...[
+                  Center(
+                    child: Container(
+                      width: 104,
+                      height: 104,
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                      ),
+                      alignment: Alignment.center,
+                      child: SvgPicture.asset(
+                        'assets/icons/matching_empty_search.svg',
+                        width: 46,
+                        height: 46,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 210),
+                      child: const Text(
+                        '추천할 팀원을 아직 찾지 못했어요',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          height: 1.5,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    '지금 추천할 팀원이 부족해요.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FigmaCard(
+                    elevated: false,
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      children: [
+                        Text(
+                          request.regionFilter == 'SAME_SCHOOL'
+                              ? '‘다른 대학’까지 넓혀서 다시 찾을 수 있어요'
+                              : '같은 지역의 대학까지 찾고 있어요',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            height: 1.5,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          request.regionFilter == 'SAME_SCHOOL'
+                              ? '지역 · 학년 조건은 그대로 유지돼요.'
+                              : '프로젝트 키워드나 필요한 역할을 바꿔 볼 수 있어요.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            height: 1.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else if (proposalId != null) ...[
+                  Center(
+                    child: Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.people_outline,
+                        size: 48,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    '팀 추천이 도착했어요',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      height: 1.5,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '팀원 프로필을 확인하고 참여를 정해 주세요.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ] else if (request.status == 'DRAFT') ...[
+                  Center(
+                    child: Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.schedule,
+                        size: 48,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    '매칭 요청을 제출해 주세요',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      height: 1.5,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '저장된 요청을 이어서 제출할 수 있어요.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 24),
+                  Center(
+                    child: Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                      ),
+                      alignment: Alignment.center,
+                      child: SvgPicture.asset(
+                        'assets/icons/paper_plane.svg',
+                        width: 52,
+                        height: 52,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'AI가 팀 구성을 분석하고 있어요',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      height: 1.5,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    '추천 팀이 준비되면 알림을 보내드려요',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  ErrorBanner(
+                    message: _error!,
+                    onDismiss: () => setState(() => _error = null),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                CollapsibleDemoInfo(
+                  title: '개발용',
+                  children: [
+                    SelectableText('request_id: ${request.requestId}'),
+                    Text('status: ${request.status}'),
+                    if (request.proposalId != null)
+                      SelectableText('proposal_id: ${request.proposalId}'),
+                    if (request.failureReason != null)
+                      Text('failure_reason: ${request.failureReason}'),
+                    if (_app.me case final me?)
+                      SelectableText('user_id: ${me.userId}'),
+                    TextButton(onPressed: _refresh, child: const Text('새로고침')),
+                  ],
+                ),
+              ],
             ),
           ),
-          child: const Text('확정 전 연락 열기'),
-        ),
-      ] else if (request.status == 'DRAFT') ...[
-        const _StatusHeadline(
-          icon: Icons.schedule,
-          title: '매칭 요청을 제출해 주세요',
-          body: '저장된 요청을 이어서 제출할 수 있어요.',
-        ),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: _busy ? null : () => _match(),
-          child: const Text('매칭하기'),
-        ),
-      ] else ...[
-        const _StatusHeadline(
-          icon: Icons.schedule,
-          title: 'AI가 팀 구성을 분석하고 있어요',
-          body: '추천 팀이 준비되면 알림을 보내드려요',
-        ),
-        const SizedBox(height: 20),
-      ],
-      if (canCancel)
-        OutlinedButton(
-          onPressed: _busy ? null : () => _cancel(request),
-          child: const Text('대기 취소'),
-        ),
-      if (!noCandidates)
-        TextButton(
-          onPressed: () {
-            if (_selectTab case final select?) {
-              select(0);
-            } else {
-              Navigator.maybePop(context);
-            }
-          },
-          child: const Text('홈으로'),
-        ),
-    ];
-  }
-
-  Widget _tab(String title, bool selected, VoidCallback onTap) => FigmaCard(
-    color: selected ? AppColors.surfaceSelected : AppColors.surfaceMuted,
-    borderColor: selected ? AppColors.primary : Colors.transparent,
-    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-    radius: 4,
-    onTap: onTap,
-    child: Center(
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              10,
+              24,
+              MediaQuery.paddingOf(context).bottom +
+                  IosChromeMetrics.glassTabBarHeight +
+                  IosChromeMetrics.glassTabBarBottomGap +
+                  12,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (noCandidates) ...[
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 53),
+                    ),
+                    onPressed: _busy || (request.isActive && !canCancel)
+                        ? null
+                        : () async {
+                            if (request.regionFilter == 'SAME_SCHOOL') {
+                              await _match(previous: request);
+                            } else if (request.isActive) {
+                              await _cancel(request);
+                            } else {
+                              setState(
+                                () => _dismissedResultId = request.requestId,
+                              );
+                            }
+                          },
+                    child: const Text('조건 넓혀서 다시 찾기'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: _selectTab == null ? null : () => _selectTab!(2),
+                    child: const Text('구인글 올리기'),
+                  ),
+                  if (canCancel) ...[
+                    const SizedBox(height: 6),
+                    TextButton(
+                      onPressed: _busy ? null : () => _cancel(request),
+                      child: const Text('대기 취소'),
+                    ),
+                  ],
+                ] else if (proposalId != null) ...[
+                  FilledButton(
+                    key: const Key('matching-open-proposal-button'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 53),
+                    ),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ProposalScreen(
+                          appState: _app,
+                          proposalId: proposalId,
+                          demoState: _demo,
+                          onSelectTab: _selectTab,
+                        ),
+                      ),
+                    ),
+                    child: const Text('확정 전 연락 열기'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: _goHome,
+                    child: const Text('홈으로'),
+                  ),
+                ] else if (request.status == 'DRAFT') ...[
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 53),
+                    ),
+                    onPressed: _busy ? null : () => _match(),
+                    child: const Text('매칭하기'),
+                  ),
+                  if (canCancel) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _cancel(request),
+                      child: const Text('대기 취소'),
+                    ),
+                  ],
+                ] else if (isWaiting) ...[
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 53),
+                    ),
+                    onPressed: _goHome,
+                    child: const Text('홈으로'),
+                  ),
+                  if (canCancel) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _cancel(request),
+                      child: const Text('대기 취소'),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 
   List<Widget> _form() {
     final query = _search.text.trim().toLowerCase();
@@ -689,102 +995,166 @@ class _MatchingScreenState extends State<MatchingScreen> {
               item.toLowerCase().contains(query) && !_keywords.contains(item),
         );
     return [
-      const Text('프로젝트 키워드', style: _label),
-      const SizedBox(height: 7),
-      const Text('어떤 프로젝트를 할지 키워드로 골라 주세요.', style: _helper),
-      const SizedBox(height: 8),
-      TextField(
-        controller: _search,
-        onChanged: (_) => setState(() {}),
-        onSubmitted: _addKeyword,
-        decoration: const InputDecoration(
-          fillColor: AppColors.surfaceMuted,
-          isDense: true,
-          hintText: '키워드 검색 (예: 전시 기획, 임상 연구, 앱)',
-          prefixIcon: Icon(Icons.search, size: 20),
+      if (_appliedIdea == null) ...[
+        const Text('프로젝트 키워드', style: _fieldLabel),
+        const SizedBox(height: 10),
+        const Text('어떤 프로젝트를 할지 키워드로 골라 주세요.', style: _helper),
+        const SizedBox(height: 10),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
+          child: TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: _addKeyword,
+            style: const TextStyle(fontSize: 15, color: AppColors.textPrimary),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: AppColors.surface,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 13,
+              ),
+              hintText: '키워드 검색 (예: 전시 기획, 임상 연구, 앱)',
+              hintStyle: const TextStyle(
+                fontSize: 15,
+                color: AppColors.placeholder,
+              ),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 13, 8, 13),
+                child: SvgPicture.asset(
+                  'assets/icons/search_icon.svg',
+                  width: 18,
+                  height: 18,
+                ),
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 40,
+                minHeight: 40,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadii.control),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadii.control),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadii.control),
+                borderSide: const BorderSide(
+                  color: AppColors.primary,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
-      const SizedBox(height: 8),
-      if (query.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        if (query.isNotEmpty) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final item in found.take(9))
+                FigmaTagPill(label: item, onTap: () => _addKeyword(item)),
+              if (found.isEmpty)
+                FigmaTagPill(
+                  label: '${_search.text.trim()} 추가',
+                  onTap: () => _addKeyword(_search.text),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
         Wrap(
           spacing: 6,
           runSpacing: 6,
           children: [
-            for (final item in found.take(9))
-              FigmaTagPill(label: item, onTap: () => _addKeyword(item)),
-            if (found.isEmpty)
-              FigmaTagPill(
-                label: '${_search.text.trim()} 추가',
-                onTap: () => _addKeyword(_search.text),
+            for (final keyword in _keywords)
+              _KeywordChip(
+                label: keyword,
+                onRemove: () => setState(() => _keywords.remove(keyword)),
               ),
           ],
         ),
-        const SizedBox(height: 8),
-      ],
-      Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final keyword in _keywords)
-            FigmaTagPill(
-              label: keyword,
-              selected: true,
-              onRemove: () => setState(() => _keywords.remove(keyword)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 12,
+          children: [
+            _textLink(
+              '분야별 전체 키워드 보기 ▾',
+              _pickKeywords,
+              color: AppColors.textPrimary,
             ),
-        ],
-      ),
-      Wrap(
-        spacing: 12,
-        children: [
-          _textLink('분야별 전체 키워드 보기 ▾', _pickKeywords),
-          _textLink('직접 입력 +', _directKeyword),
-        ],
-      ),
-      const SizedBox(height: 9),
+            _textLink(
+              '직접 입력 +',
+              _directKeyword,
+              color: AppColors.textSecondary,
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+      ] else ...[
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final keyword in _keywords)
+              _KeywordChip(
+                label: keyword,
+                onRemove: () => setState(() => _keywords.remove(keyword)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+      ],
       _field(
         '지역',
         FigmaDropdownField(
           value: _regions.isEmpty ? '지역 무관' : _regions.join(', '),
-          onTap: () async {
-            final result = await _pickMany(
-              '대한민국 지역 선택',
-              AppConfig.koreanRegions,
-              _regions,
-              clearLabel: '지역 무관',
-            );
-            if (result != null && mounted) {
-              setState(
-                () => _regions
-                  ..clear()
-                  ..addAll(result),
-              );
-            }
-          },
+          onTap: _pickRegions,
         ),
       ),
-      const Text('대학 범위', style: _label),
-      Row(
-        children: [
-          SizedBox.square(
-            dimension: 25,
-            child: Checkbox(
-              value: _sameSchool,
-              onChanged: (value) => setState(() {
-                _sameSchool = value!;
-                if (_sameSchool) _university = null;
-              }),
-            ),
+      const Text('대학 범위', style: _fieldLabel),
+      const SizedBox(height: 10),
+      InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() {
+          _sameSchool = !_sameSchool;
+          if (_sameSchool) _university = null;
+        }),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            children: [
+              SvgPicture.asset(
+                _sameSchool
+                    ? 'assets/icons/checkbox_checked.svg'
+                    : 'assets/icons/checkbox_unchecked.svg',
+                width: 20,
+                height: 20,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  '같은 대학만',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    height: 1.5,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 4),
-          _textLink(
-            '같은 대학만',
-            () => setState(() {
-              _sameSchool = !_sameSchool;
-              if (_sameSchool) _university = null;
-            }),
-          ),
-        ],
+        ),
       ),
+      const SizedBox(height: 10),
       if (_sameSchool)
         const Text('같은 대학 학생만 추천받아요.', style: _helper)
       else
@@ -792,7 +1162,7 @@ class _MatchingScreenState extends State<MatchingScreen> {
           value: _university ?? '다른 대학 검색',
           onTap: _pickUniversity,
         ),
-      const SizedBox(height: 18),
+      const SizedBox(height: 20),
       _field(
         '학년',
         FigmaDropdownField(
@@ -825,57 +1195,130 @@ class _MatchingScreenState extends State<MatchingScreen> {
           onTap: _pickDepartments,
         ),
       ),
-      _field(
-        '인원 범위',
-        _range(
-          _size,
-          min: 2,
-          max: 10,
-          unit: '명',
-          showBounds: true,
-          onChanged: (value) => setState(() => _size = value),
-        ),
+      _rangeSection(
+        label: '인원 범위',
+        value: _size,
+        min: 2,
+        max: 10,
+        unit: '명',
+        showBounds: true,
+        onChanged: (value) => setState(() => _size = value),
       ),
-      _field(
-        '개인 점수 (0~100)',
-        _range(
-          _score,
+      const SizedBox(height: 20),
+      const Text('개인 점수', style: _fieldLabel),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(
+            child: _ScoreOptionButton(
+              label: '무관',
+              selected: !_scoreRangeEnabled,
+              onTap: () => setState(() => _scoreRangeEnabled = false),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _ScoreOptionButton(
+              label: '범위 지정',
+              selected: _scoreRangeEnabled,
+              onTap: () => setState(() => _scoreRangeEnabled = true),
+            ),
+          ),
+        ],
+      ),
+      if (_scoreRangeEnabled) ...[
+        const SizedBox(height: 12),
+        _rangeSection(
+          label: '개인 점수 (0~100)',
+          value: _score,
           min: 0,
           max: 100,
           unit: '점',
           onChanged: (value) => setState(() => _score = value),
         ),
-      ),
-      _field(
-        '맡을 역할',
-        FigmaMutedBox(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _myRole ?? _app.me?.primaryRole ?? '서비스 / 비즈니스 기획자',
-                style: _label,
+      ],
+      if (_appliedIdea == null) ...[
+        const SizedBox(height: 20),
+        const Text('프로젝트 설명', style: _fieldLabel),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _description,
+          minLines: 2,
+          maxLines: 4,
+          style: const TextStyle(
+            fontSize: 15,
+            height: 1.5,
+            color: AppColors.textPrimary,
+          ),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: AppColors.surface,
+            contentPadding: const EdgeInsets.all(14),
+            hintText: '대학생활의 작은 불편을 해결하는\n캠퍼스 서비스를 함께 만들고 싶어요.',
+            hintStyle: const TextStyle(
+              fontSize: 15,
+              height: 1.5,
+              color: AppColors.placeholder,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              borderSide: const BorderSide(
+                color: AppColors.primary,
+                width: 1.5,
               ),
-              _textLink(
-                '11개 분류에서 역할 선택 · 변경하기 →',
-                () => _pickRole(needed: false),
-              ),
-              if (_myRole != null && _myRole != _app.me?.primaryRole)
-                const Text('매칭 요청 시 프로필의 대표 역할에도 적용돼요.', style: _helper),
-            ],
+            ),
+          ),
+        ),
+      ],
+      const SizedBox(height: 20),
+      const Text('맡을 역할', style: _fieldLabel),
+      const SizedBox(height: 10),
+      FigmaCard(
+        elevated: false,
+        radius: AppRadii.control,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        onTap: () => _pickRole(needed: false),
+        child: Text(
+          _myRole ?? _app.me?.primaryRole ?? '서비스 / 비즈니스 기획자',
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            height: 19.5 / 15,
+            color: AppColors.textPrimary,
           ),
         ),
       ),
-      const Text('필요한 역할 추가', style: _label),
-      const SizedBox(height: 8),
+      const SizedBox(height: 10),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: _textLink(
+          '11개 분류에서 역할 선택 · 변경하기 →',
+          () => _pickRole(needed: false),
+          color: AppColors.accent,
+        ),
+      ),
+      if (_myRole != null && _myRole != _app.me?.primaryRole) ...[
+        const SizedBox(height: 4),
+        const Text('매칭 요청 시 프로필의 대표 역할에도 적용돼요.', style: _helper),
+      ],
+      const SizedBox(height: 20),
+      const Text('필요한 역할 추가', style: _fieldLabel),
+      const SizedBox(height: 10),
       Wrap(
         spacing: 6,
         runSpacing: 6,
         children: [
           for (final role in _neededRoles)
-            FigmaTagPill(
+            _KeywordChip(
               label: role,
-              selected: true,
               onRemove: () => setState(() => _neededRoles.remove(role)),
             ),
           FigmaTagPill(label: '+ 역할 추가', onTap: () => _pickRole(needed: true)),
@@ -895,8 +1338,9 @@ class _MatchingScreenState extends State<MatchingScreen> {
     ];
   }
 
-  Widget _range(
-    RangeValues value, {
+  Widget _rangeSection({
+    required String label,
+    required RangeValues value,
     required int min,
     required int max,
     required String unit,
@@ -905,54 +1349,107 @@ class _MatchingScreenState extends State<MatchingScreen> {
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        '${value.start.round()}$unit ~ ${value.end.round()}$unit',
-        style: _label,
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                height: 1.5,
+                color: AppColors.borderDark,
+              ),
+            ),
+          ),
+          Text(
+            '${value.start.round()}$unit ~ ${value.end.round()}$unit',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              height: 1.5,
+              color: AppColors.borderDark,
+            ),
+          ),
+        ],
       ),
-      RangeSlider(
-        values: value,
-        min: min.toDouble(),
-        max: max.toDouble(),
-        divisions: max - min,
-        labels: RangeLabels(
-          '${value.start.round()}$unit',
-          '${value.end.round()}$unit',
+      const SizedBox(height: 6),
+      SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackHeight: 4,
+          activeTrackColor: AppColors.borderDark,
+          inactiveTrackColor: const Color(0xFFDDDDDD),
+          rangeThumbShape: const _FigmaRangeThumbShape(),
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+          overlayColor: AppColors.primary.withValues(alpha: 0.12),
         ),
-        onChanged: onChanged,
+        child: RangeSlider(
+          values: value,
+          min: min.toDouble(),
+          max: max.toDouble(),
+          divisions: max - min,
+          labels: RangeLabels(
+            '${value.start.round()}$unit',
+            '${value.end.round()}$unit',
+          ),
+          onChanged: onChanged,
+        ),
       ),
       if (showBounds)
         const Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('최소 2명', style: _helper),
-            Text('최대 10명', style: _helper),
+            Text(
+              '최소 2명',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.5,
+                color: AppColors.textMuted,
+              ),
+            ),
+            Text(
+              '최대 10명',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.5,
+                color: AppColors.textMuted,
+              ),
+            ),
           ],
         ),
     ],
   );
 
   Widget _field(String label, Widget child) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
+    padding: const EdgeInsets.only(bottom: 20),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(label, style: _label),
-        const SizedBox(height: 8),
+        Text(label, style: _fieldLabel),
+        const SizedBox(height: 10),
         child,
       ],
     ),
   );
 
-  Widget _textLink(String label, VoidCallback onTap) => TextButton(
-    style: TextButton.styleFrom(
-      padding: EdgeInsets.zero,
-      minimumSize: const Size(0, 32),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    ),
-    onPressed: onTap,
-    child: Text(
-      label,
-      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+  Widget _textLink(
+    String label,
+    VoidCallback onTap, {
+    Color color = AppColors.accent,
+  }) => InkWell(
+    borderRadius: BorderRadius.circular(6),
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          height: 1.5,
+          color: color,
+        ),
+      ),
     ),
   );
 
@@ -973,7 +1470,14 @@ class _MatchingScreenState extends State<MatchingScreen> {
         children: [
           for (final category in AppConfig.keywordCategories.entries)
             ExpansionTile(
-              title: Text(category.key),
+              title: Text(
+                category.key,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
               children: [
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -998,11 +1502,29 @@ class _MatchingScreenState extends State<MatchingScreen> {
     if (picked != null && mounted) _addKeyword(picked);
   }
 
+  Future<void> _pickRegions() async {
+    final result = await showFigmaBottomSheet<Set<String>>(
+      context: context,
+      title: '대한민국 지역 선택',
+      subtitle: '여러 지역을 선택할 수 있어요. 선택한 지역은 태그로 표시돼요.',
+      builder: (context) => _RegionGridPicker(selection: _regions),
+    );
+    if (result != null && mounted) {
+      setState(
+        () => _regions
+          ..clear()
+          ..addAll(result),
+      );
+    }
+  }
+
   Future<void> _pickRole({required bool needed}) async {
     final selected = await showFigmaBottomSheet<Set<String>>(
       context: context,
       title: needed ? '필요한 역할 선택' : '역할 선택',
-      subtitle: '11개 분류에서 역할을 골라 주세요.',
+      subtitle: needed
+          ? '프로젝트에 필요한 역할을 골라 주세요. 여러 개 선택할 수 있어요.'
+          : '11개 분류에서 역할을 골라 주세요.',
       builder: (context) => _RolePicker(
         multiple: needed,
         selected: needed ? _neededRoles : {?(_myRole ?? _app.me?.primaryRole)},
@@ -1031,6 +1553,7 @@ class _MatchingScreenState extends State<MatchingScreen> {
       '다른 대학 검색',
       options,
       {?_university},
+      subtitle: '대학명을 검색하고 모집할 대학을 선택해 주세요.',
       clearLabel: '대학 무관',
       quickChoice: '같은 대학',
       searchHint: '대학명 검색',
@@ -1055,6 +1578,7 @@ class _MatchingScreenState extends State<MatchingScreen> {
       '다른 전공 검색',
       options,
       _departments,
+      subtitle: '전공명을 검색하고 모집할 전공을 선택해 주세요.',
       clearLabel: '전공 무관',
       searchHint: '전공명 검색',
       quickChoice: self?.isNotEmpty == true ? '동일 전공' : null,
@@ -1073,12 +1597,14 @@ class _MatchingScreenState extends State<MatchingScreen> {
     List<String> options,
     Set<String> current, {
     required String clearLabel,
+    String? subtitle,
     String? quickChoice,
     String? searchHint,
     bool single = false,
   }) => showFigmaBottomSheet<Set<String>>(
     context: context,
     title: title,
+    subtitle: subtitle,
     builder: (context) => _ConditionPicker(
       options: options,
       selection: current,
@@ -1090,12 +1616,226 @@ class _MatchingScreenState extends State<MatchingScreen> {
   );
 }
 
-const _label = TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
-const _helper = TextStyle(
-  fontSize: 12,
-  color: AppColors.textSecondary,
-  height: 1.4,
+const _fieldLabel = TextStyle(
+  fontSize: 16,
+  fontWeight: FontWeight.w700,
+  height: 1.5,
+  color: AppColors.textPrimary,
 );
+
+const _helper = TextStyle(
+  fontSize: 13,
+  color: AppColors.textSecondary,
+  height: 1.5,
+);
+
+class _MatchingStatusHeader extends StatelessWidget {
+  const _MatchingStatusHeader({required this.title, required this.onBack});
+
+  final String? title;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return ColoredBox(
+      color: AppColors.surface,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          topInset + 12,
+          24,
+          title == null ? 24 : 18,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: onBack,
+                child: const Padding(
+                  padding: EdgeInsets.only(right: 12, top: 2, bottom: 2),
+                  child: Text(
+                    '‹',
+                    style: TextStyle(
+                      fontSize: 28,
+                      height: 32 / 28,
+                      color: Color(0xFF494454),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (title case final text?) ...[
+              const SizedBox(height: 14),
+              Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 27,
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeTabPill extends StatelessWidget {
+  const _ModeTabPill({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => FigmaCard(
+    elevated: false,
+    color: AppColors.lavenderTag,
+    borderColor: selected ? AppColors.borderLavender : Colors.transparent,
+    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+    radius: selected ? 15.5 : 14.5,
+    onTap: onTap,
+    child: Center(
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 13,
+          height: 17 / 13,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+          color: AppColors.textSecondary,
+        ),
+      ),
+    ),
+  );
+}
+
+class _KeywordChip extends StatelessWidget {
+  const _KeywordChip({required this.label, required this.onRemove});
+
+  final String label;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => FigmaCard(
+    elevated: false,
+    color: AppColors.lavenderTag,
+    borderColor: AppColors.borderLavender,
+    radius: AppRadii.control,
+    padding: EdgeInsets.zero,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              height: 1.5,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+        Tooltip(
+          message: '$label 삭제',
+          child: InkWell(
+            onTap: onRemove,
+            child: const Padding(
+              padding: EdgeInsets.fromLTRB(2, 5, 10, 5),
+              child: Text(
+                '✕',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ScoreOptionButton extends StatelessWidget {
+  const _ScoreOptionButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => FigmaCard(
+    elevated: false,
+    onTap: onTap,
+    color: selected ? const Color(0xFFE6E6E6) : AppColors.surface,
+    borderColor: selected ? const Color(0xFF696969) : AppColors.border,
+    radius: selected ? AppRadii.badge : AppRadii.control,
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+    child: Text(
+      '${selected ? '●' : '○'} $label',
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+        height: 1.5,
+        color: AppColors.textPrimary,
+      ),
+    ),
+  );
+}
+
+class _FigmaRangeThumbShape extends RangeSliderThumbShape {
+  const _FigmaRangeThumbShape();
+
+  static const double _radius = 11;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
+      const Size.fromRadius(_radius);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    bool? isOnTop,
+    required SliderThemeData sliderTheme,
+    TextDirection? textDirection,
+    Thumb? thumb,
+    bool? isPressed,
+  }) {
+    final canvas = context.canvas;
+    canvas.drawCircle(center, _radius, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      center,
+      _radius - 1,
+      Paint()
+        ..color = AppColors.borderDark
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+}
 
 class _RolePicker extends StatefulWidget {
   const _RolePicker({required this.multiple, required this.selected});
@@ -1124,28 +1864,60 @@ class _RolePickerState extends State<_RolePicker> {
               for (final category in AppConfig.roleCategories.keys)
                 Padding(
                   padding: const EdgeInsets.only(right: 6),
-                  child: FigmaTagPill(
-                    label: category,
-                    selected: category == _category,
+                  child: FigmaCard(
+                    elevated: false,
                     onTap: () => setState(() => _category = category),
+                    color: category == _category
+                        ? AppColors.primaryDark
+                        : AppColors.surfaceMuted,
+                    borderColor: Colors.transparent,
+                    radius: category == _category ? 16 : 15,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      category,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        fontWeight: category == _category
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                        color: category == _category
+                            ? Colors.white
+                            : const Color(0xFF4D4D4D),
+                      ),
+                    ),
                   ),
                 ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        Text('$_category · ${roles.length}개 역할', style: _label),
-        const SizedBox(height: 6),
-        for (final role in roles)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(role),
-            trailing: Icon(
-              _selected.contains(role)
-                  ? Icons.check_circle_outline
-                  : Icons.radio_button_off,
-              size: 18,
-            ),
+        const SizedBox(height: 16),
+        Text(
+          _category,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            height: 1.5,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${roles.length}개 역할 · ${widget.multiple ? '여러 개 선택할 수 있어요' : '1개 선택해 주세요'}',
+          style: const TextStyle(
+            fontSize: 11,
+            height: 1.5,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final role in roles) ...[
+          _RoleCardTile(
+            role: role,
+            selected: _selected.contains(role),
             onTap: () => setState(() {
               if (widget.multiple) {
                 if (!_selected.remove(role) && _selected.length < 20) {
@@ -1158,17 +1930,32 @@ class _RolePickerState extends State<_RolePicker> {
               }
             }),
           ),
-        const SizedBox(height: 10),
-        FigmaMutedBox(
-          child: Text(
-            _selected.isEmpty
-                ? '선택한 역할이 없어요'
-                : '선택한 역할 · ${_selected.join(', ')}',
-            style: _helper,
+          const SizedBox(height: 6),
+        ],
+        const SizedBox(height: 12),
+        Text(
+          widget.multiple
+              ? '추가할 역할 · ${_selected.length}개'
+              : '선택한 역할',
+          style: const TextStyle(
+            fontSize: 11,
+            height: 17 / 11,
+            color: AppColors.textSecondary,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 2),
+        Text(
+          _selected.isEmpty ? '선택한 역할이 없어요' : _selected.join(', '),
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            height: 21 / 14,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 12),
         FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 53)),
           onPressed: widget.multiple || _selected.isNotEmpty
               ? () => Navigator.pop(context, _selected)
               : null,
@@ -1179,8 +1966,146 @@ class _RolePickerState extends State<_RolePicker> {
   }
 }
 
+class _RoleCardTile extends StatelessWidget {
+  const _RoleCardTile({
+    required this.role,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String role;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadii.control),
+      side: BorderSide(
+        color: selected ? AppColors.borderLavender : AppColors.border,
+        width: selected ? 1.5 : 1,
+      ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            SvgPicture.asset(
+              selected
+                  ? 'assets/icons/checkbox_checked_filled.svg'
+                  : 'assets/icons/checkbox_unchecked.svg',
+              width: 20,
+              height: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                role,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _RegionGridPicker extends StatefulWidget {
+  const _RegionGridPicker({required this.selection});
+
+  final Set<String> selection;
+
+  @override
+  State<_RegionGridPicker> createState() => _RegionGridPickerState();
+}
+
+class _RegionGridPickerState extends State<_RegionGridPicker> {
+  late final _chosen = {...widget.selection};
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final tileWidth = (constraints.maxWidth - 16) / 3;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final region in AppConfig.koreanRegions)
+                SizedBox(
+                  width: tileWidth,
+                  height: 44,
+                  child: FigmaCard(
+                    elevated: false,
+                    radius: AppRadii.badge,
+                    color: _chosen.contains(region)
+                        ? AppColors.lavenderTag
+                        : AppColors.surfaceMuted,
+                    borderColor: _chosen.contains(region)
+                        ? AppColors.primary
+                        : AppColors.borderControl,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    onTap: () => setState(() {
+                      if (!_chosen.remove(region)) {
+                        _chosen.add(region);
+                      }
+                    }),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        region,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: _chosen.contains(region)
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 12),
+      FigmaCard(
+        elevated: false,
+        radius: AppRadii.badge,
+        color: AppColors.surfaceMuted,
+        borderColor: AppColors.borderControl,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        onTap: () => setState(_chosen.clear),
+        child: const Text(
+          '선택 초기화',
+          style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+        ),
+      ),
+      const SizedBox(height: 12),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _chosen),
+        child: const Text('적용하기'),
+      ),
+    ],
+  );
+}
+
 class _KeywordInput extends StatefulWidget {
   const _KeywordInput();
+
   @override
   State<_KeywordInput> createState() => _KeywordInputState();
 }
@@ -1199,6 +2124,7 @@ class _KeywordInputState extends State<_KeywordInput> {
         onChanged: (text) => setState(() => _value = text),
         onSubmitted: (text) => Navigator.pop(context, text),
       ),
+      const SizedBox(height: 8),
       FilledButton(
         onPressed: _value.trim().isEmpty
             ? null
@@ -1242,56 +2168,143 @@ class _ConditionPickerState extends State<_ConditionPicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
+        Row(
           children: [
-            FigmaTagPill(
-              label: widget.clearLabel,
-              selected: _chosen.isEmpty,
-              onTap: () => setState(_chosen.clear),
-            ),
-            if (widget.quickChoice case final option?)
-              FigmaTagPill(
-                label: option,
-                selected: _chosen.contains(option),
-                onTap: () => setState(
-                  () => _chosen
-                    ..clear()
-                    ..add(option),
+            Expanded(
+              child: FigmaCard(
+                elevated: false,
+                radius: AppRadii.badge,
+                color: _chosen.isEmpty
+                    ? AppColors.lavenderTag
+                    : AppColors.surfaceMuted,
+                borderColor: _chosen.isEmpty
+                    ? AppColors.primary
+                    : AppColors.borderControl,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
+                onTap: () => setState(_chosen.clear),
+                child: Text(
+                  widget.clearLabel,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: _chosen.isEmpty
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
+            ),
+            if (widget.quickChoice case final option?) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: FigmaCard(
+                  elevated: false,
+                  radius: AppRadii.badge,
+                  color: _chosen.contains(option)
+                      ? AppColors.lavenderTag
+                      : AppColors.surfaceMuted,
+                  borderColor: _chosen.contains(option)
+                      ? AppColors.primary
+                      : AppColors.borderControl,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 11,
+                  ),
+                  onTap: () => setState(
+                    () => _chosen
+                      ..clear()
+                      ..add(option),
+                  ),
+                  child: Text(
+                    option,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: _chosen.contains(option)
+                          ? FontWeight.w700
+                          : FontWeight.w400,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         if (widget.searchHint case final hint?) ...[
           TextField(
             decoration: InputDecoration(
               hintText: hint,
-              prefixIcon: const Icon(Icons.search),
+              fillColor: AppColors.surfaceMuted,
+              prefixIcon: Padding(
+                padding: const EdgeInsets.all(12),
+                child: SvgPicture.asset(
+                  'assets/icons/search_icon.svg',
+                  width: 18,
+                  height: 18,
+                ),
+              ),
             ),
             onChanged: (value) =>
                 setState(() => _query = value.trim().toLowerCase()),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
         ],
-        if (matches.isEmpty) const FigmaMutedBox(child: Text('검색 결과가 없어요')),
+        if (matches.isEmpty)
+          const FigmaMutedBox(
+            child: Text('검색 결과가 없어요', style: _helper),
+          ),
         for (final option in matches.take(widget.searchHint == null ? 20 : 30))
-          CheckboxListTile(
-            title: Text(option),
-            contentPadding: EdgeInsets.zero,
-            value: _chosen.contains(option),
-            controlAffinity: ListTileControlAffinity.leading,
-            onChanged: (selected) => setState(() {
-              if (widget.single) _chosen.clear();
-              if (selected == true && _chosen.length < 20) {
-                if (widget.quickChoice != null) {
-                  _chosen.remove(widget.quickChoice);
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: FigmaCard(
+              elevated: false,
+              radius: AppRadii.badge,
+              color: _chosen.contains(option)
+                  ? AppColors.lavenderTag
+                  : AppColors.surfaceMuted,
+              borderColor: _chosen.contains(option)
+                  ? AppColors.primary
+                  : AppColors.borderControl,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              onTap: () => setState(() {
+                final selected = !_chosen.contains(option);
+                if (widget.single) _chosen.clear();
+                if (selected && _chosen.length < 20) {
+                  if (widget.quickChoice != null) {
+                    _chosen.remove(widget.quickChoice);
+                  }
+                  _chosen.add(option);
+                } else {
+                  _chosen.remove(option);
                 }
-                _chosen.add(option);
-              } else {
-                _chosen.remove(option);
-              }
-            }),
+              }),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      option,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: _chosen.contains(option)
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  if (_chosen.contains(option))
+                    SvgPicture.asset(
+                      'assets/icons/checkbox_checked_filled.svg',
+                      width: 18,
+                      height: 18,
+                    ),
+                ],
+              ),
+            ),
           ),
         const SizedBox(height: 8),
         FilledButton(
@@ -1301,33 +2314,4 @@ class _ConditionPickerState extends State<_ConditionPicker> {
       ],
     );
   }
-}
-
-class _StatusHeadline extends StatelessWidget {
-  const _StatusHeadline({
-    required this.icon,
-    required this.title,
-    required this.body,
-  });
-
-  final IconData icon;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) => FigmaMutedBox(
-    child: Column(
-      children: [
-        Icon(icon, size: 34),
-        const SizedBox(height: 12),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        Text(body, textAlign: TextAlign.center, style: _helper),
-      ],
-    ),
-  );
 }

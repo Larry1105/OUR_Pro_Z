@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
@@ -44,13 +45,12 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const _blue = Color(0xFF2563EB);
-  static const _tabs = [
-    ('홈', Icons.home_outlined),
-    ('매칭', Icons.people_outline),
-    ('커뮤니티', Icons.chat_outlined),
-    ('캘린더', Icons.event_available_outlined),
-    ('마이페이지', Icons.person_outline),
+  static const _tabItems = [
+    ('홈', 'assets/icons/tab_home_active.svg'),
+    ('매칭', 'assets/icons/tab_matching_active.svg'),
+    ('커뮤니티', 'assets/icons/tab_community_active.svg'),
+    ('캘린더', 'assets/icons/tab_calendar_active.svg'),
+    ('마이페이지', 'assets/icons/tab_mypage_active.svg'),
   ];
 
   static const _steps = [
@@ -251,187 +251,303 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (_step > _steps.length) return _projectExperienceStep();
     final (tab, label, title, description) = _steps[_step];
     final isLastStep = _step == _steps.length - 1;
+    final padding = MediaQuery.paddingOf(context);
+    final topInset = padding.top;
+    final bottomInset = padding.bottom;
+
     return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final compact = constraints.maxHeight < 620;
-            final targetTop = compact
-                ? 70.0
-                : _step == 0
-                ? 98.0
-                : 128.0;
-            final targetHeight = _step == 0
-                ? 166.0
-                : compact
-                ? 132.0
-                : 148.0;
-            return Stack(
-              children: [
-                Positioned.fill(
-                  child: ExcludeSemantics(
-                    child: Column(
-                      children: [
-                        FigmaTabHeader(
-                          title: _previewTitle,
-                          trailing: _step == 0
-                              ? const Icon(Icons.notifications_none_outlined)
-                              : null,
+      backgroundColor: AppColors.background,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxHeight < 680;
+          final targetTop = topInset + (compact ? 56.0 : 87.0);
+          final targetHeight = _step == 0
+              ? (compact ? 166.0 : 176.0)
+              : (compact ? 136.0 : 154.0);
+          final barHorizontalInset = 12.0;
+          final slotWidth =
+              (constraints.maxWidth - barHorizontalInset * 2) / 5;
+          final tabBarBottom =
+              bottomInset + IosChromeMetrics.glassTabBarBottomGap;
+
+          return Stack(
+            children: [
+              // 1. Underlying iOS Glass screen preview
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: Column(
+                    children: [
+                      _previewHeader(),
+                      Expanded(
+                        child: ListView(
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            12,
+                            20,
+                            IosChromeMetrics.glassTabBarClearance + bottomInset,
+                          ),
+                          children: _previewBody(),
                         ),
-                        Expanded(
-                          child: ListView(
-                            physics: const NeverScrollableScrollPhysics(),
-                            padding: EdgeInsets.fromLTRB(
-                              21,
-                              targetTop + targetHeight - 52,
-                              21,
-                              14,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: ExcludeSemantics(
+                  child: IosGlassTabBar(
+                    selectedIndex: tab,
+                    onSelectTab: (_) {},
+                  ),
+                ),
+              ),
+
+              // 2. Dark tutorial scrim (#12141a99)
+              const Positioned.fill(
+                child: ColoredBox(color: Color(0x9912141A)),
+              ),
+
+              // 3. Top-right dark pill "건너뛰기" (#12141aa6, 88×36, rounded-18)
+              if (!isLastStep)
+                Positioned(
+                  top: topInset + 7,
+                  right: 28,
+                  child: SizedBox(
+                    width: 88,
+                    height: 36,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xA612141A),
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(88, 36),
+                        padding: EdgeInsets.zero,
+                        shape: const StadiumBorder(),
+                        textStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          height: 18 / 12,
+                        ),
+                      ),
+                      onPressed: () => _setStep(_steps.length),
+                      child: const Text('건너뛰기'),
+                    ),
+                  ),
+                ),
+
+              // 4. Spotlight highlighted card (bg-white, border-2 #E3E0EB, rounded-21)
+              Positioned(
+                top: targetTop,
+                left: 15,
+                right: 15,
+                height: targetHeight,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    border: Border.all(color: AppColors.border, width: 2),
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                  ),
+                  child: ExcludeSemantics(child: _target(compact: compact)),
+                ),
+              ),
+
+              // 5. White pointer diamond + floating tooltip card
+              Positioned(
+                top: targetTop + targetHeight + 2,
+                left: 24,
+                right: 24,
+                bottom: tabBarBottom + IosChromeMetrics.glassTabBarHeight + 8,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Transform.translate(
+                          offset: const Offset(0, 6),
+                          child: Transform.rotate(
+                            angle: math.pi / 4,
+                            child: const ColoredBox(
+                              color: AppColors.surface,
+                              child: SizedBox.square(dimension: 12),
                             ),
-                            children: _previewRows(),
                           ),
                         ),
-                        _navigation(tab),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(AppRadii.card),
+                            boxShadow: AppShadows.card,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                '${_step + 1} / 8  ·  $label',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  height: 18 / 12,
+                                  color: AppColors.onboardingAccent,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  height: 27 / 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                description,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 20 / 13,
+                                  color: Color(0xFF666B75),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  if (_step > 0) ...[
+                                    TextButton(
+                                      style: TextButton.styleFrom(
+                                        foregroundColor:
+                                            AppColors.textSecondary,
+                                        minimumSize: const Size(52, 38),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                      ),
+                                      onPressed: () => _setStep(_step - 1),
+                                      child: const Text('이전'),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  Expanded(
+                                    child: FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.primary,
+                                        foregroundColor: Colors.white,
+                                        minimumSize: const Size(0, 38),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 9,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.button,
+                                          ),
+                                        ),
+                                        textStyle: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          height: 20 / 13,
+                                        ),
+                                      ),
+                                      onPressed: () => _setStep(_step + 1),
+                                      child: Text(isLastStep ? '시작하기' : '다음'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
-                const Positioned.fill(
-                  child: ColoredBox(color: Color(0x880A0D11)),
-                ),
-                if (!isLastStep)
-                  Align(
-                    alignment: Alignment.topRight,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(0, 11, 29, 0),
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF313438),
-                          minimumSize: const Size(88, 36),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          shape: const StadiumBorder(),
-                          textStyle: const TextStyle(fontSize: 12),
-                        ),
-                        onPressed: () => _setStep(_steps.length),
-                        child: const Text('건너뛰기'),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  top: targetTop,
-                  left: 13,
-                  right: 13,
-                  height: targetHeight,
+              ),
+
+              // 6. Highlighted active tab pill above scrim ("현재 탭 · ...")
+              Positioned(
+                bottom: tabBarBottom + 6,
+                left: barHorizontalInset + slotWidth * tab,
+                width: slotWidth,
+                height: 54,
+                child: ExcludeSemantics(
                   child: Container(
-                    padding: const EdgeInsets.all(5),
+                    padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: Border.all(color: _blue, width: 2),
-                      borderRadius: BorderRadius.circular(14),
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(AppRadii.control),
                     ),
-                    child: ExcludeSemantics(child: _target()),
-                  ),
-                ),
-                Positioned(
-                  top: targetTop + targetHeight + 6,
-                  left: 23,
-                  right: 23,
-                  bottom: 56,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          Transform.rotate(
-                            angle: 0.785398,
-                            child: const ColoredBox(
-                              color: Colors.white,
-                              child: SizedBox.square(dimension: 12),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SvgPicture.asset(
+                          _tabItems[tab].$2,
+                          width: 24,
+                          height: 24,
+                          colorFilter: const ColorFilter.mode(
+                            AppColors.textPrimary,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Flexible(
+                          child: Text(
+                            _tabItems[tab].$1,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              height: 15 / 10,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
                             ),
                           ),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  '${_step + 1} / 8 · $label',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: _blue,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  title,
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  description,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xFF596171),
-                                    height: 1.45,
-                                  ),
-                                ),
-                                const SizedBox(height: 9),
-                                Row(
-                                  children: [
-                                    if (_step > 0) ...[
-                                      TextButton(
-                                        onPressed: () => _setStep(_step - 1),
-                                        child: const Text('이전'),
-                                      ),
-                                      const SizedBox(width: 8),
-                                    ],
-                                    Expanded(
-                                      child: FilledButton(
-                                        style: FilledButton.styleFrom(
-                                          minimumSize: const Size(0, 38),
-                                        ),
-                                        onPressed: () => _setStep(_step + 1),
-                                        child: Text(isLastStep ? '시작하기' : '다음'),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                Positioned(
-                  bottom: 9,
-                  left: 13 + ((constraints.maxWidth - 26) / 5) * tab,
-                  width: (constraints.maxWidth - 26) / 5,
-                  height: 51,
-                  child: ExcludeSemantics(child: _tab(tab, selected: true)),
-                ),
-              ],
-            );
-          },
-        ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  String get _previewTitle => switch (_step) {
-    2 || 3 => '←  캠퍼스 서비스 팀',
-    5 => '일정·할 일',
-    _ => _steps[_step].$2,
-  };
+  Widget _previewHeader() {
+    if (_step == 2 || _step == 3) {
+      return const FigmaSubPageHeader(
+        title: '캠퍼스 서비스 팀',
+        subtitle: '수락까지 23:12 남음 · 참여 의사 확인',
+      );
+    }
+    return FigmaTabHeader(
+      title: switch (_step) {
+        0 => '홈',
+        1 => '매칭',
+        4 => '커뮤니티',
+        5 => '캘린더',
+        _ => '마이페이지',
+      },
+      subtitle: _step == 1 ? '프로젝트에 필요한 역할과 조건을 골라주세요.' : null,
+      trailing: _step == 0
+          ? const Text(
+              '알림  2',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            )
+          : null,
+    );
+  }
 
   Widget _invitation() {
     final score = widget.appState?.me?.personalScore;
@@ -439,6 +555,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       label: '',
       title: '자기소개 작성 안내',
       onBack: () => _setStep(_steps.length - 1),
+      bodyGap: 16,
       action: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -464,24 +581,48 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ],
       ),
       children: [
-        FigmaMutedBox(
+        FigmaCard(
+          padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
                 '자기소개 작성으로 가입 경험치를 받아 보세요',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  height: 1.45,
+                  color: AppColors.textPrimary,
+                ),
               ),
               const SizedBox(height: 8),
               const Text(
                 '처음 작성하는 자기소개가 500자 이상이면 가입 가점 +5점을 받을 수 있어요.\n지금 작성하지 않아도 매칭은 진행할 수 있고, 이후 포트폴리오 갱신으로 만회할 수 있어요.',
-                style: authHelperStyle,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: AppColors.textSecondary,
+                ),
               ),
               if (score != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  '현재 경험치 ${score.toStringAsFixed(0)} / 100',
-                  style: authLabelStyle,
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.lavenderTag,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  child: Text(
+                    '현재 경험치 ${score.toStringAsFixed(0)} / 100',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.accent,
+                    ),
+                  ),
                 ),
               ],
             ],
@@ -501,7 +642,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       label: '가입 선택 단계',
       title: '프로젝트 경험을\n등록해 볼까요?',
       onBack: () => _setStep(_steps.length),
-      bodyGap: 24,
+      bodyGap: 20,
       action: FilledButton(
         key: const Key('onboarding-complete-button'),
         onPressed: _completing || _savingProject ? null : _finish,
@@ -510,13 +651,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       ),
       children: [
-        FigmaMutedBox(
+        FigmaCard(
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 '현재 경험치 ${currentScore.toStringAsFixed(0)} / 100 · 가입 경험 +${onbProjectBonus.toStringAsFixed(0)} / 10점',
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
               ),
               const SizedBox(height: 6),
               const Text(
@@ -549,11 +695,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         if (_projectError != null) ...[
           const SizedBox(height: 8),
-          Text(_projectError!, style: authLabelStyle),
+          Text(
+            _projectError!,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.danger,
+            ),
+          ),
         ],
         if (_projectNotice != null) ...[
           const SizedBox(height: 8),
-          Text(_projectNotice!, style: authLabelStyle),
+          Text(
+            _projectNotice!,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.accent,
+            ),
+          ),
         ],
         const SizedBox(height: 10),
         OutlinedButton(
@@ -564,36 +724,63 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         if (_addedProjects.isNotEmpty) ...[
           const SizedBox(height: 14),
           Text('이번에 등록한 경험 (${_addedProjects.length}건)', style: authLabelStyle),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           for (final title in _addedProjects)
             Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: FigmaMutedBox(child: Text('✓ $title')),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FigmaCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                radius: AppRadii.control,
+                elevated: false,
+                child: Text(
+                  '✓ $title',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
             ),
         ],
       ],
     );
   }
 
-  Widget _target() {
+  Widget _target({bool compact = false}) {
     if (_step == 0) {
-      return FigmaMutedBox(
-        bordered: true,
-        padding: const EdgeInsets.fromLTRB(17, 14, 17, 6),
+      return Container(
+        padding: EdgeInsets.fromLTRB(18, compact ? 10 : 14, 18, compact ? 10 : 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: const LinearGradient(
+            begin: Alignment(-0.85, -0.75),
+            end: Alignment(0.85, 0.85),
+            colors: [Color(0xFF625898), Color(0xFF8074B8)],
+          ),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               '${widget.displayName ?? widget.appState?.me?.name ?? '모으는사람'}님, 반가워요',
-              style: authHelperStyle,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 18 / 12,
+                color: Color(0xFFF4F1FF),
+              ),
             ),
-            const SizedBox(height: 6),
-            const Text(
+            const SizedBox(height: 4),
+            Text(
               '첫 프로젝트를 함께할\n팀원을 만나보세요',
               style: TextStyle(
-                fontSize: 23,
-                fontWeight: FontWeight.w800,
-                height: 1.4,
+                fontSize: compact ? 20 : 22,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+                color: Colors.white,
               ),
             ),
             const Spacer(),
@@ -602,74 +789,193 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       );
     }
+
     final (title, body, action) = switch (_step) {
       1 => (
-        '어떤 팀원과 함께할까요?',
-        '프로젝트 키워드\n어떤 프로젝트를 할지 키워드로 골라 주세요.',
+        '팀원 조건',
+        '프로젝트 키워드 · 어떤 프로젝트를 할지 키워드로 골라 주세요.',
         '모바일 앱 · UX/UI · 사회 문제 해결',
       ),
-      2 => ('캠퍼스메이커', '한양대학교 · 3학년 · 개발\n웹 서비스 프로젝트 2회 참여', '프로필 →'),
+      2 => ('캠퍼스메이커', '한양대학교 · 3학년 · UI/UX 디자이너\n추천 이유 · 우리 팀에 없는 UI 디자인', '프로필 →'),
       3 => ('참여 의사 확인', '서로의 프로필을 확인해 주세요.\n수락은 24시간 이내에 가능해요.', '함께하기'),
       4 => ('앱 서비스 기획자 한 분 구해요', '캠퍼스 생활 앱을 같이 만들고 있어요.', '한양대 · 10분 전 · 댓글 3'),
-      5 => ('조건별 공모전', '공모분야', '기획/아이디어 · 디자인/순수미술/공연'),
-      6 => ('스펙·포트폴리오', '자격증·활동 이력', '자격증 등록 →'),
-      _ => ('스펙·포트폴리오', '자기소개서', '자기소개 작성하기 →'),
+      5 => ('대학생 서비스 아이디어 공모전', '2026년 11월 22일 · D-7', '내 캘린더에 추가 +'),
+      6 => ('나의 기록과 관리', '자격증 · 활동 이력', '자격증 등록 →'),
+      _ => ('자기소개서 분석', '강점 역할: 서비스 기획 · 사용자 조사', '자기소개 작성하기 →'),
     };
-    return FigmaCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           Text(
             title,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
           ),
-          Text(body, style: authHelperStyle),
+          Text(
+            body,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: authHelperStyle,
+          ),
           if (_step == 3)
             _PreviewButton(label: action)
+          else if (_step == 1)
+            const Wrap(
+              spacing: 6,
+              children: [
+                FigmaTagPill(label: '모바일 앱'),
+                FigmaTagPill(label: 'UX/UI'),
+                FigmaTagPill(label: '사회 문제 해결'),
+              ],
+            )
           else
-            Text(action, style: authLabelStyle),
+            Text(
+              action,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.accent,
+              ),
+            ),
         ],
       ),
     );
   }
 
-  List<Widget> _previewRows() {
+  List<Widget> _previewBody() {
+    if (_step == 0) {
+      return [
+        // Hero placeholder behind spotlight
+        Container(
+          height: 158,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(23),
+            gradient: const LinearGradient(
+              begin: Alignment(-0.85, -0.75),
+              end: Alignment(0.85, 0.85),
+              colors: [Color(0xFF625898), Color(0xFF8074B8)],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        const FigmaCard(
+          padding: EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '나의 팀 채팅',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Text('1개', style: authHelperStyle),
+                ],
+              ),
+              SizedBox(height: 6),
+              Text(
+                '캠퍼스 서비스 팀  ·  새 메시지 2개  →',
+                style: TextStyle(fontSize: 12, color: AppColors.accent),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        const Row(
+          children: [
+            Expanded(
+              child: Text(
+                '관심 공모전 · 프로젝트 아이디어',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            Text(
+              '아이디어 보기 →',
+              style: TextStyle(fontSize: 12, color: AppColors.accent),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        const _HomePreviewIdeaCard(
+          title: '캠퍼스 생활 서비스 만들기',
+          subtitle: '서비스 기획부터 화면 설계까지 함께해요.',
+          tags: ['기획', '디자인', '대학생활'],
+        ),
+        const SizedBox(height: 14),
+        const _HomePreviewIdeaCard(
+          title: '대학생 서비스 아이디어 공모전',
+          subtitle: '대학생활의 문제를 해결할 아이디어를 제안해요.',
+          tags: ['기획', '개발', '공모전'],
+        ),
+      ];
+    }
+
     final rows = switch (_step) {
-      0 => [
-        ('나의 팀 채팅', '캠퍼스 서비스 팀 · 새 메시지 2개 →'),
-        ('추천 프로젝트', '캠퍼스 생활 서비스 만들기\n서비스 기획부터 화면 설계까지 함께해요.'),
-        ('대학생 서비스 아이디어 공모전', '대학생활의 문제를 해결할 아이디어를 제안해요.'),
+      1 => [
+        ('지역', '지역 무관'),
+        ('대학 범위', '같은 대학만'),
+        ('학년', '무관'),
       ],
-      1 => [('지역', '지역 무관'), ('대학 범위', '같은 대학만'), ('학년', '무관')],
       2 || 3 => [
-        ('11월 22일 일요일', '안녕하세요! 이번 프로젝트에서 어떤 역할을 맡고 싶으신가요?'),
+        ('캠퍼스메이커', '안녕하세요! 이번 프로젝트에서 어떤 역할을 맡고 싶으신가요?'),
         ('오후 2:12 · 읽음', '서비스 기획과 사용자 조사를 함께하고 싶어요!'),
         ('메시지 입력', '보내기'),
       ],
       4 => [
-        ('팀원 모집 게시판', '최신순 ↓'),
+        ('앱 서비스 기획자 한 분 구해요', '캠퍼스 생활 앱을 같이 만들고 있어요.'),
         ('공모전 함께 나갈 디자이너 모집', '기획 1명, 개발 1명이 함께하고 있어요.'),
         ('이번 학기 사이드 프로젝트 하실 분', '작은 프로젝트부터 완성해 보고 싶어요.'),
       ],
       5 => [
         ('2026년 11월', '일     월     화     수     목     금     토'),
-        ('대학생 서비스 아이디어 공모전', '활동 분야와 모집 조건 확인하기 →'),
+        ('11월 22일 · 대학생 서비스 아이디어 공모전', '내 캘린더에 추가 +'),
       ],
       _ => [
-        ('진행 중 프로젝트', '캠퍼스 생활 서비스 만들기'),
-        ('나의 기록과 관리', '자격증·활동 이력\n프로젝트 진행 기록 · 팀원 평가'),
+        ('진행 중 프로젝트', '캠퍼스 생활 서비스 만들기 · 기획 단계 · 팀원 3명'),
+        ('나의 기록과 관리', '자기소개서 · 활동 이력\n자격증\n프로젝트 진행 기록 · 팀원 평가'),
       ],
     };
+
     return [
+      const SizedBox(height: 160),
       for (final (title, body) in rows) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         FigmaCard(
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
               const SizedBox(height: 6),
               Text(body, style: authHelperStyle),
             ],
@@ -678,47 +984,46 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ],
     ];
   }
+}
 
-  Widget _navigation(int active) => DecoratedBox(
-    decoration: const BoxDecoration(
-      border: Border(top: BorderSide(color: AppColors.border)),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(13, 9, 13, 9),
-      child: Row(
+class _HomePreviewIdeaCard extends StatelessWidget {
+  const _HomePreviewIdeaCard({
+    required this.title,
+    required this.subtitle,
+    required this.tags,
+  });
+
+  final String title;
+  final String subtitle;
+  final List<String> tags;
+
+  @override
+  Widget build(BuildContext context) {
+    return FigmaCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (var i = 0; i < _tabs.length; i++)
-            Expanded(
-              child: SizedBox(
-                height: 51,
-                child: _tab(i, selected: active == i),
-              ),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
             ),
+          ),
+          const SizedBox(height: 6),
+          Text(subtitle, style: authHelperStyle),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [for (final tag in tags) FigmaTagPill(label: tag)],
+          ),
         ],
       ),
-    ),
-  );
-
-  Widget _tab(int index, {required bool selected}) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: selected ? AppColors.surface : Colors.transparent,
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(_tabs[index].$2, size: 22, color: AppColors.textPrimary),
-        const SizedBox(height: 3),
-        Text(
-          _tabs[index].$1,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-          ),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }
 
 class _PreviewButton extends StatelessWidget {
@@ -732,12 +1037,12 @@ class _PreviewButton extends StatelessWidget {
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: AppColors.primary,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadii.button),
     ),
     child: Text(
       label,
       style: const TextStyle(
-        color: Colors.white,
+        color: Color(0xFFF4F1FF),
         fontSize: 13,
         fontWeight: FontWeight.w700,
       ),
@@ -790,7 +1095,7 @@ class _IntroductionScreenState extends State<IntroductionScreen> {
       label: '',
       title: '자기소개 작성',
       onBack: () => Navigator.pop(context),
-      bodyGap: 28,
+      bodyGap: 16,
       action: FilledButton(
         key: const Key('intro-save-button'),
         onPressed: _saving || trimmedLength == 0 ? null : _save,
@@ -801,9 +1106,15 @@ class _IntroductionScreenState extends State<IntroductionScreen> {
           trimmedLength >= 500
               ? '✓ $trimmedLength자 작성 · 500자 이상 가입 가점(+5점) 기준 충족'
               : '$trimmedLength자 작성 · 500자 이상까지 $remaining자 남았어요',
-          style: authLabelStyle,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: trimmedLength >= 500
+                ? AppColors.accent
+                : AppColors.textSecondary,
+          ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         TextField(
           key: const Key('intro-bio-field'),
           controller: _bio,
@@ -812,6 +1123,8 @@ class _IntroductionScreenState extends State<IntroductionScreen> {
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             hintText: '관심 분야와 함께하고 싶은 프로젝트를 소개해 주세요.',
+            filled: true,
+            fillColor: AppColors.surface,
           ),
         ),
       ],

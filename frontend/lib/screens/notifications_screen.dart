@@ -2,11 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/api_models.dart';
 import '../models/demo_models.dart';
-import 'community_screen.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'community_screen.dart';
 import 'onboarding_screen.dart';
 import 'proposal_screen.dart';
 import 'teams_screen.dart';
@@ -52,14 +52,6 @@ class _ReadNotifications extends ChangeNotifier {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   static const _filters = ['전체', '매칭', '커뮤니티'];
-  static const _icons = [
-    Icons.home_outlined,
-    Icons.people_outline,
-    Icons.chat_outlined,
-    Icons.event_available_outlined,
-    Icons.person_outline,
-  ];
-  static const _tabs = ['홈', '매칭', '커뮤니티', '캘린더', '마이페이지'];
   int _filter = 0;
   String? _error;
 
@@ -195,130 +187,117 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 title: item.title,
                 body: item.body,
                 metadata:
-                    '${item.category == 'COMMUNITY' ? '커뮤니티' : '매칭'} · ${item.timeLabel}',
+                    '${item.category == 'COMMUNITY' ? '커뮤니티' : '매칭'}  ·  ${item.timeLabel}',
                 unread: !item.isRead,
                 onTap: () => _openLocal(item),
               ),
             ),
       ];
 
+      final hasTabBar = widget.onSelectTab != null;
+      final bottomPadding = hasTabBar
+          ? MediaQuery.paddingOf(context).bottom +
+                IosChromeMetrics.glassTabBarClearance
+          : MediaQuery.paddingOf(context).bottom + 20;
+
       return Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              FigmaSubPageHeader(
-                title: '알림',
-                trailing: TextButton(
-                  onPressed: () {
-                    _read.mark(server.map((item) => item.notificationId));
-                    _demo.markAllLocalNotificationsRead();
-                  },
-                  child: const Text('모두 읽음', style: _muted),
-                ),
-              ),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: _refresh,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 36, 20, 16),
-                    children: [
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final (index, label) in _filters.indexed)
-                            _Filter(
-                              label: label,
-                              active: index == _filter,
-                              onTap: () => setState(() => _filter = index),
-                            ),
-                        ],
+        backgroundColor: AppColors.background,
+        body: Stack(
+          children: [
+            Column(
+              children: [
+                FigmaSubPageHeader(
+                  title: '알림',
+                  trailing: TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.textSecondary,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
                       ),
-                      const SizedBox(height: 14),
-                      if (_error != null)
-                        ErrorBanner(
-                          message: _error!,
-                          onDismiss: () => setState(() => _error = null),
-                        ),
-                      for (final isToday in [true, false])
-                        if (cards.any((card) => card.$1 == isToday)) ...[
-                          Text(
-                            isToday ? '오늘' : '이전 알림',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          for (final card in cards.where(
-                            (card) => card.$1 == isToday,
-                          )) ...[card.$2, const SizedBox(height: 14)],
-                        ],
-                      if (cards.isEmpty)
-                        const FigmaMutedBox(child: Text('도착한 알림이 없어요.'))
-                      else
-                        const Text(
-                          '알림 받을 분야와 관심사는 마이페이지 › 설정에서 바꿀 수 있어요.',
-                          style: _muted,
-                        ),
-                    ],
+                    ),
+                    onPressed: () {
+                      _read.mark(server.map((item) => item.notificationId));
+                      _demo.markAllLocalNotificationsRead();
+                    },
+                    child: const Text('모두 읽음'),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        bottomNavigationBar: widget.onSelectTab == null
-            ? null
-            : SafeArea(
-                top: false,
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    border: Border(top: BorderSide(color: AppColors.border)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-                    child: Row(
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(20, 12, 20, bottomPadding),
                       children: [
-                        for (final (index, label) in _tabs.indexed)
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => _selectTab(index),
-                              child: Container(
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: index == 0
-                                      ? AppColors.surfaceSelected
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      _icons[index],
-                                      size: 22,
-                                      color: index == 0
-                                          ? AppColors.primary
-                                          : AppColors.textSecondary,
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      label,
-                                      style: const TextStyle(fontSize: 10),
-                                    ),
-                                  ],
-                                ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final (index, label) in _filters.indexed)
+                              _Filter(
+                                label: label,
+                                active: index == _filter,
+                                onTap: () => setState(() => _filter = index),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        if (_error != null) ...[
+                          ErrorBanner(
+                            message: _error!,
+                            onDismiss: () => setState(() => _error = null),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        for (final isToday in [true, false])
+                          if (cards.any((card) => card.$1 == isToday)) ...[
+                            Text(
+                              isToday ? '오늘' : '어제',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                height: 18 / 13,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
+                            const SizedBox(height: 14),
+                            for (final card in cards.where(
+                              (card) => card.$1 == isToday,
+                            )) ...[card.$2, const SizedBox(height: 14)],
+                          ],
+                        if (cards.isEmpty)
+                          const FigmaCard(
+                            padding: EdgeInsets.all(16),
+                            child: Text(
+                              '도착한 알림이 없어요.',
+                              style: _muted,
+                            ),
+                          )
+                        else
+                          const Text(
+                            '알림 받을 분야와 관심사는 마이페이지 › 설정에서 바꿀 수 있어요.',
+                            style: _muted,
                           ),
                       ],
                     ),
                   ),
                 ),
+              ],
+            ),
+            if (hasTabBar)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IosGlassTabBar(
+                  selectedIndex: 0,
+                  onSelectTab: _selectTab,
+                ),
               ),
+          ],
+        ),
       );
     },
   );
@@ -328,7 +307,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       'PROPOSAL_CREATED' => ('팀 추천이 도착했어요', '팀원 프로필을 확인하고 24시간 안에 참여를 정해 주세요.'),
       'TEAM_CONFIRMED' => ('함께할 팀이 확정됐어요', '팀 채팅에서 대화를 시작해 보세요.'),
       'PROPOSAL_REJECTED' => ('팀 참여가 마감됐어요', '참여 결과를 확인해 주세요.'),
-      'PROPOSAL_EXPIRED' => ('수락 기한이 지났어요', '팀 추천의 응답이 마감됐어요.'),
+      'PROPOSAL_EXPIRED' => (
+        '수락 기한이 지났어요',
+        '24시간 안에 확정하지 않아 매칭이 취소됐어요. ⚠ 불이익이 있어요.',
+      ),
       _ => ('팀 매칭에 새 소식이 있어요', '참여 상태를 확인해 보세요.'),
     };
     final elapsed = now.difference(item.createdAt);
@@ -345,7 +327,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       key: Key('notification-${item.notificationId}'),
       title: title,
       body: body,
-      metadata: '매칭 · $time',
+      metadata: '매칭  ·  $time',
       unread: !_read.ids.contains(item.notificationId),
       onTap: () => _openServer(item),
     );
@@ -355,7 +337,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 const _muted = TextStyle(
   fontSize: 12,
   color: AppColors.textSecondary,
-  height: 1.5,
+  height: 18 / 12,
 );
 
 class _Filter extends StatelessWidget {
@@ -364,6 +346,7 @@ class _Filter extends StatelessWidget {
     required this.active,
     required this.onTap,
   });
+
   final String label;
   final bool active;
   final VoidCallback onTap;
@@ -371,16 +354,18 @@ class _Filter extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FigmaCard(
     onTap: onTap,
-    radius: 4,
-    color: active ? AppColors.surfaceSelected : AppColors.surfaceMuted,
-    borderColor: active ? AppColors.primary : Colors.transparent,
-    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+    elevated: false,
+    radius: active ? 15.5 : 4,
+    color: active ? AppColors.lavenderTag : AppColors.surfaceMuted,
+    borderColor: active ? AppColors.borderLavender : Colors.transparent,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
     child: Text(
       label,
       style: TextStyle(
         fontSize: 11,
+        height: 17 / 11,
         fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-        color: active ? AppColors.primary : AppColors.textSecondary,
+        color: active ? AppColors.textPrimary : AppColors.textSecondary,
       ),
     ),
   );
@@ -403,36 +388,66 @@ class _NoticeCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => FigmaCard(
-    onTap: onTap,
-    color: unread ? AppColors.surfaceMuted : AppColors.surface,
-    padding: const EdgeInsets.all(14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                metadata,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AppColors.textSecondary,
+  Widget build(BuildContext context) {
+    const warningToken = '⚠ 불이익이 있어요.';
+    final warningIndex = body.indexOf(warningToken);
+    return FigmaCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  metadata,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    height: 17 / 11,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
+              if (unread)
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: const BoxDecoration(
+                    color: AppColors.textPrimary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              height: 23 / 15,
+              color: AppColors.textPrimary,
             ),
-            if (unread)
-              const Icon(Icons.circle, size: 6, color: AppColors.primary),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          title,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 6),
-        Text(body, style: _muted),
-      ],
-    ),
-  );
+          ),
+          const SizedBox(height: 6),
+          if (warningIndex >= 0)
+            Text.rich(
+              TextSpan(
+                style: _muted,
+                children: [
+                  TextSpan(text: body.substring(0, warningIndex)),
+                  TextSpan(
+                    text: body.substring(warningIndex),
+                    style: const TextStyle(color: Color(0xFFD93A3A)),
+                  ),
+                ],
+              ),
+            )
+          else
+            Text(body, style: _muted),
+        ],
+      ),
+    );
+  }
 }

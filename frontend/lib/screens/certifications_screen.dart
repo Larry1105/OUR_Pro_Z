@@ -6,6 +6,7 @@ import '../models/api_models.dart';
 import '../models/demo_models.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'community_screen.dart';
 
@@ -24,6 +25,93 @@ String _catalogMeta(CertificationCatalogItem item) => [
   item.field,
   item.grade,
 ].where((part) => part.isNotEmpty).join(' · ');
+
+/// Shared iOS Glass subpage layout matching Figma section 10 & 12 frames:
+/// white header seamlessly extending across the 62px status bar (`← label`
+/// + `27px` bold title), `#F7F6FB` body, and `SafeArea(top: false)` bottom CTA.
+class _CertSubPage extends StatelessWidget {
+  const _CertSubPage({
+    required this.title,
+    required this.children,
+    this.backLabel,
+    this.bottom,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final String? backLabel;
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ColoredBox(
+            color: AppColors.surface,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(24, topInset + 10, 24, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    onTap: () => Navigator.maybePop(context),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 4,
+                        horizontal: 2,
+                      ),
+                      child: Text(
+                        backLabel == null ? '‹' : '←  $backLabel',
+                        style: TextStyle(
+                          fontSize: backLabel == null ? 28 : 12,
+                          height: backLabel == null ? 1.1 : 1.5,
+                          color: backLabel == null
+                              ? const Color(0xFF494454)
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 27,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              key: ValueKey(title),
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+              children: children,
+            ),
+          ),
+          if (bottom case final action?)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+                child: action,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 class CertificationsScreen extends StatefulWidget {
   const CertificationsScreen({
@@ -169,8 +257,9 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
             reason: proof?.rejectionReason,
             onTap: () => openSection<void>(
               context,
-              SectionPage(
+              _CertSubPage(
                 title: '자격증 상세',
+                backLabel: '자격증',
                 bottom: OutlinedButton(
                   onPressed: () {
                     Navigator.pop(context);
@@ -179,19 +268,62 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
                   child: const Text('등록 삭제'),
                 ),
                 children: [
-                  sectionTitle(cert.name, size: 18),
-                  const SizedBox(height: 8),
-                  sectionNote(cert.category),
+                  FigmaCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                cert.name,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            StatusPill(
+                              label: _status(proof?.status ?? 'PENDING'),
+                              filled: proof?.status == 'APPROVED',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          cert.category,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        if (proof?.acquiredYear case final year?) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            '취득연도 · $year년',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ] else if (cert.acquiredAt case final date?) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            '취득일 · $date',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                   if (proof != null) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     _proofPreview(demo, proof),
-                  ],
-                  if (proof?.acquiredYear case final year?) ...[
-                    const SizedBox(height: 12),
-                    sectionNote('취득연도 · $year년'),
-                  ] else if (cert.acquiredAt case final date?) ...[
-                    const SizedBox(height: 12),
-                    sectionNote('취득일 · $date'),
                   ],
                 ],
               ),
@@ -211,7 +343,7 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
         );
       }
 
-      return SectionPage(
+      return _CertSubPage(
         title: _result ? '자격증 등록 결과' : '자격증',
         backLabel: '마이페이지',
         bottom: FilledButton(
@@ -225,21 +357,102 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
         ),
         children: [
           Text(
-            _result ? '등록한 자격증의 취득 정보와 승인 상태를 확인해요.' : '보유한 자격증을 등록하고 관리해요.',
-            style: const TextStyle(fontSize: 13),
+            _result
+                ? '등록한 자격증의 취득 정보와 승인 상태를 확인해요.'
+                : '보유한 자격증을 등록하고 관리해요.',
+            style: TextStyle(
+              fontSize: _result ? 12 : 13,
+              height: 1.5,
+              color: AppColors.textPrimary,
+            ),
           ),
+          if (_result) ...[
+            const SizedBox(height: 6),
+            const Text(
+              '확인 전에는 미승인, 심사 후에는 승인 완료 · 보완 요청 · 반려 · 승인 철회로 표시돼요.',
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           if (_error case final error?) ...[
             ErrorBanner(message: error, onRetry: _load),
             const SizedBox(height: 12),
           ],
-          if (_loading) const LinearProgressIndicator(),
-          sectionTitle('등록한 자격증  ${rows.length} 개'),
+          if (_loading) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 10),
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              const Text(
+                '등록한 자격증',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${rows.length}',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Text(
+                '개',
+                style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           if (rows.isEmpty && !_loading && _error == null)
-            sectionBlock('아직 등록된 자격증이 없어요.', '아래 수정하기에서 자격증을 찾아 등록해 주세요.'),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 22, 16, 20),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceMuted,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '아직 등록된 자격증이 없어요.',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '아래 수정하기에서 자격증을 찾아 등록해 주세요.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           for (final card in rows) ...[card, const SizedBox(height: 10)],
-          if (_result) sectionNote('관리자 확인 전에는 미승인으로 표시돼요.'),
+          if (_result)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                '관리자 확인 전에는 미승인으로 표시돼요.',
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              ),
+            ),
         ],
       );
     },
@@ -252,27 +465,70 @@ Widget _certificateCard(
   String? year,
   String status, {
   String? reason,
+  String? actionLabel,
   VoidCallback? onTap,
 }) => FigmaCard(
   onTap: onTap,
+  padding: const EdgeInsets.all(14),
   child: Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Expanded(child: sectionTitle(title)),
-          FigmaTagPill(label: _status(status), selected: status == 'APPROVED'),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          StatusPill(label: _status(status), filled: status == 'APPROVED'),
         ],
       ),
       const SizedBox(height: 6),
-      sectionNote(meta),
-      if (year != null) ...[
-        const SizedBox(height: 6),
-        sectionNote('취득연도 · $year년'),
+      Text(
+        meta,
+        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+      ),
+      if (year != null || actionLabel != null) ...[
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            if (year != null)
+              Expanded(
+                child: Text(
+                  '취득연도 · $year년',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              )
+            else
+              const Spacer(),
+            if (actionLabel != null)
+              Text(
+                actionLabel,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.accent,
+                ),
+              ),
+          ],
+        ),
       ],
       if (reason != null && reason.isNotEmpty) ...[
         const SizedBox(height: 6),
-        sectionNote('반려 사유 · $reason'),
+        Text(
+          '반려 사유 · $reason',
+          style: const TextStyle(fontSize: 11, color: AppColors.danger),
+        ),
       ],
     ],
   ),
@@ -317,7 +573,13 @@ class _CatalogScreenState extends State<_CatalogScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(entry.key),
-              trailing: Text('${entry.value}개 ›'),
+              trailing: Text(
+                '${entry.value}개 ›',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                ),
+              ),
               onTap: () => Navigator.pop(context, entry.key),
             ),
         ],
@@ -421,40 +683,171 @@ class _CatalogScreenState extends State<_CatalogScreen> {
                 '${item.name} ${item.field}'.toLowerCase().contains(query),
           )
           .toList();
-      return SectionPage(
+      return _CertSubPage(
         title: '자격증 설정',
         backLabel: '자격증',
-        topSpacing: 32,
         bottom: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            sectionNote('선택한 자격증 ${_selected.length}개'),
-            const SizedBox(height: 6),
             FilledButton(
               onPressed: _selected.isEmpty ? null : _next,
               child: const Text('취득·증빙 입력으로'),
             ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text(
+                  '선택한 자격증',
+                  style: TextStyle(fontSize: 11, color: AppColors.textPrimary),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  '${_selected.length}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                const Text(
+                  '개',
+                  style: TextStyle(fontSize: 11, color: AppColors.textPrimary),
+                ),
+              ],
+            ),
           ],
         ),
         children: [
-          sectionNote('자격증명을 검색하거나 직무 분야로 찾아보세요.'),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _query,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: '자격증명 또는 직무 분야 검색',
-              suffixIcon: IconButton(
-                tooltip: '검색어 선택',
-                onPressed: _search,
-                icon: const Icon(Icons.search),
-              ),
+          const Text(
+            '자격증명을 검색하거나 직무 분야로 찾아보세요.',
+            style: TextStyle(fontSize: 12, color: AppColors.textPrimary),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            height: 46,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              border: Border.all(color: AppColors.border),
+            ),
+            padding: const EdgeInsets.only(left: 12, right: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _query,
+                    onChanged: (_) => setState(() {}),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textPrimary,
+                    ),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                      hintText: '자격증명 또는 직무 분야 검색',
+                      hintStyle: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _search,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    minimumSize: const Size(44, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('검색'),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          OutlinedButton(onPressed: _chooseField, child: Text('$_field  ▾')),
+          const SizedBox(height: 10),
+          FigmaCard(
+            onTap: _chooseField,
+            radius: AppRadii.control,
+            elevated: false,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _field,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const Text(
+                  '분야 선택  ›',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 12),
-          sectionTitle('검색 결과 ${matches.length}개 · 여러 개 선택 가능'),
+          Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(
+                        text: '검색 결과 ',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      TextSpan(
+                        text: '${matches.length}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const TextSpan(
+                        text: ' 개 · 여러 개 선택 가능',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _custom,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('+ 직접 입력'),
+              ),
+            ],
+          ),
           if (_selected.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -470,29 +863,98 @@ class _CatalogScreenState extends State<_CatalogScreen> {
               ],
             ),
           ],
-          TextButton(onPressed: _custom, child: const Text('+ 직접 입력')),
-          if (widget.demo.assetsLoading) const LinearProgressIndicator(),
+          const SizedBox(height: 10),
+          if (widget.demo.assetsLoading) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 10),
+          ],
           for (final item in matches)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(item.name),
-              subtitle: sectionNote(_catalogMeta(item)),
-              value:
-                  _selected.containsKey(item.name) ||
-                  widget.existing.contains(item.name),
-              onChanged: widget.existing.contains(item.name)
-                  ? null
-                  : (selected) => setState(() {
-                      if (selected == true) {
-                        _selected[item.name] = item;
-                      } else {
-                        _selected.remove(item.name);
-                      }
-                    }),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _catalogRow(
+                item: item,
+                selected:
+                    _selected.containsKey(item.name) ||
+                    widget.existing.contains(item.name),
+                disabled: widget.existing.contains(item.name),
+                onToggle: () {
+                  if (widget.existing.contains(item.name)) return;
+                  setState(() {
+                    if (_selected.containsKey(item.name)) {
+                      _selected.remove(item.name);
+                    } else {
+                      _selected[item.name] = item;
+                    }
+                  });
+                },
+              ),
             ),
         ],
       );
     },
+  );
+
+  Widget _catalogRow({
+    required CertificationCatalogItem item,
+    required bool selected,
+    required bool disabled,
+    required VoidCallback onToggle,
+  }) => FigmaCard(
+    onTap: disabled ? null : onToggle,
+    radius: AppRadii.card,
+    elevated: false,
+    color: selected && !disabled ? AppColors.primarySoft : AppColors.surface,
+    borderColor: selected && !disabled ? AppColors.primary : AppColors.border,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.name,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                  color: disabled ? AppColors.textMuted : AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _catalogMeta(item),
+                style: TextStyle(
+                  fontSize: 10,
+                  height: 1.5,
+                  color: disabled ? AppColors.textMuted : AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Container(
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: selected
+                ? (disabled ? AppColors.border : AppColors.primary)
+                : Colors.transparent,
+            border: Border.all(
+              color: selected
+                  ? (disabled ? AppColors.border : AppColors.primary)
+                  : const Color(0xFF9E9E9E),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: selected
+              ? const Icon(Icons.check, size: 12, color: Colors.white)
+              : null,
+        ),
+      ],
+    ),
   );
 }
 
@@ -570,6 +1032,9 @@ class _EvidenceEditorState extends State<_EvidenceEditor> {
                 draft.year == year
                     ? Icons.radio_button_checked
                     : Icons.radio_button_off,
+                color: draft.year == year
+                    ? AppColors.primary
+                    : AppColors.textMuted,
               ),
               onTap: () => Navigator.pop(context, year),
             ),
@@ -694,92 +1159,252 @@ class _EvidenceEditorState extends State<_EvidenceEditor> {
         Navigator.pop(context, _saved());
       }
     },
-    child: SectionPage(
+    child: _CertSubPage(
       title: _checking ? '취득·증빙 확인' : '자격증 취득 정보 입력',
-      topSpacing: 32,
-      bottom: FilledButton(
-        onPressed: _busy
-            ? null
-            : _checking
-            ? _submit
-            : () => setState(() => _checking = true),
-        child: Text(
-          _busy
-              ? '등록 중…'
-              : _checking
-              ? '최종 등록하기'
-              : '입력 완료 · 취득·증빙 확인',
-        ),
+      backLabel: '이전',
+      bottom: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FilledButton(
+            onPressed: _busy
+                ? null
+                : _checking
+                ? _submit
+                : () => setState(() => _checking = true),
+            child: Text(
+              _busy
+                  ? '등록 중…'
+                  : _checking
+                  ? '최종 등록하기'
+                  : '입력 완료 · 취득·증빙 확인',
+            ),
+          ),
+          if (_checking) ...[
+            const SizedBox(height: 8),
+            const Text(
+              '등록 후에는 관리자 확인 전까지 미승인으로 표시돼요.',
+              style: TextStyle(fontSize: 10, color: AppColors.textPrimary),
+            ),
+          ],
+        ],
       ),
       children: [
-        sectionNote(
+        Text(
           _checking
               ? '선택한 자격증을 확인하고 최종 등록해 주세요.'
-              : '선택한 자격증마다 취득연도와 증빙을 입력해 주세요.',
+              : '선택한 자격증마다 취득연도와 증빙을 입력해 주세요.\n아래로 내리면 다음 자격증이 나와요.',
+          style: const TextStyle(
+            fontSize: 12,
+            height: 1.5,
+            color: AppColors.textSecondary,
+          ),
         ),
         const SizedBox(height: 12),
-        sectionTitle('선택한 자격증 ${_drafts.length}개'),
-        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            const Text(
+              '선택한 자격증',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '${_drafts.length}',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Text(
+              '개',
+              style: TextStyle(fontSize: 11, color: AppColors.textPrimary),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         if (_error case final error?) ...[
           ErrorBanner(message: error),
           const SizedBox(height: 10),
         ],
+        if (_drafts.isEmpty)
+          const FigmaCard(
+            radius: AppRadii.control,
+            elevated: false,
+            padding: EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '선택한 자격증이 없어요.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  '이전 화면에서 자격증을 선택해 주세요.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
         for (final draft in _drafts)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 12),
             child: FigmaCard(
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  sectionTitle(draft.item.name),
-                  const SizedBox(height: 6),
-                  sectionNote(_catalogMeta(draft.item)),
-                  if (draft.saved != null) ...[
-                    const SizedBox(height: 8),
-                    sectionNote('✓ 등록 완료'),
-                  ] else if (_checking) ...[
-                    const SizedBox(height: 8),
-                    sectionNote(
-                      draft.year == null ? '취득연도 미입력' : '${draft.year}년',
+                  Text(
+                    draft.item.name,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
                     ),
-                    sectionNote(draft.file?.name ?? '증빙 미첨부'),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _checking = false),
-                      child: const Text('입력 수정'),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _catalogMeta(draft.item),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  if (draft.saved != null) ...[
+                    const SizedBox(height: 10),
+                    const Text(
+                      '✓ 등록 완료',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                  ] else if (_checking) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      '취득연도 · ${draft.year == null ? '미입력' : '${draft.year}년'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '증빙 자료 · ${draft.file?.name ?? '증빙 미첨부'}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _checking = false),
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 32),
+                        ),
+                        child: const Text('입력 수정'),
+                      ),
                     ),
                   ] else ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        draft.year == null
-                            ? '취득연도 선택'
-                            : '취득연도 · ${draft.year}년',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
+                    const SizedBox(height: 12),
+                    FigmaCard(
                       onTap: () => _chooseYear(draft),
+                      radius: AppRadii.control,
+                      elevated: false,
+                      color: AppColors.background,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              draft.year == null
+                                  ? '취득연도 선택'
+                                  : '취득연도 · ${draft.year}년',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const Text(
+                            '›',
+                            style: TextStyle(
+                              fontSize: 18,
+                              color: AppColors.accent,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(draft.file?.name ?? '사진 또는 파일 첨부'),
-                      trailing: const Icon(Icons.add),
+                    const SizedBox(height: 8),
+                    FigmaCard(
                       onTap: () => _attach(draft),
+                      radius: AppRadii.control,
+                      elevated: false,
+                      color: AppColors.background,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              draft.file?.name ?? '사진 또는 파일 첨부',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.add,
+                            size: 18,
+                            color: AppColors.accent,
+                          ),
+                        ],
+                      ),
                     ),
                     if (draft.file != null)
-                      TextButton(
-                        onPressed: () => setState(() {
-                          draft.file = null;
-                          draft.method = null;
-                        }),
-                        child: const Text('첨부 삭제'),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () => setState(() {
+                            draft.file = null;
+                            draft.method = null;
+                          }),
+                          child: const Text('첨부 삭제'),
+                        ),
                       ),
                   ],
                 ],
               ),
             ),
           ),
-        if (_checking) sectionNote('등록 후에는 관리자 확인 전까지 미승인으로 표시돼요.'),
       ],
     ),
   );
@@ -787,28 +1412,58 @@ class _EvidenceEditorState extends State<_EvidenceEditor> {
 
 Widget _proofPreview(DemoUiState demo, LocalCertSubmission proof) {
   final file = _attachments[demo]?[proof.id];
-  return FigmaMutedBox(
-    bordered: false,
+  return FigmaCard(
+    radius: AppRadii.control,
+    elevated: false,
+    color: AppColors.lavenderBanner,
+    borderColor: AppColors.borderLavender,
+    padding: const EdgeInsets.all(14),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        sectionTitle('제출된 증빙 자료'),
+        const Text(
+          '제출된 증빙 자료',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
         const SizedBox(height: 8),
         Text(
           proof.evidenceFileName.isEmpty
               ? '첨부된 증빙이 없어요.'
               : proof.evidenceFileName,
+          style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
         ),
-        if (proof.evidenceMethod.isNotEmpty) sectionNote(proof.evidenceMethod),
+        if (proof.evidenceMethod.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            proof.evidenceMethod,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
         if (file != null) ...[
           if (file.mimeType.startsWith('image/')) ...[
             const SizedBox(height: 10),
-            Image.memory(
-              file.bytes,
-              height: 150,
-              fit: BoxFit.contain,
-              semanticLabel: file.name,
-              errorBuilder: (_, _, _) => sectionNote('이미지를 미리 볼 수 없어요.'),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.banner),
+              child: Image.memory(
+                file.bytes,
+                height: 150,
+                fit: BoxFit.contain,
+                semanticLabel: file.name,
+                errorBuilder: (_, _, _) => const Text(
+                  '이미지를 미리 볼 수 없어요.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
             ),
           ],
           TextButton(
@@ -817,7 +1472,10 @@ Widget _proofPreview(DemoUiState demo, LocalCertSubmission proof) {
           ),
         ] else if (proof.evidenceFileName.isNotEmpty) ...[
           const SizedBox(height: 6),
-          sectionNote('예시 증빙 파일명'),
+          const Text(
+            '실제 증빙 대신 선택한 예시 파일명이에요.',
+            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          ),
         ],
       ],
     ),
@@ -849,10 +1507,11 @@ class AdminCertReviewScreen extends StatelessWidget {
               }
               return b.submittedAt.compareTo(a.submittedAt);
             });
-      return SectionPage(
-        title: '관리자 · 자격증 심사',
+      return _CertSubPage(
+        title: '자격증 심사',
+        backLabel: '마이페이지',
         bottom: reviewer
-            ? OutlinedButton(
+            ? FilledButton(
                 onPressed: () => openSection<void>(
                   context,
                   CertificationsScreen(
@@ -867,10 +1526,54 @@ class AdminCertReviewScreen extends StatelessWidget {
           if (!reviewer)
             const Text('관리자만 심사 화면을 열 수 있어요.')
           else ...[
-            sectionNote('관리자 전용 · 증빙 검토 후 승인해 주세요.'),
-            sectionNote('사용자는 직접 승인 상태를 변경할 수 없어요.'),
+            const Text(
+              '관리자 전용 · 증빙 검토 후 승인해 주세요.',
+              style: TextStyle(fontSize: 12, color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              '사용자는 직접 승인 상태를 변경할 수 없어요.',
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            ),
             const SizedBox(height: 14),
-            if (items.isEmpty) sectionNote('심사할 자격증이 없어요.'),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                const Text(
+                  '등록한 자격증',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${items.length}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (items.isEmpty)
+              const FigmaCard(
+                radius: AppRadii.control,
+                elevated: false,
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+                child: Text(
+                  '등록된 자격증이 없어요.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
             for (final item in items)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -880,6 +1583,7 @@ class AdminCertReviewScreen extends StatelessWidget {
                   item.acquiredYear?.toString(),
                   item.status,
                   reason: item.rejectionReason,
+                  actionLabel: '심사하기 ›',
                   onTap: () => openSection<void>(
                     context,
                     AdminCertDetailScreen(
@@ -947,20 +1651,21 @@ class _AdminCertDetailScreenState extends State<AdminCertDetailScreen> {
           .where((item) => item.id == widget.submissionId)
           .firstOrNull;
       if (widget.appState.me?.isReviewer != true || proof == null) {
-        return const SectionPage(
+        return const _CertSubPage(
           title: '증빙 심사',
+          backLabel: '이전',
           children: [Text('심사 정보를 열 수 없어요.')],
         );
       }
       final pending = proof.status == 'PENDING';
-      return SectionPage(
+      return _CertSubPage(
         title: '증빙 심사',
+        backLabel: '이전',
         bottom: pending
             ? Row(
                 children: [
                   Expanded(
-                    child: FilledButton(
-                      style: sectionSecondaryButton,
+                    child: OutlinedButton(
                       onPressed: () => _decide('REJECTED'),
                       child: const Text('반려'),
                     ),
@@ -978,31 +1683,85 @@ class _AdminCertDetailScreenState extends State<AdminCertDetailScreen> {
               )
             : null,
         children: [
-          sectionTitle(proof.name, size: 19),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: AppColors.lavenderBanner,
+              borderRadius: BorderRadius.circular(AppRadii.banner),
+            ),
+            child: const Text(
+              '관리자 전용 · 심사 화면',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.accent,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            proof.name,
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
           const SizedBox(height: 6),
-          sectionNote(
+          Text(
             [
               proof.category,
               proof.field,
               proof.grade,
             ].where((text) => text.isNotEmpty).join(' · '),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
           ),
-          const SizedBox(height: 12),
-          Text('신청자 · ${proof.applicantName}'),
-          Text('취득연도 · ${proof.acquiredYear ?? '미입력'}'),
+          const SizedBox(height: 14),
+          FigmaCard(
+            radius: AppRadii.control,
+            elevated: false,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InfoKeyValueRow(label: '신청자', value: proof.applicantName),
+                InfoKeyValueRow(
+                  label: '취득연도',
+                  value: proof.acquiredYear == null
+                      ? '미입력'
+                      : '${proof.acquiredYear}년',
+                ),
+                InfoKeyValueRow(label: '현재 상태', value: _status(proof.status)),
+              ],
+            ),
+          ),
           const SizedBox(height: 14),
           _proofPreview(widget.demoState, proof),
-          const SizedBox(height: 14),
-          Text('현재 상태 · ${_status(proof.status)}'),
-          const SizedBox(height: 8),
-          if (proof.rejectionReason case final reason?) sectionNote(reason),
+          if (proof.rejectionReason case final reason?
+              when reason.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              '반려 사유 · $reason',
+              style: const TextStyle(fontSize: 12, color: AppColors.danger),
+            ),
+          ],
           if (pending) ...[
-            sectionNote('내용이 확인된 자격증만 승인 완료 처리해 주세요.'),
+            const SizedBox(height: 14),
+            const Text(
+              '내용이 확인된 자격증만 승인 완료 처리해 주세요.',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
             const SizedBox(height: 10),
             TextField(
               controller: _reason,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: '반려 사유'),
+              decoration: const InputDecoration(
+                labelText: '반려 사유',
+                hintText: '반려 시 사유를 입력해 주세요.',
+              ),
             ),
           ],
         ],

@@ -13,6 +13,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.2.2
   web: ^1.1.0
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -25,3 +26,5 @@ flutter:
     - assets/data/contestsCSV.csv
     - assets/data/univs.csv
     - assets/data/nationalCerti.csv
+    - assets/images/
+    - assets/icons/

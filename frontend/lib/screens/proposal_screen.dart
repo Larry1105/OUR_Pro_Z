@@ -175,24 +175,23 @@ class _ProposalScreenState extends State<ProposalScreen> {
       final proposal = _currentProposal;
       if (proposal == null) {
         return Scaffold(
-          body: SafeArea(
-            child: Column(
-              children: [
-                const FigmaSubPageHeader(title: '확정 전 연락'),
-                if (_loading)
-                  const Expanded(
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: ErrorBanner(
-                      message: _error ?? '제안을 불러올 수 없어요.',
-                      onRetry: _load,
-                    ),
+          backgroundColor: AppColors.background,
+          body: Column(
+            children: [
+              const FigmaSubPageHeader(title: '확정 전 연락'),
+              if (_loading)
+                const Expanded(
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: ErrorBanner(
+                    message: _error ?? '제안을 불러올 수 없어요.',
+                    onRetry: _load,
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         );
       }
@@ -245,19 +244,20 @@ class _ProposalScreenState extends State<ProposalScreen> {
             if (member.name != _app.me?.name) member,
       ];
       return Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              FigmaSubPageHeader(
-                title: title,
-                subtitle: pending
-                    ? '⏱ 수락까지 ${_remaining(proposal.expiresAt)} 남음 · 참여 의사 확인'
-                    : confirmed
-                    ? '매칭 확정 · 팀원 ${proposal.totalMemberCount}명'
-                    : '참여 결과',
-              ),
-              const SizedBox(height: 13),
-              Expanded(
+        backgroundColor: AppColors.background,
+        body: Column(
+          children: [
+            FigmaSubPageHeader(
+              title: title,
+              subtitle: pending
+                  ? '⏱ 수락까지 ${_remaining(proposal.expiresAt)} 남음 · 참여 의사 확인'
+                  : confirmed
+                  ? '매칭 확정 · 팀원 ${proposal.totalMemberCount}명'
+                  : '참여 결과',
+            ),
+            Expanded(
+              child: SafeArea(
+                top: false,
                 child: Conversation(
                   key: ValueKey('proposal-${proposal.proposalId}'),
                   myUserId: _app.me?.userId,
@@ -266,15 +266,23 @@ class _ProposalScreenState extends State<ProposalScreen> {
                   onClosed: _load,
                   initialDate: proposal.proposedAt,
                   beforeDate: [
-                    FigmaMutedBox(
-                      bordered: true,
+                    const SizedBox(height: 4),
+                    FigmaCard(
+                      elevated: false,
+                      radius: AppRadii.control,
+                      padding: const EdgeInsets.all(14),
                       child: Text(
                         confirmed
                             ? '함께할 팀이 확정되었어요'
                             : pending
                             ? '24시간 안에 함께할지 정해 주세요'
                             : '참여 의사 확인이 끝났어요',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          height: 21 / 14,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -282,6 +290,7 @@ class _ProposalScreenState extends State<ProposalScreen> {
                   beforeMessages: [
                     for (final member in others) ...[
                       FigmaCard(
+                        padding: const EdgeInsets.all(14),
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -301,11 +310,21 @@ class _ProposalScreenState extends State<ProposalScreen> {
                                   child: Text(
                                     member.name,
                                     style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      height: 23 / 15,
+                                      color: AppColors.textPrimary,
                                     ),
                                   ),
                                 ),
-                                const Text('프로필 →', style: _muted),
+                                const Text(
+                                  '프로필 →',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 18 / 12,
+                                    color: AppColors.accent,
+                                  ),
+                                ),
                               ],
                             ),
                             if (member.department?.isNotEmpty == true ||
@@ -333,15 +352,17 @@ class _ProposalScreenState extends State<ProposalScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                     ],
                   ],
                   afterMessages: [
-                    if (_error != null)
+                    if (_error != null) ...[
                       ErrorBanner(
                         message: _error!,
                         onDismiss: () => setState(() => _error = null),
                       ),
+                      const SizedBox(height: 10),
+                    ],
                     if (pending && !proposal.canRespond)
                       const Padding(
                         padding: EdgeInsets.only(bottom: 12),
@@ -351,7 +372,7 @@ class _ProposalScreenState extends State<ProposalScreen> {
                           style: _muted,
                         ),
                       ),
-                    if (proposal.teamId case final teamId? when confirmed)
+                    if (proposal.teamId case final teamId? when confirmed) ...[
                       FilledButton(
                         key: const Key('proposal-go-team-button'),
                         onPressed: () => Navigator.push(
@@ -366,6 +387,8 @@ class _ProposalScreenState extends State<ProposalScreen> {
                         ),
                         child: const Text('확정된 팀 채팅 열기'),
                       ),
+                      const SizedBox(height: 12),
+                    ],
                     _demoInfo(proposal),
                   ],
                   actions: pending && proposal.canRespond
@@ -374,6 +397,25 @@ class _ProposalScreenState extends State<ProposalScreen> {
                             Expanded(
                               child: OutlinedButton(
                                 key: const Key('proposal-reject-button'),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: AppColors.surface,
+                                  foregroundColor: AppColors.textPrimary,
+                                  minimumSize: const Size(0, 47),
+                                  padding: const EdgeInsets.all(13),
+                                  side: const BorderSide(
+                                    color: AppColors.border,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.control,
+                                    ),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    height: 21 / 14,
+                                  ),
+                                ),
                                 onPressed: _responding
                                     ? null
                                     : () => _respond('REJECTED'),
@@ -384,6 +426,25 @@ class _ProposalScreenState extends State<ProposalScreen> {
                             Expanded(
                               child: FilledButton(
                                 key: const Key('proposal-accept-button'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size(0, 47),
+                                  padding: const EdgeInsets.all(13),
+                                  side: const BorderSide(
+                                    color: AppColors.borderDark,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.button,
+                                    ),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    height: 21 / 14,
+                                  ),
+                                ),
                                 onPressed: _responding
                                     ? null
                                     : () => _respond('ACCEPTED'),
@@ -405,8 +466,8 @@ class _ProposalScreenState extends State<ProposalScreen> {
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     },
@@ -434,47 +495,88 @@ class _ProposalScreenState extends State<ProposalScreen> {
     Widget? secondary,
     String? notice,
   }) => Scaffold(
-    body: SafeArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FigmaSubPageHeader(
-            title: title,
-            onBack: _showWaiting && _currentProposal?.status == 'PENDING'
-                ? () => setState(() => _showWaiting = false)
-                : () => Navigator.maybePop(context),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 66, 24, 20),
-              children: [
-                Icon(icon, size: 36),
+    backgroundColor: AppColors.background,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FigmaSubPageHeader(
+          title: title,
+          onBack: _showWaiting && _currentProposal?.status == 'PENDING'
+              ? () => setState(() => _showWaiting = false)
+              : () => Navigator.maybePop(context),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 52, 24, 20),
+            children: [
+              Center(
+                child: Container(
+                  width: 104,
+                  height: 104,
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    border: Border.all(color: AppColors.border),
+                    boxShadow: AppShadows.card,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 42, color: AppColors.primary),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                description,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              if (notice != null) ...[
                 const SizedBox(height: 16),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
+                FigmaCard(
+                  elevated: false,
+                  padding: const EdgeInsets.all(14),
+                  child: Text(
+                    notice,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(description, textAlign: TextAlign.center, style: _muted),
-                if (notice != null) ...[
-                  const SizedBox(height: 16),
-                  FigmaMutedBox(child: Text(notice)),
-                ],
-                const SizedBox(height: 16),
-                _demoInfo(_currentProposal!),
               ],
-            ),
+              const SizedBox(height: 20),
+              _demoInfo(_currentProposal!),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FilledButton(onPressed: onAction, child: Text(action)),
+                FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 53)),
+                  onPressed: onAction,
+                  child: Text(action),
+                ),
                 if (secondary != null) ...[
                   const SizedBox(height: 8),
                   secondary,
@@ -482,8 +584,8 @@ class _ProposalScreenState extends State<ProposalScreen> {
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }
@@ -491,7 +593,7 @@ class _ProposalScreenState extends State<ProposalScreen> {
 const _muted = TextStyle(
   fontSize: 12,
   color: AppColors.textSecondary,
-  height: 1.5,
+  height: 18 / 12,
 );
 
 class VacancyDecisionScreen extends StatefulWidget {
@@ -561,8 +663,14 @@ class _VacancyDecisionScreenState extends State<VacancyDecisionScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const FigmaMutedBox(
+            bordered: false,
             child: Text(
               '캠퍼스 서비스 팀 · 디자인 1명 모집\n캠퍼스 생활 서비스의 UX/UI 디자인을 함께할 팀원을 찾아요.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.5,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -610,97 +718,150 @@ class _VacancyDecisionScreenState extends State<VacancyDecisionScreen> {
       ),
     };
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FigmaSubPageHeader(
-              title: title,
-              onBack: () {
-                if (_step == 0) {
-                  Navigator.pop(context);
-                } else {
-                  setState(() => _step = _step == 3 ? 2 : 0);
-                }
-              },
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 46, 24, 16),
-                children: [
-                  FigmaMutedBox(
+      backgroundColor: AppColors.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FigmaSubPageHeader(
+            title: title,
+            onBack: () {
+              if (_step == 0) {
+                Navigator.pop(context);
+              } else {
+                setState(() => _step = _step == 3 ? 2 : 0);
+              }
+            },
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              children: [
+                FigmaMutedBox(
+                  bordered: false,
+                  radius: AppRadii.card,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        heading,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          height: 1.45,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(description, style: _muted),
+                    ],
+                  ),
+                ),
+                if (_step == 0) ...[
+                  const SizedBox(height: 14),
+                  const FigmaCard(
+                    padding: EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          heading,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
+                          '팀 구성 · 3명 확정',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Text(description, style: _muted),
+                        SizedBox(height: 8),
+                        Text(
+                          '모으는사람 · 기획\n캠퍼스메이커 · 개발\n기획하는토끼 · 개발\n빈 자리 · 디자인',
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.6,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                  if (_step == 0) ...[
-                    const SizedBox(height: 16),
-                    const FigmaCard(
-                      child: Text(
-                        '팀 구성 · 3명 확정\n모으는사람 · 기획\n캠퍼스메이커 · 개발\n기획하는토끼 · 개발\n빈 자리 · 디자인',
-                      ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    '어떻게 진행할까요?',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
                     ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      '어떻게 진행할까요?',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 10),
-                    _choice(
-                      '지금 인원으로 시작하기',
-                      '확정된 3명으로 프로젝트를 시작해요.',
-                      () => _choose('START_3', 1),
-                    ),
-                    _choice(
-                      '추가 인원 받기',
-                      '3명은 팀으로 확정하고 디자인 1자리만 다시 채워요.',
-                      () => _choose('RECRUIT_MORE', 2),
-                    ),
-                  ],
-                  if (_step == 2) ...[
-                    const SizedBox(height: 14),
-                    const FigmaCard(
-                      child: Text('빈 자리 · 디자인 1명\nUX/UI 디자이너 우선'),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      '빈 자리를 어떻게 채울까요?',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 10),
-                    _choice(
-                      '다시 매칭하기',
-                      '기존 매칭 조건으로 빈 자리만 찾아요.',
-                      () => setState(() => _step = 3),
-                    ),
-                    _choice(
-                      _posted ? '모집글을 올렸어요' : '구인글 올리기',
-                      '지금 팀 정보가 채워진 모집글을 커뮤니티에 올려요.',
-                      _posted ? null : _recruit,
-                    ),
-                    const Text('두 가지를 함께 진행해도 돼요.', style: _muted),
-                  ],
+                  ),
+                  const SizedBox(height: 10),
+                  _choice(
+                    '지금 인원으로 시작하기',
+                    '확정된 3명으로 프로젝트를 시작해요.',
+                    () => _choose('START_3', 1),
+                  ),
+                  _choice(
+                    '추가 인원 받기',
+                    '3명은 팀으로 확정하고 디자인 1자리만 다시 채워요.',
+                    () => _choose('RECRUIT_MORE', 2),
+                  ),
                 ],
-              ),
+                if (_step == 2) ...[
+                  const SizedBox(height: 14),
+                  const FigmaCard(
+                    padding: EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '빈 자리 · 디자인 1명',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text('UX/UI 디자이너 우선', style: _muted),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    '빈 자리를 어떻게 채울까요?',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _choice(
+                    '다시 매칭하기',
+                    '기존 매칭 조건으로 빈 자리만 찾아요.',
+                    () => setState(() => _step = 3),
+                  ),
+                  _choice(
+                    _posted ? '모집글을 올렸어요' : '구인글 올리기',
+                    '지금 팀 정보가 채워진 모집글을 커뮤니티에 올려요.',
+                    _posted ? null : _recruit,
+                  ),
+                  const Text('두 가지를 함께 진행해도 돼요.', style: _muted),
+                ],
+              ],
             ),
-            if (_step > 0)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+          ),
+          if (_step > 0)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 53),
+                      ),
                       onPressed: _openTeam,
                       child: const Text('팀 채팅 열기'),
                     ),
@@ -714,8 +875,8 @@ class _VacancyDecisionScreenState extends State<VacancyDecisionScreen> {
                   ],
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -723,6 +884,7 @@ class _VacancyDecisionScreenState extends State<VacancyDecisionScreen> {
   Widget _choice(String title, String body, VoidCallback? onTap) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: FigmaCard(
+      padding: const EdgeInsets.all(16),
       onTap: onTap,
       child: Row(
         children: [
@@ -732,14 +894,18 @@ class _VacancyDecisionScreenState extends State<VacancyDecisionScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(body, style: _muted),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, size: 18),
+          const Icon(Icons.chevron_right, size: 18, color: AppColors.accent),
         ],
       ),
     ),

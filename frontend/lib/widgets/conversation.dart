@@ -405,18 +405,29 @@ class _ConversationState extends State<Conversation> {
       onSubmitted: (_) => _send(),
       decoration: InputDecoration(
         hintText: attachment ? '함께 잘 부탁드려요!' : '메시지 입력',
-        hintStyle: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
-        fillColor: attachment ? AppColors.surfaceMuted : Colors.transparent,
+        hintStyle: TextStyle(
+          color: attachment ? AppColors.textSecondary : AppColors.textPrimary,
+          fontSize: 13,
+          fontWeight: attachment ? FontWeight.w400 : FontWeight.w700,
+        ),
+        fillColor: attachment ? AppColors.surface : Colors.transparent,
         isDense: true,
         counterText: '',
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
       ),
     );
 
     if (!attachment) {
       return FigmaCard(
         padding: EdgeInsets.zero,
+        radius: AppRadii.control,
+        elevated: false,
         child: Row(
           children: [
             Expanded(child: field),
@@ -432,11 +443,14 @@ class _ConversationState extends State<Conversation> {
     return Row(
       children: [
         SizedBox(
-          width: 40,
+          width: 44,
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(
               padding: EdgeInsets.zero,
-              minimumSize: const Size(40, 51),
+              minimumSize: const Size(44, 48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
             ),
             onPressed: !_active
                 ? null
@@ -444,21 +458,31 @@ class _ConversationState extends State<Conversation> {
                     FocusScope.of(context).unfocus();
                     setState(() => _showPicker = !_showPicker);
                   },
-            child: Icon(_showPicker ? Icons.close : Icons.add, size: 17),
+            child: Icon(_showPicker ? Icons.close : Icons.add, size: 18),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: field,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              child: field,
+            ),
           ),
         ),
         const SizedBox(width: 8),
         FilledButton(
           style: FilledButton.styleFrom(
-            minimumSize: const Size(56, 51),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            minimumSize: const Size(60, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.button),
+            ),
           ),
           onPressed: _active && !_sending ? _send : null,
           child: const Text('전송'),
@@ -517,14 +541,17 @@ class ChatDatePill extends StatelessWidget {
       child: Center(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: AppColors.surfaceSelected,
+            color: AppColors.chatDatePill,
             borderRadius: BorderRadius.circular(999),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Text(
               '${date.month}월 ${date.day}일 ${days[date.weekday - 1]}요일',
-              style: _muted,
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textSecondary,
+              ),
             ),
           ),
         ),
@@ -566,18 +593,27 @@ class ChatBubble extends StatelessWidget {
             ),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: own ? AppColors.surfaceSelected : AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(14),
+                color: own ? AppColors.chatSent : AppColors.surface,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(own ? 14 : 4),
+                  topRight: Radius.circular(own ? 4 : 14),
+                  bottomLeft: const Radius.circular(14),
+                  bottomRight: const Radius.circular(14),
+                ),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 8,
+                  vertical: 9,
                 ),
                 child: attachmentName == null
                     ? Text(
                         content,
-                        style: const TextStyle(fontSize: 14, height: 1.45),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          height: 1.45,
+                          color: AppColors.textPrimary,
+                        ),
                       )
                     : _attachment(context),
               ),
@@ -607,9 +643,14 @@ class ChatBubble extends StatelessWidget {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: AppColors.avatarBg,
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: AppColors.avatarBg,
+                  borderRadius: BorderRadius.circular(AppRadii.avatar),
+                ),
+                alignment: Alignment.center,
                 child: Text(
                   sender.characters.firstOrNull ?? '?',
                   style: const TextStyle(

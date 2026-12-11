@@ -776,7 +776,7 @@ class DemoUiState extends ChangeNotifier {
       ProjectIdea(
         id: 'idea-empty-classrooms',
         title: '캠퍼스 빈 강의실 찾기 서비스',
-        summary: '공강 시간에 비어 있는 강의실을 찾아 주는 앱',
+        summary: '비어 있는 강의실을 한눈에 찾는 캠퍼스 지도',
         description: '시간표와 강의실 사용 정보를 바탕으로 지금 비어 있는 강의실을 알려 주는 모바일 서비스예요. 공강 시간에 공부할 곳을 찾는 학생들의 불편을 줄여요.',
         matchReason: '관심 분야인 서비스 기획·UI/UX와 맞고, 지난 프로젝트에서 맡은 기획 경험을 살릴 수 있어요.',
         tags: ['서비스 기획', 'UI/UX', '앱 개발'],

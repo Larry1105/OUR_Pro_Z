@@ -28,99 +28,158 @@ class StartScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     OnboardingScreen.bindDemoState(appState, demoState);
     final notice = appState.sessionNotice;
+    final topInset = MediaQuery.paddingOf(context).top;
     final compact = MediaQuery.sizeOf(context).height < 660;
+
     return Scaffold(
-      body: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(24, 0, 24, 38),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.only(top: compact ? 32 : 48, bottom: 10),
-                children: [
-                  const Text('팀 프로젝트,\n함께 시작해요', style: authTitleStyle),
-                  SizedBox(height: compact ? 26 : 58),
-                  if (notice != null) ...[
-                    ErrorBanner(
-                      message: notice,
-                      onDismiss: appState.clearSessionNotice,
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  const FigmaMutedBox(
-                    bordered: false,
-                    padding: EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '함께할 팀원을 찾아보세요',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        SizedBox(height: 7),
-                        Text(
-                          '관심 분야와 역할, 원하는 조건을 바탕으로\n프로젝트 팀원을 만날 수 있어요.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.5,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
+      backgroundColor: AppColors.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: AppColors.surface,
+            constraints: BoxConstraints(
+              minHeight: topInset + (compact ? 104 : 148),
+            ),
+            padding: EdgeInsets.fromLTRB(24, topInset + 6, 24, 16),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'ProZ',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
+                    color: AppColors.accent,
+                  ),
+                ),
+                SizedBox(height: 10),
+                Text(
+                  '함께할 팀원 찾기',
+                  style: TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w700,
+                    height: 41 / 27,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+              children: [
+                if (notice != null) ...[
+                  ErrorBanner(
+                    message: notice,
+                    onDismiss: appState.clearSessionNotice,
                   ),
                   const SizedBox(height: 16),
-                  const Text('간편 로그인', style: authHelperStyle),
-                  const SizedBox(height: 14),
-                  for (final provider in ['카카오', 'Google', 'Apple']) ...[
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 53),
+                ],
+                const Text(
+                  '계정으로 시작하기',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    height: 18 / 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                for (final provider in ['카카오', 'Google', 'Apple']) ...[
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.surface,
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.control),
                       ),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => SocialAuthDemoScreen(
-                            provider: provider,
-                            appState: appState,
-                          ),
+                      padding: const EdgeInsets.all(14),
+                      minimumSize: const Size(double.infinity, 51),
+                      textStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        height: 23 / 15,
+                      ),
+                    ),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => SocialAuthDemoScreen(
+                          provider: provider,
+                          appState: appState,
                         ),
                       ),
-                      child: Text('$provider로 계속하기'),
                     ),
-                    if (provider != 'Apple') SizedBox(height: compact ? 9 : 16),
-                  ],
-                  const SizedBox(height: 4),
-                  Center(
-                    child: TextButton(
-                      key: const Key('start-login-button'),
-                      onPressed: () => _openLogin(context),
-                      child: const Text('또는 이메일로 로그인 →'),
-                    ),
+                    child: Text('$provider로 계속하기'),
                   ),
+                  const SizedBox(height: 16),
                 ],
+                Center(
+                  child: TextButton(
+                    key: const Key('start-login-button'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.accent,
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        height: 21 / 14,
+                      ),
+                    ),
+                    onPressed: () => _openLogin(context),
+                    child: const Text('이메일로 로그인'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+              child: FilledButton(
+                key: const Key('start-signup-demo-button'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.button),
+                  ),
+                  padding: const EdgeInsets.all(14),
+                  minimumSize: const Size(double.infinity, 51),
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    height: 23 / 15,
+                  ),
+                ),
+                onPressed: () async {
+                  final navigator = Navigator.of(context);
+                  final finished = await navigator.push<bool>(
+                    MaterialPageRoute(
+                      builder: (context) => SignupDemoScreen(
+                        demoState: demoState,
+                        appState: appState,
+                        onGoToLogin: () => Navigator.pop(context, true),
+                      ),
+                    ),
+                  );
+                  if (finished == true && context.mounted) _openLogin(context);
+                },
+                child: const Text('회원가입'),
               ),
             ),
-            FilledButton(
-              key: const Key('start-signup-demo-button'),
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 53)),
-              onPressed: () async {
-                final navigator = Navigator.of(context);
-                final finished = await navigator.push<bool>(
-                  MaterialPageRoute(
-                    builder: (context) => SignupDemoScreen(
-                      demoState: demoState,
-                      appState: appState,
-                      onGoToLogin: () => Navigator.pop(context, true),
-                    ),
-                  ),
-                );
-                if (finished == true && context.mounted) _openLogin(context);
-              },
-              child: const Text('회원가입'),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -142,26 +201,51 @@ class SocialAuthDemoScreen extends StatelessWidget {
       MaterialPageRoute(builder: (_) => LoginScreen(appState: appState)),
     );
 
+    final secondaryLabel =
+        provider == '카카오' ? '카카오톡으로 바로가기' : '기존 가입 계정으로 로그인';
+
     return AuthStepLayout(
       label: '',
       title: '$provider 인증',
       onBack: () => Navigator.pop(context),
-      action: FilledButton(onPressed: login, child: const Text('인증하고 계속하기')),
+      bodyGap: 12,
+      action: FilledButton(
+        onPressed: login,
+        child: const Text('인증하고 계속하기'),
+      ),
       children: [
-        FigmaMutedBox(
+        FigmaCard(
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 '$provider 계정으로 인증',
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                  color: AppColors.textPrimary,
+                ),
               ),
               const SizedBox(height: 8),
-              const Text('student@example.com'),
+              const Text(
+                'student@example.com',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  height: 1.5,
+                  color: AppColors.textPrimary,
+                ),
+              ),
             ],
           ),
         ),
-        TextButton(onPressed: login, child: const Text('기존 가입 계정으로 로그인')),
+        const SizedBox(height: 14),
+        OutlinedButton(
+          onPressed: login,
+          child: Text(secondaryLabel),
+        ),
       ],
     );
   }
