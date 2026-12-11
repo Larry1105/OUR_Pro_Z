@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
@@ -35,6 +36,7 @@ class AuthStepLayout extends StatelessWidget {
     required this.onBack,
     required this.children,
     required this.action,
+    this.headerTop,
     this.backKey,
     this.progress,
     this.previousLabel,
@@ -48,6 +50,7 @@ class AuthStepLayout extends StatelessWidget {
   final VoidCallback onBack;
   final List<Widget> children;
   final Widget action;
+  final Widget? headerTop;
   final Key? backKey;
   final Widget? progress;
   final String? previousLabel;
@@ -81,6 +84,10 @@ class AuthStepLayout extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (headerTop != null) ...[
+                  headerTop!,
+                  const SizedBox(height: 10),
+                ],
                 TextButton(
                   key: backKey,
                   style: TextButton.styleFrom(
@@ -271,6 +278,27 @@ class _LoginScreenState extends State<LoginScreen> {
         final correction = emailError || _credentialError;
 
         return AuthStepLayout(
+          headerTop: !_passwordStep && !correction
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SvgPicture.asset(
+                      'assets/icons/logo_rocket_header.svg',
+                      width: 28,
+                      height: 26,
+                    ),
+                    const SizedBox(width: 7),
+                    const Text(
+                      'ProZ',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.brandPurpleBright,
+                      ),
+                    ),
+                  ],
+                )
+              : null,
           label: correction ? '' : '로그인 · ${_passwordStep ? 2 : 1} / 2',
           title: emailError
               ? '이메일 입력 오류'

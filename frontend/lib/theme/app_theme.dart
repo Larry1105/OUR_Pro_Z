@@ -8,9 +8,23 @@ class AppColors {
   static const Color primaryDark = Color(0xFF514577);
   static const Color heroBanner = Color(0xFF625898);
   static const Color accent = Color(0xFF605197);
+  static const Color brandPurpleBright = Color(0xFF6C4DC4);
   static const Color tabActivePill = Color(0xFF736AAD);
   static const Color onboardingAccent = Color(0xFF3159D9);
   static const Color secondary = Color(0xFF685D9F);
+
+  // Social auth brand buttons (Figma 452:5625)
+  static const Color kakaoBg = Color(0xFFFEE500);
+  static const Color appleBg = Color(0xFF191A23);
+
+  // Semantic highlight & 5-color pastel icon tiles (Figma WsebWkB7wGTU5C0MmyzS1y)
+  static const Color coralAccent = Color(0xFFFF7A59);
+  static const Color amberText = Color(0xFFB7791F);
+  static const Color tileAmberBg = Color(0xFFFFF5DF);
+  static const Color tileCoralBg = Color(0xFFFFEFE9);
+  static const Color tileBlueBg = Color(0xFFE7F0FF);
+  static const Color tileMintBg = Color(0xFFE3F7F2);
+  static const Color tileLavenderBg = Color(0xFFF2EEFF);
 
   // Surfaces & backgrounds
   static const Color background = Color(0xFFF7F6FB);

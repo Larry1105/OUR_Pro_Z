@@ -174,6 +174,46 @@ class SettingsScreen extends StatelessWidget {
     '기타': ['동의 설정', '회원 탈퇴', '로그아웃'],
   };
 
+  static const _sectionIcons = <String, (String, Color)>{
+    '계정': ('assets/icons/tile_user.svg', AppColors.tileBlueBg),
+    '커뮤니티': ('assets/icons/tile_mega_coral.svg', AppColors.tileCoralBg),
+    '앱 설정': ('assets/icons/tile_gear.svg', AppColors.tileLavenderBg),
+    '지원': ('assets/icons/tile_info.svg', AppColors.tileMintBg),
+    '기타': ('assets/icons/tile_doc_amber.svg', AppColors.tileAmberBg),
+  };
+
+  Widget _sectionTitle(String title, {required bool isFirst}) {
+    final icon = _sectionIcons[title];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, isFirst ? 8 : 20, 16, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (icon case (final assetPath, final bgColor)) ...[
+            FigmaIconTile(
+              assetPath: assetPath,
+              backgroundColor: bgColor,
+              size: 26,
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+                letterSpacing: -0.45,
+                color: AppColors.textSettingsHeader,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _open(BuildContext context, String title) {
     if (title == '온보딩 튜토리얼 다시 보기') {
       Navigator.pop(context);
@@ -250,24 +290,7 @@ class SettingsScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(18, 4, 18, 36),
                 children: [
                   for (final (index, entry) in _groups.entries.indexed) ...[
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        index == 0 ? 8 : 20,
-                        16,
-                        8,
-                      ),
-                      child: Text(
-                        entry.key,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          height: 1.35,
-                          letterSpacing: -0.45,
-                          color: AppColors.textSettingsHeader,
-                        ),
-                      ),
-                    ),
+                    _sectionTitle(entry.key, isFirst: index == 0),
                     _SettingsGroupCard(
                       children: [
                         for (final title in entry.value)

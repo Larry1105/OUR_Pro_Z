@@ -783,6 +783,46 @@ class FigmaTagPill extends StatelessWidget {
   }
 }
 
+/// Pastel rounded icon tile matching Figma `아이콘 타일 · *`
+/// (24px -> radius 8 / icon 14, 26px -> radius 8 / icon 15, 30px -> radius 9 / icon 17).
+class FigmaIconTile extends StatelessWidget {
+  const FigmaIconTile({
+    super.key,
+    required this.assetPath,
+    required this.backgroundColor,
+    this.size = 26,
+    this.iconSize,
+    this.radius,
+  });
+
+  final String assetPath;
+  final Color backgroundColor;
+  final double size;
+  final double? iconSize;
+  final double? radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedRadius = radius ?? (size >= 30 ? 9.0 : 8.0);
+    final resolvedIconSize =
+        iconSize ?? (size >= 30 ? 17.0 : (size <= 24 ? 14.0 : 15.0));
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(resolvedRadius),
+      ),
+      alignment: Alignment.center,
+      child: SvgPicture.asset(
+        assetPath,
+        width: resolvedIconSize,
+        height: resolvedIconSize,
+      ),
+    );
+  }
+}
+
 /// Brand purple filled badge (`#685D9F`, white bold text).
 class FigmaDarkBadge extends StatelessWidget {
   const FigmaDarkBadge({super.key, required this.label});

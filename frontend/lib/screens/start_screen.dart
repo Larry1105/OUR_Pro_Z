@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../state/app_state.dart';
@@ -42,21 +43,27 @@ class StartScreen extends StatelessWidget {
               minHeight: topInset + (compact ? 104 : 148),
             ),
             padding: EdgeInsets.fromLTRB(24, topInset + 6, 24, 16),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
+                SvgPicture.asset(
+                  'assets/icons/logo_rocket_header.svg',
+                  width: 32.35,
+                  height: 30,
+                ),
+                const SizedBox(height: 10),
+                const Text(
                   'ProZ',
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
-                    height: 1.15,
+                    height: 18 / 22,
                     color: AppColors.accent,
                   ),
                 ),
-                SizedBox(height: 10),
-                Text(
+                const SizedBox(height: 10),
+                const Text(
                   '함께할 팀원 찾기',
                   style: TextStyle(
                     fontSize: 27,
@@ -89,12 +96,23 @@ class StartScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                for (final provider in ['카카오', 'Google', 'Apple']) ...[
+                for (final (provider, bgColor, fgColor, borderColor) in const [
+                  ('카카오', AppColors.kakaoBg, AppColors.textPrimary, null),
+                  (
+                    'Google',
+                    AppColors.surface,
+                    AppColors.textPrimary,
+                    AppColors.border,
+                  ),
+                  ('Apple', AppColors.appleBg, Colors.white, null),
+                ]) ...[
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                      backgroundColor: AppColors.surface,
-                      foregroundColor: AppColors.textPrimary,
-                      side: const BorderSide(color: AppColors.border),
+                      backgroundColor: bgColor,
+                      foregroundColor: fgColor,
+                      side: borderColor == null
+                          ? BorderSide.none
+                          : BorderSide(color: borderColor),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadii.control),
                       ),

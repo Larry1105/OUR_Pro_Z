@@ -62,6 +62,7 @@ class _MyPageSubPage extends StatelessWidget {
   const _MyPageSubPage({
     required this.title,
     required this.children,
+    this.titleLeading,
     this.backLabel,
     this.bottom,
     this.bodyPadding = const EdgeInsets.fromLTRB(24, 14, 24, 24),
@@ -69,6 +70,7 @@ class _MyPageSubPage extends StatelessWidget {
 
   final String title;
   final List<Widget> children;
+  final Widget? titleLeading;
   final String? backLabel;
   final Widget? bottom;
   final EdgeInsetsGeometry bodyPadding;
@@ -129,15 +131,35 @@ class _MyPageSubPage extends StatelessWidget {
                       ),
                     ),
                   const SizedBox(height: 12),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 27,
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
-                      color: AppColors.textPrimary,
+                  if (titleLeading case final leading?)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        leading,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 27,
+                              fontWeight: FontWeight.w700,
+                              height: 1.4,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 27,
+                        fontWeight: FontWeight.w700,
+                        height: 1.4,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -341,6 +363,8 @@ class MyPageScreen extends StatelessWidget {
                                     demoState: demoState,
                                   ),
                                 ),
+                                backgroundColor: AppColors.tileAmberBg,
+                                foregroundColor: AppColors.amberText,
                               ),
                             ),
                             const SizedBox(width: 6),
@@ -372,14 +396,27 @@ class MyPageScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          '자기소개서 분석',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            height: 1.5,
-                            color: AppColors.textPrimary,
-                          ),
+                        const Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            FigmaIconTile(
+                              assetPath: 'assets/icons/tile_sparkle.svg',
+                              backgroundColor: AppColors.tileLavenderBg,
+                              size: 26,
+                            ),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '자기소개서 분석',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.5,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -424,6 +461,12 @@ class MyPageScreen extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
+                      const FigmaIconTile(
+                        assetPath: 'assets/icons/tile_brief.svg',
+                        backgroundColor: AppColors.tileBlueBg,
+                        size: 26,
+                      ),
+                      const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
                           '진행 중 프로젝트',
@@ -534,6 +577,11 @@ class MyPageScreen extends StatelessWidget {
                       PortfolioScreen(appState: appState, demoState: demoState),
                     ),
                     key: const Key('mypage-portfolio-tile'),
+                    leading: const FigmaIconTile(
+                      assetPath: 'assets/icons/tile_doc_blue.svg',
+                      backgroundColor: AppColors.tileBlueBg,
+                      size: 30,
+                    ),
                   ),
                   _profileRow(
                     '자격증',
@@ -543,8 +591,21 @@ class MyPageScreen extends StatelessWidget {
                         demoState: demoState,
                       ),
                     ),
+                    leading: const FigmaIconTile(
+                      assetPath: 'assets/icons/tile_award.svg',
+                      backgroundColor: AppColors.tileAmberBg,
+                      size: 30,
+                    ),
                   ),
-                  _profileRow('프로젝트 진행 기록 · 팀원 평가', () => go(progress())),
+                  _profileRow(
+                    '프로젝트 진행 기록 · 팀원 평가',
+                    () => go(progress()),
+                    leading: const FigmaIconTile(
+                      assetPath: 'assets/icons/tile_chart.svg',
+                      backgroundColor: AppColors.tileMintBg,
+                      size: 30,
+                    ),
+                  ),
                   const Divider(height: 24, color: AppColors.borderLight),
                   const Text(
                     '연동 기능 관리',
@@ -638,8 +699,13 @@ class MyPageScreen extends StatelessWidget {
   );
 }
 
-Widget _profileAction(String label, VoidCallback click) => Material(
-  color: AppColors.lavenderTag,
+Widget _profileAction(
+  String label,
+  VoidCallback click, {
+  Color backgroundColor = AppColors.lavenderTag,
+  Color foregroundColor = AppColors.textSecondary,
+}) => Material(
+  color: backgroundColor,
   borderRadius: BorderRadius.circular(14.5),
   clipBehavior: Clip.antiAlias,
   child: InkWell(
@@ -651,10 +717,10 @@ Widget _profileAction(String label, VoidCallback click) => Material(
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             height: 1.5,
-            color: AppColors.textSecondary,
+            color: foregroundColor,
           ),
         ),
       ),
@@ -668,6 +734,7 @@ Widget _profileRow(
   Key? key,
   int count = 0,
   String? description,
+  Widget? leading,
 }) => InkWell(
   key: key,
   onTap: onTap,
@@ -677,6 +744,7 @@ Widget _profileRow(
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
+        if (leading != null) ...[leading, const SizedBox(width: 10)],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1477,6 +1545,11 @@ class _ProfileAnalysisScreenState extends State<ProfileAnalysisScreen> {
     ];
     return _MyPageSubPage(
       title: '자기소개서 분석',
+      titleLeading: const FigmaIconTile(
+        assetPath: 'assets/icons/tile_sparkle.svg',
+        backgroundColor: AppColors.tileLavenderBg,
+        size: 26,
+      ),
       backLabel: '마이페이지',
       bottom: FilledButton(
         key: const Key('bio-analysis-save-button'),
@@ -2634,6 +2707,11 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
           app.portfolioItems.length + demo.activityRecords.length;
       return _MyPageSubPage(
         title: '자기소개서・활동 이력',
+        titleLeading: const FigmaIconTile(
+          assetPath: 'assets/icons/tile_doc_blue.svg',
+          backgroundColor: AppColors.tileBlueBg,
+          size: 30,
+        ),
         bottom: FilledButton(
           onPressed: _saving ? null : _save,
           child: Text(_saving ? '저장 중…' : '저장'),

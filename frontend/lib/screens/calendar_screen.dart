@@ -353,14 +353,26 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     ),
                   ],
                   const SizedBox(height: 14),
-                  Text(
-                    dateHeading,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      height: 24 / 16,
-                      color: AppColors.textPrimary,
-                    ),
+                  Row(
+                    children: [
+                      SvgPicture.asset(
+                        'assets/icons/tile_cal.svg',
+                        width: 18,
+                        height: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          dateHeading,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            height: 24 / 16,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   for (final event in events) ...[
@@ -687,6 +699,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
           children: [
             Row(
               children: [
+                const FigmaIconTile(
+                  assetPath: 'assets/icons/tile_trophy.svg',
+                  backgroundColor: AppColors.tileCoralBg,
+                  size: 26,
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     contest.title,
@@ -704,8 +722,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     dDay,
                     style: const TextStyle(
                       fontSize: 12,
+                      fontWeight: FontWeight.w700,
                       height: 18 / 12,
-                      color: AppColors.textSecondary,
+                      color: AppColors.coralAccent,
                     ),
                   ),
                 ],

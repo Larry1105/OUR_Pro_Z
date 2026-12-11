@@ -260,9 +260,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxHeight < 680;
-          final targetTop = topInset + (compact ? 56.0 : 87.0);
+          final tallCanvas = constraints.maxHeight >= 800;
+          final isRowSpotlight = _step == 6 || _step == 7;
+          final targetTop =
+              topInset +
+              switch (_step) {
+                4 when tallCanvas => 204.0,
+                6 || 7 when tallCanvas => 356.0,
+                _ => compact ? 56.0 : 87.0,
+              };
           final targetHeight = _step == 0
               ? (compact ? 166.0 : 176.0)
+              : isRowSpotlight
+              ? 58.0
+              : _step == 4 && tallCanvas
+              ? 114.0
               : (compact ? 136.0 : 154.0);
           final barHorizontalInset = 12.0;
           final slotWidth =
@@ -349,7 +361,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   decoration: BoxDecoration(
                     color: AppColors.surface,
                     border: Border.all(color: AppColors.border, width: 2),
-                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    borderRadius: BorderRadius.circular(
+                      isRowSpotlight ? AppRadii.control : AppRadii.card,
+                    ),
                   ),
                   child: ExcludeSemantics(child: _target(compact: compact)),
                 ),
@@ -544,6 +558,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 fontSize: 12,
                 color: AppColors.textSecondary,
               ),
+            )
+          : (_step == 6 || _step == 7)
+          ? SvgPicture.asset(
+              'assets/icons/settings_gear.svg',
+              width: 20,
+              height: 20,
             )
           : null,
     );
@@ -790,6 +810,48 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       );
     }
 
+    if (_step == 6 || _step == 7) {
+      final isCert = _step == 6;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          children: [
+            FigmaIconTile(
+              assetPath: isCert
+                  ? 'assets/icons/tile_award.svg'
+                  : 'assets/icons/tile_doc_blue.svg',
+              backgroundColor: isCert
+                  ? AppColors.tileAmberBg
+                  : AppColors.tileBlueBg,
+              size: 30,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                isCert ? '자격증' : '자기소개서・활동 이력',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 20 / 13,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Text(
+              '→',
+              style: TextStyle(
+                fontSize: 14,
+                height: 21 / 14,
+                color: AppColors.accent,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final (title, body, action) = switch (_step) {
       1 => (
         '팀원 조건',
@@ -878,6 +940,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: [
               Row(
                 children: [
+                  FigmaIconTile(
+                    assetPath: 'assets/icons/tile_chat.svg',
+                    backgroundColor: AppColors.tileMintBg,
+                    size: 24,
+                    iconSize: 13,
+                    radius: 7,
+                  ),
+                  SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '나의 팀 채팅',
@@ -933,6 +1003,367 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ];
     }
 
+    if (_step == 4) {
+      return [
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.lavenderTag,
+                  border: Border.all(color: AppColors.borderLavender),
+                  borderRadius: BorderRadius.circular(15.5),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  '팀원 모집',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 17 / 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            for (final chip in const ['지역', '캠퍼스']) ...[
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: AppColors.lavenderTag,
+                    borderRadius: BorderRadius.circular(14.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    chip,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      height: 17 / 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+              if (chip != '캠퍼스') const SizedBox(width: 6),
+            ],
+          ],
+        ),
+        const SizedBox(height: 14),
+        const FigmaCard(
+          padding: EdgeInsets.all(12),
+          radius: AppRadii.control,
+          elevated: false,
+          child: Text(
+            '제목·프로젝트 키워드 검색',
+            style: TextStyle(
+              fontSize: 13,
+              height: 20 / 13,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            const FigmaIconTile(
+              assetPath: 'assets/icons/tile_mega_coral.svg',
+              backgroundColor: AppColors.tileCoralBg,
+              size: 26,
+            ),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                '팀원 모집 게시판',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  height: 24 / 16,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                border: Border.all(color: const Color(0xFFA6A6A6)),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Text('최신순 ↓', style: authHelperStyle),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        for (final (title, body, meta) in const [
+          (
+            '앱 서비스 기획자 한 분 구해요',
+            '캠퍼스 생활 앱을 같이 만들고 있어요.',
+            '한양대 · 10분 전 · 댓글 3',
+          ),
+          (
+            '공모전 함께 나갈 디자이너 모집',
+            '기획 1명, 개발 1명이 함께하고 있어요.',
+            '서울 · 32분 전 · 댓글 1',
+          ),
+          (
+            '이번 학기 사이드 프로젝트 하실 분',
+            '작은 프로젝트부터 완성해 보고 싶어요.',
+            '한양대 · 1시간 전 · 댓글 5',
+          ),
+        ]) ...[
+          FigmaCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    height: 23 / 15,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(body, style: authHelperStyle),
+                const SizedBox(height: 6),
+                Text(
+                  meta,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    height: 17 / 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+      ];
+    }
+
+    if (_step == 6 || _step == 7) {
+      return [
+        FigmaCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                      color: AppColors.avatarBg,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '모으는사람',
+                                style: TextStyle(
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w700,
+                                  height: 32 / 21,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '수정 →',
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 18 / 12,
+                                color: AppColors.accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          '한양대학교 · 정보시스템학과 · 3학년 · 재학',
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 20 / 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: AppColors.tileAmberBg,
+                        borderRadius: BorderRadius.circular(14.5),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text(
+                        '나의 경험치  3.1 / 4.5',
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 17 / 11,
+                          color: AppColors.amberText,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: AppColors.lavenderTag,
+                        borderRadius: BorderRadius.circular(14.5),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text(
+                        '공개 범위 설정',
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 17 / 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 15),
+        const Row(
+          children: [
+            FigmaIconTile(
+              assetPath: 'assets/icons/tile_brief.svg',
+              backgroundColor: AppColors.tileBlueBg,
+              size: 26,
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '진행 중 프로젝트',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  height: 24 / 16,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            Text(
+              '전체 보기 →',
+              style: TextStyle(
+                fontSize: 12,
+                height: 18 / 12,
+                color: AppColors.accent,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 15),
+        const FigmaCard(
+          padding: EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '캠퍼스 생활 서비스 만들기',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  height: 24 / 16,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              SizedBox(height: 6),
+              Text('현재 3명 참여 중 · 기획 단계', style: authHelperStyle),
+              SizedBox(height: 6),
+              Text(
+                '팀 채팅 열기 →',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  height: 20 / 13,
+                  color: AppColors.accent,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 15),
+        const Text(
+          '나의 기록과 관리',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            height: 24 / 16,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final (asset, bg, label) in const [
+          (
+            'assets/icons/tile_doc_blue.svg',
+            AppColors.tileBlueBg,
+            '자기소개서・활동 이력',
+          ),
+          ('assets/icons/tile_award.svg', AppColors.tileAmberBg, '자격증'),
+          (
+            'assets/icons/tile_chart.svg',
+            AppColors.tileMintBg,
+            '프로젝트 진행 기록 · 팀원 평가',
+          ),
+        ])
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Row(
+              children: [
+                FigmaIconTile(assetPath: asset, backgroundColor: bg, size: 30),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 20 / 13,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  '→',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 21 / 14,
+                    color: AppColors.accent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ];
+    }
+
     final rows = switch (_step) {
       1 => [
         ('지역', '지역 무관'),
@@ -944,18 +1375,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ('오후 2:12 · 읽음', '서비스 기획과 사용자 조사를 함께하고 싶어요!'),
         ('메시지 입력', '보내기'),
       ],
-      4 => [
-        ('앱 서비스 기획자 한 분 구해요', '캠퍼스 생활 앱을 같이 만들고 있어요.'),
-        ('공모전 함께 나갈 디자이너 모집', '기획 1명, 개발 1명이 함께하고 있어요.'),
-        ('이번 학기 사이드 프로젝트 하실 분', '작은 프로젝트부터 완성해 보고 싶어요.'),
-      ],
-      5 => [
+      _ => [
         ('2026년 11월', '일     월     화     수     목     금     토'),
         ('11월 22일 · 대학생 서비스 아이디어 공모전', '내 캘린더에 추가 +'),
-      ],
-      _ => [
-        ('진행 중 프로젝트', '캠퍼스 생활 서비스 만들기 · 기획 단계 · 팀원 3명'),
-        ('나의 기록과 관리', '자기소개서 · 활동 이력\n자격증\n프로젝트 진행 기록 · 팀원 평가'),
       ],
     };
 

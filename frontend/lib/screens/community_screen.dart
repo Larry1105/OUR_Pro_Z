@@ -512,6 +512,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
+                      if (_tab != 'ALL') ...[
+                        const FigmaIconTile(
+                          assetPath: 'assets/icons/tile_mega_coral.svg',
+                          backgroundColor: AppColors.tileCoralBg,
+                          size: 26,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       Expanded(
                         child: Text(
                           _tab == 'ALL' ? '모집 글' : '팀원 모집 게시판',
@@ -1840,9 +1848,21 @@ List<Widget> _postContent(
     ),
   };
   return [
-    Text(
-      label ?? '팀원 모집 게시판',
-      style: const TextStyle(fontSize: 12, color: AppColors.textPrimary),
+    Row(
+      children: [
+        const FigmaIconTile(
+          assetPath: 'assets/icons/tile_mega_coral.svg',
+          backgroundColor: AppColors.tileCoralBg,
+          size: 26,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label ?? '팀원 모집 게시판',
+            style: const TextStyle(fontSize: 12, color: AppColors.textPrimary),
+          ),
+        ),
+      ],
     ),
     const SizedBox(height: 14),
     sectionTitle(post.title, size: 21),

@@ -371,6 +371,33 @@ class _Filter extends StatelessWidget {
   );
 }
 
+(String, Color) _noticeTileStyle(String title, String body) {
+  final text = '$title $body';
+  if (title.contains('부족') || title.contains('접수')) {
+    return ('assets/icons/tile_sparkle.svg', AppColors.tileLavenderBg);
+  }
+  if (text.contains('결원') ||
+      text.contains('불이익') ||
+      text.contains('반려') ||
+      text.contains('만료') ||
+      title.contains('기한이 지났') ||
+      title.contains('마감됐')) {
+    return ('assets/icons/tile_flame.svg', AppColors.tileCoralBg);
+  }
+  if (title.contains('추천') ||
+      title.contains('확정') ||
+      title.contains('수락')) {
+    return ('assets/icons/tile_check.svg', AppColors.tileMintBg);
+  }
+  if (text.contains('지원서')) {
+    return ('assets/icons/tile_doc_blue.svg', AppColors.tileBlueBg);
+  }
+  if (text.contains('구인글') || text.contains('모집') || text.contains('댓글')) {
+    return ('assets/icons/tile_mega_amber.svg', AppColors.tileAmberBg);
+  }
+  return ('assets/icons/tile_sparkle.svg', AppColors.tileLavenderBg);
+}
+
 class _NoticeCard extends StatelessWidget {
   const _NoticeCard({
     super.key,
@@ -391,6 +418,7 @@ class _NoticeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     const warningToken = '⚠ 불이익이 있어요.';
     final warningIndex = body.indexOf(warningToken);
+    final (tileAsset, tileBg) = _noticeTileStyle(title, body);
     return FigmaCard(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
@@ -399,6 +427,14 @@ class _NoticeCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              FigmaIconTile(
+                assetPath: tileAsset,
+                backgroundColor: tileBg,
+                size: 24,
+                radius: 8,
+                iconSize: 14,
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   metadata,
@@ -414,7 +450,7 @@ class _NoticeCard extends StatelessWidget {
                   width: 6,
                   height: 6,
                   decoration: const BoxDecoration(
-                    color: AppColors.textPrimary,
+                    color: AppColors.coralAccent,
                     shape: BoxShape.circle,
                   ),
                 ),

@@ -116,6 +116,7 @@ class HomeScreen extends StatelessWidget {
         final teamStatusLabel = teams.isEmpty
             ? '0개'
             : '${teams.length}개';
+        final hasBio = me.bio?.trim().isNotEmpty == true;
 
         return ColoredBox(
           color: AppColors.background,
@@ -162,7 +163,7 @@ class HomeScreen extends StatelessWidget {
                               width: 5,
                               height: 5,
                               decoration: const BoxDecoration(
-                                color: AppColors.textPrimary,
+                                color: AppColors.coralAccent,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -190,7 +191,7 @@ class HomeScreen extends StatelessWidget {
                         key: const Key('home-go-matching-button'),
                         onTap: openMatchingOrProposal,
                       ),
-                      if (me.bio?.trim().isNotEmpty != true) ...[
+                      if (!hasBio) ...[
                         const SizedBox(height: 12),
                         FigmaMutedBox(
                           bordered: false,
@@ -247,6 +248,16 @@ class HomeScreen extends StatelessWidget {
                           children: [
                             Row(
                               children: [
+                                if (!hasBio) ...[
+                                  const FigmaIconTile(
+                                    assetPath: 'assets/icons/tile_chat.svg',
+                                    backgroundColor: AppColors.tileMintBg,
+                                    size: 24,
+                                    radius: 7,
+                                    iconSize: 13,
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
                                 Expanded(
                                   child: Text(
                                     primaryTeamTitle,
@@ -283,6 +294,11 @@ class HomeScreen extends StatelessWidget {
                       if (idea != null) ...[
                         const SizedBox(height: 14),
                         _HomeHeading(
+                          leading: const FigmaIconTile(
+                            assetPath: 'assets/icons/tile_bulb.svg',
+                            backgroundColor: AppColors.tileAmberBg,
+                            size: 26,
+                          ),
                           title: '프로젝트 아이디어',
                           action: '추천받기  ›',
                           onTap: () async {
@@ -312,6 +328,11 @@ class HomeScreen extends StatelessWidget {
                       ],
                       const SizedBox(height: 14),
                       _HomeHeading(
+                        leading: const FigmaIconTile(
+                          assetPath: 'assets/icons/tile_trophy.svg',
+                          backgroundColor: AppColors.tileCoralBg,
+                          size: 26,
+                        ),
                         title: '추천 공모전',
                         action: '캘린더  ›',
                         onTap: () => onSelectTab(3),
@@ -457,13 +478,37 @@ class _HomeHeroBanner extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.asset(
-                    'assets/images/proz_rocket_logo.png',
-                    width: 94,
-                    height: 82,
-                    fit: BoxFit.contain,
+                SizedBox(
+                  width: 95,
+                  height: 82,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 94,
+                        height: 82,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Image.asset(
+                          'assets/images/proz_rocket_logo.png',
+                          width: 94,
+                          height: 82,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                      Positioned(
+                        left: 19.5,
+                        top: -4,
+                        child: SvgPicture.asset(
+                          'assets/icons/logo_rocket_hero.svg',
+                          width: 75.5,
+                          height: 70,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -477,11 +522,13 @@ class _HomeHeroBanner extends StatelessWidget {
 
 class _HomeHeading extends StatelessWidget {
   const _HomeHeading({
+    this.leading,
     required this.title,
     required this.action,
     required this.onTap,
   });
 
+  final Widget? leading;
   final String title;
   final String action;
   final VoidCallback onTap;
@@ -489,6 +536,7 @@ class _HomeHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
+      if (leading case final icon?) ...[icon, const SizedBox(width: 8)],
       Expanded(
         child: Text(
           title,
