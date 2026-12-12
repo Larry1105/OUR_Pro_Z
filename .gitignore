@@ -27,3 +27,7 @@ frontend/.pub-cache/
 frontend/.pub/
 frontend/build/
 frontend/coverage/
+
+# Local reports and test data
+docs/llm-data-flow.html
+docs/signup-personas.md

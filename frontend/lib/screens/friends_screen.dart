@@ -107,28 +107,38 @@ class _FriendsScreenState extends State<FriendsScreen> {
         if (me == null) return const SizedBox.shrink();
 
         final all = widget.appState.friendships;
-        final incoming =
-            all.where((f) => f.isIncomingPending(me.userId)).toList();
-        final outgoing =
-            all.where((f) => f.isOutgoingPending(me.userId)).toList();
+        final incoming = all
+            .where((f) => f.isIncomingPending(me.userId))
+            .toList();
+        final outgoing = all
+            .where((f) => f.isOutgoingPending(me.userId))
+            .toList();
         final accepted = all.where((f) => f.status == 'ACCEPTED').toList();
         final rejected = all.where((f) => f.status == 'REJECTED').toList();
 
         return Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: AppColors.surface,
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               FigmaSubPageHeader(
                 title: '친구 관리',
-                trailing: IconButton(
+                // App-only refresh action, restyled as a 12px text link
+                // (no Material icon).
+                trailing: InkWell(
                   key: const Key('friends-refresh-button'),
-                  icon: const Icon(
-                    Icons.refresh,
-                    size: 20,
-                    color: AppColors.textPrimary,
+                  onTap: () => widget.appState.refreshFriendships(),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      '새로고침',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: AppColors.p1TextSub,
+                      ),
+                    ),
                   ),
-                  onPressed: () => widget.appState.refreshFriendships(),
                 ),
               ),
               Expanded(
@@ -138,9 +148,12 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     onRefresh: () => widget.appState.refreshFriendships(),
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
                       children: [
                         FigmaCard(
+                          elevated: false,
+                          radius: 20,
+                          borderColor: AppColors.p1CardBorder,
                           padding: const EdgeInsets.all(14),
                           child: Row(
                             children: [
@@ -218,6 +231,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         ],
 
                         FigmaCard(
+                          elevated: false,
+                          radius: 20,
+                          borderColor: AppColors.p1CardBorder,
                           padding: const EdgeInsets.all(16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -342,6 +358,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         const SizedBox(height: 10),
                         if (incoming.isEmpty)
                           const FigmaCard(
+                            elevated: false,
+                            radius: 20,
+                            borderColor: AppColors.p1CardBorder,
                             padding: EdgeInsets.all(16),
                             child: Text(
                               '받은 친구 요청이 없습니다.',
@@ -353,6 +372,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           ),
                         for (final f in incoming) ...[
                           FigmaCard(
+                            elevated: false,
+                            radius: 20,
+                            borderColor: AppColors.p1CardBorder,
                             padding: const EdgeInsets.all(14),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,6 +443,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         const SizedBox(height: 10),
                         if (accepted.isEmpty)
                           const FigmaCard(
+                            elevated: false,
+                            radius: 20,
+                            borderColor: AppColors.p1CardBorder,
                             padding: EdgeInsets.all(16),
                             child: Text(
                               '아직 수락된 친구가 없습니다.',
@@ -432,6 +457,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           ),
                         for (final f in accepted) ...[
                           FigmaCard(
+                            elevated: false,
+                            radius: 20,
+                            borderColor: AppColors.p1CardBorder,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
                               vertical: 12,
@@ -472,12 +500,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         ],
                         if (outgoing.isNotEmpty) ...[
                           const SizedBox(height: 16),
-                          SectionHeader(
-                            title: '보낸 친구 요청 (${outgoing.length})',
-                          ),
+                          SectionHeader(title: '보낸 친구 요청 (${outgoing.length})'),
                           const SizedBox(height: 10),
                           for (final f in outgoing) ...[
                             FigmaCard(
+                              elevated: false,
+                              radius: 20,
+                              borderColor: AppColors.p1CardBorder,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
                                 vertical: 12,
@@ -521,6 +550,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           const SizedBox(height: 10),
                           for (final f in rejected) ...[
                             FigmaCard(
+                              elevated: false,
+                              radius: 20,
+                              borderColor: AppColors.p1CardBorder,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
                                 vertical: 12,

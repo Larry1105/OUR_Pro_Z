@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
 import '../core/formatters.dart';
+import '../models/api_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/conversation.dart';
 
 /// 받은 파티 초대 화면 (iOS 글라스 디자인 시스템 통일)
 class InvitesScreen extends StatefulWidget {
@@ -19,13 +21,24 @@ class InvitesScreen extends StatefulWidget {
 class _InvitesScreenState extends State<InvitesScreen> {
   String? _busyRequestId;
   String? _error;
+  List<TeamInviteView> _teamInvites = const [];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.appState.refreshIncomingInvites();
+      _refreshAll();
     });
+  }
+
+  Future<void> _refreshAll() async {
+    await widget.appState.refreshIncomingInvites();
+    try {
+      final list = await widget.appState.api.listMyTeamInvites();
+      if (mounted) setState(() => _teamInvites = list);
+    } on ApiException {
+      // Keep demo fallback card when offline or endpoint unavailable.
+    }
   }
 
   Future<void> _respond(String requestId, String status) async {
@@ -66,30 +79,38 @@ class _InvitesScreenState extends State<InvitesScreen> {
         final invites = widget.appState.incomingInvites;
 
         return Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: AppColors.surface,
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               FigmaSubPageHeader(
                 title: '받은 파티 초대',
-                trailing: IconButton(
+                // App-only refresh action, restyled as a 12px text link
+                // (no Material icon).
+                trailing: InkWell(
                   key: const Key('invites-refresh-button'),
-                  icon: const Icon(
-                    Icons.refresh,
-                    size: 20,
-                    color: AppColors.textPrimary,
+                  onTap: _refreshAll,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      '새로고침',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: AppColors.p1TextSub,
+                      ),
+                    ),
                   ),
-                  onPressed: () => widget.appState.refreshIncomingInvites(),
                 ),
               ),
               Expanded(
                 child: SafeArea(
                   top: false,
                   child: RefreshIndicator(
-                    onRefresh: () => widget.appState.refreshIncomingInvites(),
+                    onRefresh: _refreshAll,
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
                       children: [
                         if (_error != null) ...[
                           ErrorBanner(
@@ -100,6 +121,9 @@ class _InvitesScreenState extends State<InvitesScreen> {
                         ],
                         if (invites.isEmpty)
                           const FigmaCard(
+                            elevated: false,
+                            radius: 20,
+                            borderColor: AppColors.p1CardBorder,
                             padding: EdgeInsets.all(24),
                             child: Text(
                               '받은 파티 초대가 없습니다.',
@@ -112,6 +136,9 @@ class _InvitesScreenState extends State<InvitesScreen> {
                           ),
                         for (final inv in invites) ...[
                           FigmaCard(
+                            elevated: false,
+                            radius: 20,
+                            borderColor: AppColors.p1CardBorder,
                             padding: const EdgeInsets.all(14),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -190,7 +217,69 @@ class _InvitesScreenState extends State<InvitesScreen> {
                           ),
                           const SizedBox(height: 12),
                         ],
-                        const SizedBox(height: 6),
+                        // Section 15 19-K: real server team invites, or demo card when none exist.
+                        if (_teamInvites.isNotEmpty)
+                          for (final ti in _teamInvites) ...[
+                            P1ListCard(
+                              title:
+                                  '${ti.teamKeywords.isNotEmpty ? ti.teamKeywords.first : '팀'}에서 초대했어요',
+                              detail: ti.status == 'PENDING'
+                                  ? '초대한 팀원 · ${ti.inviterName}'
+                                  : ti.status == 'ACCEPTED'
+                                  ? '초대를 수락했어요'
+                                  : '초대를 거절했어요',
+                              tag: P1Tag(
+                                label: ti.status == 'PENDING'
+                                    ? '팀 초대'
+                                    : ti.status == 'ACCEPTED'
+                                    ? '수락함'
+                                    : '거절함',
+                                tone: ti.status == 'PENDING'
+                                    ? P1TagTone.purple
+                                    : ti.status == 'ACCEPTED'
+                                    ? P1TagTone.green
+                                    : P1TagTone.grey,
+                              ),
+                              onTap: () async {
+                                await Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => _TeamInviteScreen(
+                                      appState: widget.appState,
+                                      invite: ti,
+                                    ),
+                                  ),
+                                );
+                                await _refreshAll();
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                          ]
+                        else
+                          P1ListCard(
+                            title: '캠퍼스 서비스 팀에서 초대했어요',
+                            detail: _teamInviteAnswer == null
+                                ? '초대한 팀원 · 캠퍼스메이커'
+                                : _teamInviteAnswer == 'ACCEPTED'
+                                ? '초대를 수락했어요'
+                                : '초대를 거절했어요',
+                            tag: const P1Tag(
+                              label: '팀 초대',
+                              tone: P1TagTone.purple,
+                            ),
+                            onTap: () async {
+                              await Navigator.push<void>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => _TeamInviteScreen(
+                                    appState: widget.appState,
+                                  ),
+                                ),
+                              );
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                        const SizedBox(height: 18),
                         const CollapsibleDemoInfo(
                           title: '시연 정보 · 초대 응답 규칙',
                           children: [
@@ -212,6 +301,96 @@ class _InvitesScreenState extends State<InvitesScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Demo answer to the seeded team invite (local only, no backend yet).
+String? _teamInviteAnswer;
+
+/// Figma 19-K 팀 초대 수락 (650:6890).
+class _TeamInviteScreen extends StatefulWidget {
+  const _TeamInviteScreen({required this.appState, this.invite});
+
+  final AppState appState;
+  final TeamInviteView? invite;
+
+  @override
+  State<_TeamInviteScreen> createState() => _TeamInviteScreenState();
+}
+
+class _TeamInviteScreenState extends State<_TeamInviteScreen> {
+  bool _busy = false;
+
+  Future<void> _respond(String answer) async {
+    if (_busy) return;
+    final invite = widget.invite;
+    if (invite != null) {
+      setState(() => _busy = true);
+      try {
+        await widget.appState.api.respondTeamInvite(
+          inviteId: invite.inviteId,
+          status: answer,
+        );
+        await widget.appState.refreshTeams();
+        if (!mounted) return;
+        showAppSnackBar(
+          context,
+          answer == 'ACCEPTED'
+              ? '초대를 수락했어요. 결과는 알림으로 알려드려요.'
+              : '초대를 거절했어요.',
+        );
+        Navigator.pop(context);
+      } on ApiException catch (e) {
+        if (mounted) showAppSnackBar(context, e.message, isError: true);
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      return;
+    }
+    _teamInviteAnswer = answer;
+    showAppSnackBar(
+      context,
+      answer == 'ACCEPTED' ? '초대를 수락했어요. 결과는 알림으로 알려드려요.' : '초대를 거절했어요.',
+    );
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final invite = widget.invite;
+    final answered = invite != null
+        ? invite.status != 'PENDING'
+        : _teamInviteAnswer != null;
+    final teamTitle = invite != null
+        ? (invite.teamKeywords.isNotEmpty
+              ? invite.teamKeywords.first
+              : '프로젝트 팀')
+        : '캠퍼스 서비스 팀';
+    final inviterName = invite?.inviterName ?? '캠퍼스메이커';
+    final countText = invite != null
+        ? '현재 ${invite.memberCount} / ${invite.capacity}명${invite.vacantRoles.isNotEmpty ? ' · 필요한 역할 ${invite.vacantRoles.join(', ')}' : ''}'
+        : '현재 3 / 4명 · 필요한 역할 디자인';
+    return P1FlowPage(
+      title: '팀 초대',
+      bottom: P1PrimaryButton(
+        label: _busy ? '처리 중…' : '초대 수락하기',
+        onTap: (answered || _busy) ? null : () => _respond('ACCEPTED'),
+      ),
+      children: [
+        P1InfoCard(
+          title: '$teamTitle에서 초대했어요',
+          body: '초대한 팀원 · $inviterName\n$countText',
+        ),
+        const P1InfoCard(
+          title: '초대를 수락하면',
+          body: '기존 팀원 전원이 수락한 뒤 팀에 합류해요.\n결과는 알림으로 알려드려요.',
+        ),
+        P1OutlineButton(
+          label: '거절',
+          onTap: (answered || _busy) ? null : () => _respond('REJECTED'),
+        ),
+      ],
     );
   }
 }

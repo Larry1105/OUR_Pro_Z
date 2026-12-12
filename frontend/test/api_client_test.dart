@@ -442,6 +442,140 @@ void main() {
     expect(updated.bioAnalysis?.collaborationStyles, ['일정 관리']);
     expect(updated.bioAnalysis?.keywords, ['fastapi', 'ai']);
   });
+
+  test('section 15 MVP endpoints round-trip models cleanly', () async {
+    final teamJson = {
+      'team_id': 'team-1',
+      'proposal_id': 'prop-1',
+      'keywords': ['campus-map'],
+      'confirmed_at': _timestamp,
+      'status': 'COMPLETED',
+      'capacity': 4,
+      'vacant_roles': ['디자인'],
+      'rematch_status': 'NONE',
+      'evaluation_deadline': _timestamp,
+      'members': [
+        {'user_id': 'me', 'name': '가람', 'joined_at': _timestamp},
+      ],
+    };
+    final client = _client((req) {
+      switch ((req.method, req.url.path)) {
+        case ('PUT', '/v1/me/portfolio-links'):
+          expect(jsonDecode(req.body), {
+            'links': ['https://github.com/proz'],
+          });
+          return _json({
+            'links': ['https://github.com/proz'],
+          });
+        case ('GET', '/v1/teams/team-1/evaluations/status'):
+          return _json({
+            'team_id': 'team-1',
+            'status': 'COMPLETED',
+            'deadline': _timestamp,
+            'days_remaining': 7,
+            'is_closed': false,
+            'members': [
+              {'user_id': 'me', 'name': '가람', 'submitted': false},
+            ],
+          });
+        case ('GET', '/v1/teams/team-1/join-requests'):
+          return _json([
+            {
+              'request_id': 'jr-1',
+              'team_id': 'team-1',
+              'applicant': {'user_id': 'u3', 'name': '지원유저'},
+              'approvals': [
+                {'user_id': 'me', 'name': '가람', 'status': 'PENDING'},
+              ],
+              'status': 'PENDING',
+              'created_at': _timestamp,
+            },
+          ]);
+        case ('POST', '/v1/teams/team-1/join-requests/jr-1/responses'):
+          return _json({
+            'request_id': 'jr-1',
+            'team_id': 'team-1',
+            'applicant': {'user_id': 'u3', 'name': '지원유저'},
+            'approvals': [
+              {'user_id': 'me', 'name': '가람', 'status': 'ACCEPTED'},
+            ],
+            'status': 'APPROVED',
+            'created_at': _timestamp,
+          });
+        case ('GET', '/v1/me/team-invites'):
+          return _json([
+            {
+              'invite_id': 'inv-1',
+              'team_id': 'team-1',
+              'team_keywords': ['campus-map'],
+              'inviter_user_id': 'u1',
+              'inviter_name': '팀장',
+              'member_count': 3,
+              'capacity': 4,
+              'vacant_roles': ['디자인'],
+              'status': 'PENDING',
+              'created_at': _timestamp,
+            },
+          ]);
+        case ('POST', '/v1/team-invites/inv-1/responses'):
+          return _json({
+            'invite_id': 'inv-1',
+            'status': 'ACCEPTED',
+            'join_request_id': 'jr-1',
+          });
+        case ('POST', '/v1/teams/team-1/recruitment'):
+          return _json({
+            'recruitment_id': 'rec-1',
+            'team_id': 'team-1',
+            'method': 'REMATCH',
+            'roles': ['디자인'],
+            'status': 'ACTIVE',
+            'created_at': _timestamp,
+          }, 201);
+        case ('POST', '/v1/teams/team-1/complete'):
+          return _json(teamJson);
+        case ('POST', '/v1/teams/team-1/leave'):
+          return _json({'team_id': 'team-1', 'left_at': _timestamp});
+        case ('POST', '/v1/teams/team-1/disband'):
+          return _json({...teamJson, 'status': 'DISBANDED'});
+        default:
+          fail('Unexpected request: ${req.method} ${req.url}');
+      }
+    });
+    addTearDown(client.dispose);
+
+    expect(
+      await client.putPortfolioLinks(['https://github.com/proz']),
+      ['https://github.com/proz'],
+    );
+    final evalStatus = await client.getTeamEvaluationStatus('team-1');
+    expect(evalStatus.daysRemaining, 7);
+    expect(evalStatus.members.single.submitted, isFalse);
+    final reqs = await client.getTeamJoinRequests('team-1');
+    expect(reqs.single.applicant.name, '지원유저');
+    final resp = await client.respondTeamJoinRequest(
+      teamId: 'team-1',
+      requestId: 'jr-1',
+      status: 'ACCEPTED',
+    );
+    expect(resp.status, 'APPROVED');
+    final invites = await client.listMyTeamInvites();
+    expect(invites.single.inviterName, '팀장');
+    final invResp = await client.respondTeamInvite(
+      inviteId: 'inv-1',
+      status: 'ACCEPTED',
+    );
+    expect(invResp.joinRequestId, 'jr-1');
+    final rec = await client.startTeamRecruitment(
+      teamId: 'team-1',
+      method: 'REMATCH',
+      roles: ['디자인'],
+    );
+    expect(rec.method, 'REMATCH');
+    expect((await client.completeTeam('team-1')).status, 'COMPLETED');
+    await client.leaveTeam('team-1');
+    expect((await client.disbandTeam('team-1')).status, 'DISBANDED');
+  });
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
@@ -8,6 +9,14 @@ import '../models/demo_models.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import 'common_widgets.dart';
+
+// Page 1 chat colors without a shared token.
+const _datePillBg = Color(0xFFF1F1F5); // 날짜 표시 339:763
+const _receivedBubbleBg = AppColors.p1Fill; // 받은 말풍선 339:771
+const _sentBubbleBg = Color(0xFFEBEBF0); // 보낸 말풍선 339:777
+const _metaText = Color(0xFF8E92A0); // 시간·읽음 339:773
+const _avatarBg = Color(0xFFE4E0F2); // 프로필 사진 339:766
+const _photoPlaceholder = Color(0xFFD9DAE1); // 첨부 이미지 270:656
 
 class Conversation extends StatefulWidget {
   const Conversation({
@@ -26,6 +35,8 @@ class Conversation extends StatefulWidget {
     this.afterMessages = const [],
     this.actions,
     this.initialDate,
+    this.bottomPadding = 12,
+    this.showEmptyHint = true,
   });
 
   final Future<List<ChatMessage>> Function({String? after, int? limit})
@@ -35,6 +46,9 @@ class Conversation extends StatefulWidget {
   final bool enabled;
   final VoidCallback? onClosed;
   final bool embeddedMode;
+
+  /// `true`: team chat (19) with the `+ · 입력 · 전송` bar.
+  /// `false`: pre-confirm chat (18) with the `메시지 입력 · 보내기` box.
   final bool showAttachmentButton;
   final DemoUiState? demoState;
   final String? roomId;
@@ -43,6 +57,12 @@ class Conversation extends StatefulWidget {
   final List<Widget> afterMessages;
   final Widget? actions;
   final DateTime? initialDate;
+
+  /// Bottom padding of the pre-confirm body (88 when a tab bar floats over it).
+  final double bottomPadding;
+
+  /// App-only `아직 메시지가 없어요.` hint; off where demo bubbles are shown.
+  final bool showEmptyHint;
 
   @override
   State<Conversation> createState() => _ConversationState();
@@ -180,30 +200,8 @@ class _ConversationState extends State<Conversation> {
   }
 
   Future<void> _pickAttachment() async {
-    final type = await showFigmaBottomSheet<String>(
-      context: context,
-      title: '이미지·파일 첨부',
-      subtitle: '이미지 또는 파일을 선택해 대화에 첨부해요.',
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(context, 'image'),
-            child: const Text('이미지 선택 · wireframe.png'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () => Navigator.pop(context, 'file'),
-            child: const Text('파일 선택 · project_plan.pdf'),
-          ),
-          const SizedBox(height: 8),
-          const Text('기기 선택창을 대신하는 예시 첨부 화면입니다.', style: _muted),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('취소'),
-          ),
-        ],
-      ),
+    final type = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _AttachmentPickerPage()),
     );
     if (!mounted || type == null || !_active) return;
     final name = type == 'image' ? 'wireframe.png' : 'project_plan.pdf';
@@ -238,6 +236,14 @@ class _ConversationState extends State<Conversation> {
   String _fractionalSeconds(ChatMessage message) =>
       (_fraction.firstMatch(message.cursor)?.group(1) ?? '').padRight(6, '0');
 
+  /// Inserts the Page 1 body `gap-[14px]` between items.
+  List<Widget> _spaced(List<Widget> items) => [
+    for (final (index, item) in items.indexed) ...[
+      if (index > 0) const SizedBox(height: 14),
+      item,
+    ],
+  ];
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([widget.demoState]),
@@ -253,46 +259,70 @@ class _ConversationState extends State<Conversation> {
               child: ListView(
                 controller: _scroll,
                 shrinkWrap: true,
-                children: history,
+                children: _spaced(history),
               ),
             ),
+            const SizedBox(height: 14),
             _composer(),
           ],
         );
       }
+      if (widget.showAttachmentButton) {
+        // 19 팀 채팅: 본문 `px-[24px] py-[12px] gap-[14px]`, 하단 h80 bar.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ListView(
+                controller: _scroll,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                children: _spaced(history),
+              ),
+            ),
+            if (!_active)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 4, 24, 0),
+                child: Text('연락이 종료되어 메시지를 보낼 수 없어요.', style: _muted),
+              ),
+            _composer(),
+            if (_showPicker) _attachments(),
+          ],
+        );
+      }
+      // 18 확정 전 연락: 본문 `pt-[12px] px-[20px] gap-[14px]`; actions and the
+      // input box sit at the bottom of the same column.
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: ListView(
               controller: _scroll,
-              padding: EdgeInsets.fromLTRB(
-                widget.showAttachmentButton ? 24 : 20,
-                8,
-                widget.showAttachmentButton ? 24 : 20,
-                12,
-              ),
-              children: history,
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+              children: _spaced(history),
             ),
           ),
           Padding(
             padding: EdgeInsets.fromLTRB(
-              widget.showAttachmentButton ? 24 : 20,
-              4,
-              widget.showAttachmentButton ? 24 : 20,
-              widget.showAttachmentButton ? 18 : 12,
+              20,
+              0,
+              20,
+              widget.bottomPadding + MediaQuery.paddingOf(context).bottom,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (widget.actions case final actions?) ...[
                   actions,
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                 ],
-                if (!_active)
+                if (!_active) ...[
                   const Text('연락이 종료되어 메시지를 보낼 수 없어요.', style: _muted),
+                  const SizedBox(height: 6),
+                ],
                 _composer(),
-                if (_showPicker) _attachments(),
               ],
             ),
           ),
@@ -338,6 +368,7 @@ class _ConversationState extends State<Conversation> {
                 content: attachment.content,
                 time: attachment.timeLabel,
                 read: attachment.isRead,
+                unread: !attachment.isRead,
                 attachmentName: attachment.attachmentName,
                 attachmentType: attachment.attachmentType,
               ),
@@ -355,16 +386,9 @@ class _ConversationState extends State<Conversation> {
     result.addAll(widget.beforeMessages);
     if (_loadError case final error?) {
       result.add(ErrorBanner(message: error, onRetry: _load));
-    } else if (messages.isEmpty && _hasLoaded) {
+    } else if (messages.isEmpty && _hasLoaded && widget.showEmptyHint) {
       result.add(
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 12),
-          child: Text(
-            '아직 메시지가 없어요.',
-            style: _muted,
-            textAlign: TextAlign.center,
-          ),
-        ),
+        const Text('아직 메시지가 없어요.', style: _muted, textAlign: TextAlign.center),
       );
     }
     for (final (date, _, bubble) in messages) {
@@ -396,131 +420,320 @@ class _ConversationState extends State<Conversation> {
   }
 
   Widget _composer() {
-    final attachment = widget.showAttachmentButton;
-    final field = TextField(
-      controller: _input,
-      enabled: _active,
-      maxLength: 2000,
-      textInputAction: TextInputAction.send,
-      onSubmitted: (_) => _send(),
-      decoration: InputDecoration(
-        hintText: attachment ? '함께 잘 부탁드려요!' : '메시지 입력',
-        hintStyle: TextStyle(
-          color: attachment ? AppColors.textSecondary : AppColors.textPrimary,
-          fontSize: 13,
-          fontWeight: attachment ? FontWeight.w400 : FontWeight.w700,
+    if (!widget.showAttachmentButton) {
+      // `메시지 입력` 45:939: border #ececf1, r12, p12; bold 13 / 보내기 12.
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.p1CardBorder),
         ),
-        fillColor: attachment ? AppColors.surface : Colors.transparent,
-        isDense: true,
-        counterText: '',
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 12,
-        ),
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-      ),
-    );
-
-    if (!attachment) {
-      return FigmaCard(
-        padding: EdgeInsets.zero,
-        radius: AppRadii.control,
-        elevated: false,
-        child: Row(
-          children: [
-            Expanded(child: field),
-            TextButton(
-              onPressed: _active && !_sending ? _send : null,
-              child: const Text('보내기', style: _muted),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Row(
+            spacing: 4,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _input,
+                  enabled: _active,
+                  maxLength: 2000,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _send(),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 20 / 13,
+                    color: AppColors.p1Text,
+                  ),
+                  decoration: const InputDecoration(
+                    hintText: '메시지 입력',
+                    hintStyle: TextStyle(
+                      fontSize: 13,
+                      height: 20 / 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.p1Text,
+                    ),
+                    filled: false,
+                    isCollapsed: true,
+                    counterText: '',
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _active && !_sending ? _send : null,
+                child: const Text(
+                  '보내기',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 18 / 12,
+                    color: AppColors.p1TextSub,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    return Row(
-      children: [
-        SizedBox(
-          width: 44,
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(44, 48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadii.control),
+    // 하단 45:1680: h80, px24 py12, gap 8.
+    return SizedBox(
+      height: 80,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        child: Row(
+          spacing: 8,
+          children: [
+            _BarButton(
+              label: _showPicker ? '×' : '+',
+              width: 40,
+              filled: false,
+              onTap: !_active
+                  ? null
+                  : () {
+                      FocusScope.of(context).unfocus();
+                      setState(() => _showPicker = !_showPicker);
+                    },
+            ),
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.p1Fill,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 14,
+                  ),
+                  child: TextField(
+                    controller: _input,
+                    enabled: _active,
+                    maxLength: 2000,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _send(),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: AppColors.p1Text,
+                    ),
+                    decoration: const InputDecoration(
+                      hintText: '함께 잘 부탁드려요!',
+                      hintStyle: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: AppColors.p1Text,
+                      ),
+                      filled: false,
+                      isCollapsed: true,
+                      counterText: '',
+                      contentPadding: EdgeInsets.zero,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                    ),
+                  ),
+                ),
               ),
             ),
-            onPressed: !_active
-                ? null
-                : () {
-                    FocusScope.of(context).unfocus();
-                    setState(() => _showPicker = !_showPicker);
-                  },
-            child: Icon(_showPicker ? Icons.close : Icons.add, size: 18),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(AppRadii.control),
-              border: Border.all(color: AppColors.border),
+            _BarButton(
+              label: '전송',
+              width: 56,
+              filled: true,
+              onTap: _active && !_sending ? _send : null,
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.control),
-              child: field,
-            ),
-          ),
+          ],
         ),
-        const SizedBox(width: 8),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(60, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.button),
-            ),
-          ),
-          onPressed: _active && !_sending ? _send : null,
-          child: const Text('전송'),
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _attachments() => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: FigmaMutedBox(
+  /// `첨부 선택 칸 · 키보드 영역` 270:727.
+  Widget _attachments() => ColoredBox(
+    color: AppColors.p1Fill,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            spacing: 24,
             children: [
-              for (final (label, icon) in [
-                ('앨범', Icons.photo_library_outlined),
-                ('카메라', Icons.photo_camera_outlined),
-                ('파일', Icons.description_outlined),
+              for (final (label, asset) in const [
+                ('앨범', 'assets/icons/attach_album.svg'),
+                ('카메라', 'assets/icons/attach_camera.svg'),
+                ('파일', 'assets/icons/attach_file.svg'),
               ])
-                TextButton.icon(
-                  onPressed: _pickAttachment,
-                  icon: Icon(icon, size: 18),
-                  label: Text(label),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _pickAttachment,
+                  child: Column(
+                    spacing: 6,
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        alignment: Alignment.center,
+                        child: SvgPicture.asset(asset, width: 24, height: 24),
+                      ),
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.45,
+                          color: AppColors.p1Text,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ),
-          TextButton(onPressed: _pickAttachment, child: const Text('최근 사진')),
+          const SizedBox(height: 14),
+          const Text(
+            '최근 사진',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.45,
+              fontWeight: FontWeight.w700,
+              color: AppColors.p1TextBody,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            spacing: 6,
+            children: [
+              for (var i = 0; i < 4; i++)
+                GestureDetector(
+                  onTap: _pickAttachment,
+                  child: Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      color: _photoPlaceholder,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     ),
   );
 }
 
-const _muted = TextStyle(fontSize: 12, color: AppColors.textSecondary);
-const _timeStyle = TextStyle(fontSize: 10, color: AppColors.textSecondary);
+class _BarButton extends StatelessWidget {
+  const _BarButton({
+    required this.label,
+    required this.width,
+    required this.filled,
+    required this.onTap,
+  });
+
+  final String label;
+  final double width;
+  final bool filled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: filled ? AppColors.p1Purple : AppColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(
+        color: filled ? AppColors.p1Purple : AppColors.p1CardBorder,
+      ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        width: width,
+        height: 52,
+        child: Center(
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.5,
+              fontWeight: FontWeight.w700,
+              color: filled ? Colors.white : AppColors.p1Text,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// `19-F 이미지·파일 첨부` 45:1707.
+class _AttachmentPickerPage extends StatelessWidget {
+  const _AttachmentPickerPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.surface,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const FigmaSubPageHeader(title: '이미지·파일 첨부'),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            children: [
+              const Text(
+                '이미지 또는 파일을 선택해 대화에 첨부해요.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: AppColors.p1Text,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                '기기 선택창을 대신하는 예시 첨부 화면입니다.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.5,
+                  color: AppColors.p1Text,
+                ),
+              ),
+              const SizedBox(height: 14),
+              P1OutlineButton(
+                label: '이미지 선택 · wireframe.png',
+                onTap: () => Navigator.pop(context, 'image'),
+              ),
+              const SizedBox(height: 14),
+              P1OutlineButton(
+                label: '파일 선택 · project_plan.pdf',
+                onTap: () => Navigator.pop(context, 'file'),
+              ),
+            ],
+          ),
+        ),
+        P1BottomButton(label: '취소', onPressed: () => Navigator.pop(context)),
+      ],
+    ),
+  );
+}
+
+const _muted = TextStyle(fontSize: 12, color: AppColors.p1TextSub);
+const _metaStyle = TextStyle(fontSize: 10, height: 1.45, color: _metaText);
 
 String formatChatTime(DateTime date) {
   final time = date.toLocal();
@@ -528,6 +741,7 @@ String formatChatTime(DateTime date) {
   return '${time.hour < 12 ? '오전' : '오후'} $hour:${time.minute.toString().padLeft(2, '0')}';
 }
 
+/// `날짜 표시` 339:763: `bg-[#f1f1f5]`, pill, `px-[12px] py-[4px]`, 11px.
 class ChatDatePill extends StatelessWidget {
   const ChatDatePill({super.key, required this.date});
 
@@ -536,22 +750,20 @@ class ChatDatePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const days = ['월', '화', '수', '목', '금', '토', '일'];
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 12),
-      child: Center(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: AppColors.chatDatePill,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Text(
-              '${date.month}월 ${date.day}일 ${days[date.weekday - 1]}요일',
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-              ),
+    return Center(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: _datePillBg,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Text(
+            '${date.month}월 ${date.day}일 ${days[date.weekday - 1]}요일',
+            style: const TextStyle(
+              fontSize: 11,
+              height: 1.45,
+              color: AppColors.p1TextSub,
             ),
           ),
         ),
@@ -560,6 +772,7 @@ class ChatDatePill extends StatelessWidget {
   }
 }
 
+/// Page 1 chat bubbles: `받은 메시지` 339:765 / `보낸 메시지` 339:774.
 class ChatBubble extends StatelessWidget {
   const ChatBubble({
     super.key,
@@ -568,6 +781,7 @@ class ChatBubble extends StatelessWidget {
     required this.content,
     required this.time,
     this.read = false,
+    this.unread = false,
     this.attachmentName,
     this.attachmentType,
   });
@@ -577,161 +791,1335 @@ class ChatBubble extends StatelessWidget {
   final String content;
   final String time;
   final bool read;
+
+  /// Shows the bold `1` unread marker (19-FA 270:631).
+  final bool unread;
   final String? attachmentName;
   final String? attachmentType;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 13),
-    child: Align(
-      alignment: own ? Alignment.centerRight : Alignment.centerLeft,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final bubble = ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: constraints.maxWidth * (own ? .57 : .59),
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: own ? AppColors.chatSent : AppColors.surface,
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(own ? 14 : 4),
-                  topRight: Radius.circular(own ? 4 : 14),
-                  bottomLeft: const Radius.circular(14),
-                  bottomRight: const Radius.circular(14),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                child: attachmentName == null
-                    ? Text(
-                        content,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          height: 1.45,
-                          color: AppColors.textPrimary,
-                        ),
-                      )
-                    : _attachment(context),
+  Widget build(BuildContext context) => Align(
+    alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final bubble = ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: constraints.maxWidth * (own ? .62 : .62),
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: own ? _sentBubbleBg : _receivedBubbleBg,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(own ? 14 : 4),
+                topRight: Radius.circular(own ? 4 : 14),
+                bottomLeft: const Radius.circular(14),
+                bottomRight: const Radius.circular(14),
               ),
             ),
-          );
-          if (own) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (read)
-                      const Padding(
-                        padding: EdgeInsets.only(right: 6),
-                        child: Text('읽음', style: _timeStyle),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: attachmentName == null
+                  ? Text(
+                      content,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1.45,
+                        color: AppColors.p1Text,
                       ),
-                    bubble,
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(time, style: _timeStyle),
-              ],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+                    )
+                  : _attachment(context),
+            ),
+          ),
+        );
+        if (own) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 4,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.avatarBg,
-                  borderRadius: BorderRadius.circular(AppRadii.avatar),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  sender.characters.firstOrNull ?? '?',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: 6,
+                children: [
+                  if (unread)
+                    const Text(
+                      '1',
+                      style: TextStyle(
+                        fontSize: 10,
+                        height: 1.45,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.p1Text,
+                      ),
+                    )
+                  else if (read)
+                    const Text('읽음', style: _metaStyle),
+                  bubble,
+                ],
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(sender, style: _muted),
-                    const SizedBox(height: 3),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      spacing: 5,
-                      children: [
-                        bubble,
-                        Text(time, style: _timeStyle),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              Text(time, style: _metaStyle),
             ],
           );
-        },
-      ),
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: _avatarBg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                sender.characters.firstOrNull ?? '?',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(
+                    sender,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.45,
+                      color: AppColors.p1TextBody,
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    spacing: 6,
+                    children: [
+                      Flexible(child: bubble),
+                      Text(time, style: _metaStyle),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     ),
   );
 
   Widget _attachment(BuildContext context) {
     final isImage = attachmentType == 'image';
-    return InkWell(
+    return GestureDetector(
       onTap: () => showFigmaBottomSheet<void>(
         context: context,
         title: attachmentName!,
         builder: (context) => FigmaMutedBox(
-          child: Row(
-            children: [
-              Icon(
-                isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  isImage
-                      ? '예시 이미지 · wireframe.png'
-                      : '예시 PDF · project_plan.pdf',
-                ),
-              ),
-            ],
+          color: AppColors.p1Fill,
+          bordered: false,
+          child: Text(
+            isImage ? '예시 이미지 · wireframe.png' : '예시 PDF · project_plan.pdf',
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: AppColors.p1Text,
+            ),
           ),
         ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  attachmentName!,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+      child: isImage
+          // `첨부 이미지` 270:656: 180×120, #d9dae1, r8, 11px #3f4250.
+          ? Container(
+              width: 180,
+              height: 120,
+              decoration: BoxDecoration(
+                color: _photoPlaceholder,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                attachmentName!,
+                style: const TextStyle(
+                  fontSize: 11,
+                  height: 1.45,
+                  color: AppColors.p1TextBody,
                 ),
-                Text(
-                  isImage ? '이미지 · 눌러서 보기' : '1.2MB · 눌러서 열기',
-                  style: _timeStyle,
+              ),
+            )
+          // `파일` 270:623: 32×40 white tile `PDF`, gap 10, name/size.
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 10,
+              children: [
+                Container(
+                  width: 32,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'PDF',
+                    style: TextStyle(
+                      fontSize: 9,
+                      height: 1.45,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.p1TextSub,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        attachmentName!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.45,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.p1Text,
+                        ),
+                      ),
+                      const Text(
+                        '1.2MB · 눌러서 열기',
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.45,
+                          color: AppColors.p1TextSub,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
+            ),
+    );
+  }
+}
+
+/// `팀 확정 안내` 270:570: #f7f7fa, r10, `px-[14px] py-[10px]`, centered.
+class TeamConfirmedNotice extends StatelessWidget {
+  const TeamConfirmedNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: AppColors.p1Fill,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        spacing: 2,
+        children: [
+          Text(
+            '함께할 팀이 확정되었어요',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.45,
+              fontWeight: FontWeight.w700,
+              color: AppColors.p1Text,
+            ),
+          ),
+          Text(
+            '여기에서 대화하고 프로젝트를 시작해 보세요.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.45,
+              color: AppColors.p1TextSub,
             ),
           ),
         ],
       ),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Page 1 building blocks shared by the chat, team, proposal, my page, settings
+// and certification screens (all owned by the same screens group).
+// ---------------------------------------------------------------------------
+
+/// Chat header `헤더` 45:913 / 45:1676: back button + `gap-[10px]` + title,
+/// then `gap-[4px]` and a 12px subtitle; `pt-[8px] pb-[12px] px-[24px]`.
+/// - pre-confirm (18): title 21px `leading-[32px]`, subtitle regular #5f6372.
+/// - team (19): title 18px `leading-[1.5]`, subtitle bold #191a23, `≡` menu.
+class P1InlineHeader extends StatelessWidget {
+  const P1InlineHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.teamStyle = false,
+    this.onMenu,
+    this.showMenu = false,
+    this.onBack,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool teamStyle;
+  final bool showMenu;
+  final VoidCallback? onMenu;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return ColoredBox(
+      color: AppColors.surface,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(24, topInset + 8, 24, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [
+            Row(
+              spacing: 10,
+              children: [
+                IosBackButton(onPressed: onBack),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: teamStyle ? 18 : 21,
+                      height: teamStyle ? 1.5 : 32 / 21,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.p1Text,
+                    ),
+                  ),
+                ),
+                if (showMenu)
+                  // `≡` 45:3007: 22px bold, 38×36 at the right edge.
+                  Opacity(
+                    opacity: onMenu == null ? 0.4 : 1,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onMenu,
+                      child: const SizedBox(
+                        width: 38,
+                        height: 36,
+                        child: Text(
+                          '≡',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 22,
+                            height: 1.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.p1Text,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (subtitle case final text?)
+              Text(
+                text,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: teamStyle ? 1.5 : 18 / 12,
+                  fontWeight: teamStyle ? FontWeight.w700 : FontWeight.w400,
+                  color: teamStyle ? AppColors.p1Text : AppColors.p1TextSub,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
+}
+
+/// Page 1 bottom primary action `하단` (45:1644): `pt-[12px] pb-[16px]
+/// px-[24px]`, #6c4dc4 r14 p14, 15px bold.
+class P1BottomButton extends StatelessWidget {
+  const P1BottomButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.buttonKey,
+    this.secondary,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final Key? buttonKey;
+
+  /// Optional `#f7f7fa` secondary button below (`gap-[8px]`, 18-T `홈으로`).
+  final ({String label, VoidCallback? onPressed})? secondary;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          P1PrimaryButton(key: buttonKey, label: label, onTap: onPressed),
+          if (secondary case final action?)
+            P1FillButton(label: action.label, onTap: action.onPressed),
+        ],
+      ),
+    ),
+  );
+}
+
+/// #6c4dc4 r14 p14 15px bold white, full width.
+class P1PrimaryButton extends StatelessWidget {
+  const P1PrimaryButton({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: onTap == null ? 0.5 : 1,
+    child: Material(
+      color: AppColors.p1Purple,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.p1Purple),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          // 1px border is part of the 53px Figma height.
+          padding: const EdgeInsets.all(15),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 15,
+              height: 1.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// `#f7f7fa` r12 p14 15px bold #191a23 (18-T `홈으로` 350:968).
+class P1FillButton extends StatelessWidget {
+  const P1FillButton({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppColors.p1Fill,
+    borderRadius: BorderRadius.circular(12),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 15,
+            height: 1.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.p1Text,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// White, border #ececf1, r14, p14, 15px bold centered (`연락 계속하기` 45:2993).
+class P1OutlineButton extends StatelessWidget {
+  const P1OutlineButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.textColor = AppColors.p1Text,
+    this.borderColor = AppColors.p1CardBorder,
+  });
+
+  /// Danger variant (`방 나가기` 650:7018): border #F2C4C4, text #D93A3A.
+  const P1OutlineButton.danger({
+    super.key,
+    required this.label,
+    required this.onTap,
+  }) : textColor = p1DangerText,
+       borderColor = const Color(0xFFF2C4C4);
+
+  final String label;
+  final VoidCallback? onTap;
+  final Color textColor;
+  final Color borderColor;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: BorderSide(color: borderColor),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 15,
+            height: 1.5,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// `#f7f7fa` r20 p14 info card with bold 14 title and 13 body, `gap-[8px]`
+/// (`참여 의사를 전달했어요` 45:2989, profile sections 45:3118).
+class P1InfoCard extends StatelessWidget {
+  const P1InfoCard({
+    super.key,
+    required this.title,
+    this.body,
+    this.bodyColor = AppColors.p1Text,
+    this.trailing,
+    this.child,
+    this.onTap,
+    this.radius = 20,
+  });
+
+  final String title;
+  final String? body;
+  final Color bodyColor;
+  final Widget? trailing;
+  final Widget? child;
+  final VoidCallback? onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppColors.p1Fill,
+    borderRadius: BorderRadius.circular(radius),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.p1Text,
+                      ),
+                    ),
+                  ),
+                  ?trailing,
+                ],
+              ),
+              if (body case final text?)
+                Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.5,
+                    color: bodyColor,
+                  ),
+                ),
+              ?child,
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// `링크 + 꺾쇠` 534:3266: 12px #5f6372 label + `gap-[4px]` + 6×11 chevron.
+class P1ChevronLink extends StatelessWidget {
+  const P1ChevronLink({super.key, required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        Text(
+          label,
+          textAlign: TextAlign.right,
+          style: const TextStyle(
+            fontSize: 12,
+            height: 18 / 12,
+            color: AppColors.p1TextSub,
+          ),
+        ),
+        SvgPicture.asset(
+          'assets/icons/chevron_right_muted.svg',
+          width: 6,
+          height: 11,
+        ),
+      ],
+    ),
+  );
+}
+
+/// The floating Page 1 tab bar drawn over a pushed screen whose Figma frame
+/// shows it; tapping a tab returns to the shell and selects that tab.
+class P1RouteTabBar extends StatelessWidget {
+  const P1RouteTabBar({
+    super.key,
+    required this.selectedIndex,
+    required this.onSelectTab,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int>? onSelectTab;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: 0,
+    right: 0,
+    bottom: 0,
+    child: IosGlassTabBar(
+      selectedIndex: selectedIndex,
+      onSelectTab: (index) {
+        Navigator.popUntil(context, (route) => route.isFirst);
+        onSelectTab?.call(index);
+      },
+    ),
+  );
+}
+
+/// `매칭 후 안내` 45:917 (r12, title only) / 45:3963 (r20, gap 6, lines).
+class P1DeadlineNotice extends StatelessWidget {
+  const P1DeadlineNotice({
+    super.key,
+    this.title = '24시간 안에 함께할지 정해 주세요',
+    this.lines,
+  });
+
+  final String title;
+  final String? lines;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: AppColors.p1Fill,
+      borderRadius: BorderRadius.circular(lines == null ? 12 : 20),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 21 / 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.p1Text,
+              ),
+            ),
+            if (lines case final text?)
+              Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 18 / 12,
+                  color: AppColors.p1TextSub,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// `팀원 프로필` 45:3967: border #ececf1 r20 p14 gap 6.
+class P1ProfileSummaryCard extends StatelessWidget {
+  const P1ProfileSummaryCard({
+    super.key,
+    required this.name,
+    required this.lines,
+    this.onProfile,
+  });
+
+  final String name;
+  final List<String> lines;
+  final VoidCallback? onProfile;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: AppColors.p1CardBorder),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    height: 23 / 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.p1Text,
+                  ),
+                ),
+              ),
+              P1ChevronLink(label: '프로필', onTap: onProfile),
+            ],
+          ),
+          for (final line in lines)
+            Text(
+              line,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 18 / 12,
+                color: AppColors.p1TextSub,
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// `매칭 결정` 45:934: 거절 (white, #ececf1) + 함께하기 (#6c4dc4), r14 p13.
+class P1DecisionRow extends StatelessWidget {
+  const P1DecisionRow({
+    super.key,
+    required this.onReject,
+    required this.onAccept,
+    this.rejectKey,
+    this.acceptKey,
+  });
+
+  final VoidCallback? onReject;
+  final VoidCallback? onAccept;
+  final Key? rejectKey;
+  final Key? acceptKey;
+
+  Widget _button(String label, bool filled, VoidCallback? onTap, Key? key) =>
+      Expanded(
+        child: Opacity(
+          opacity: onTap == null ? 0.5 : 1,
+          child: Material(
+            color: filled ? AppColors.p1Purple : AppColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: filled ? AppColors.p1Purple : AppColors.p1CardBorder,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: key,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 21 / 14,
+                    fontWeight: FontWeight.w700,
+                    color: filled ? Colors.white : AppColors.p1Text,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 8,
+    children: [
+      _button('거절', false, onReject, rejectKey),
+      _button('함께하기', true, onAccept, acceptKey),
+    ],
+  );
+}
+
+/// `아이콘` 350:959: 104 circle #f7f7fa holding a Page 1 SVG.
+class P1ResultIcon extends StatelessWidget {
+  const P1ResultIcon({super.key, required this.asset, required this.size});
+
+  final String asset;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 104,
+    height: 104,
+    decoration: BoxDecoration(
+      color: AppColors.p1Fill,
+      borderRadius: BorderRadius.circular(52),
+    ),
+    alignment: Alignment.center,
+    child: SvgPicture.asset(asset, width: size, height: size),
+  );
+}
+
+/// Dashed rounded border (`QR 자리` 272:898, `빈 자리` 350:763).
+class P1DashedRRectPainter extends CustomPainter {
+  const P1DashedRRectPainter({
+    required this.color,
+    required this.radius,
+    this.strokeWidth = 1,
+  });
+
+  final Color color;
+  final double radius;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(strokeWidth / 2),
+          Radius.circular(radius),
+        ),
+      );
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    final dash = strokeWidth * 3;
+    for (final metric in path.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += dash * 2) {
+        canvas.drawPath(metric.extractPath(d, d + dash), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant P1DashedRRectPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.radius != radius ||
+      oldDelegate.strokeWidth != strokeWidth;
+}
+
+/// Figma selection sheet (e.g. 16-A3 `사진 선택 시트` 324:638): #12141A99
+/// scrim, white r32 sheet pt20 pb34 px24 gap4, 36×5 #D9DAE1 grabber at
+/// top8, 16px bold title, 12px #5F6372 subtitle, bordered r14 py15 options
+/// (15px), `#F7F7FA` r14 py14 bold cancel.
+Future<T?> showP1SelectSheet<T>({
+  required BuildContext context,
+  required String title,
+  String? subtitle,
+  required List<(String, T)> options,
+  String cancelLabel = '취소',
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    useRootNavigator: false,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: const Color(0x9912141A),
+    elevation: 0,
+    builder: (context) => Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(32),
+      ),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 34),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                  color: AppColors.p1Text,
+                ),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: AppColors.p1TextSub,
+                  ),
+                ),
+              ],
+              for (final (label, value) in options) ...[
+                const SizedBox(height: 4),
+                Material(
+                  color: AppColors.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: const BorderSide(color: AppColors.p1CardBorder),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => Navigator.pop(context, value),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          height: 1.5,
+                          color: AppColors.p1Text,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Material(
+                color: AppColors.p1Fill,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => Navigator.pop(context),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Text(
+                      cancelLabel,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        height: 1.5,
+                        color: AppColors.p1Text,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Positioned(
+            top: -12,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: SizedBox(
+                width: 36,
+                height: 5,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(0xFFD9DAE1), // Figma 534:3364 그래버
+                    borderRadius: BorderRadius.all(Radius.circular(3)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Disabled bottom CTA (Figma 324:609 `다음`): #EBEBF0 r14 p14, 15px bold
+/// #8E92A0.
+class P1DisabledButton extends StatelessWidget {
+  const P1DisabledButton({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xFFEBEBF0),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          height: 23 / 15,
+          color: Color(0xFF8E92A0),
+        ),
+      ),
+    ),
+  );
+}
+
+// ── Section 15 (650:*) shared building blocks ──────────────────────────────
+
+/// `#d93a3a` danger text (650:7019, 상태 · 반려 650:7210).
+const p1DangerText = Color(0xFFD93A3A);
+
+/// Status tag tones from the section 15 frames (`상태 · …`, px8 py3 r10).
+enum P1TagTone {
+  /// #E8F6EC / #1F8A4C (수락 650:6872, 승인 완료 650:7197).
+  green(Color(0xFFE8F6EC), Color(0xFF1F8A4C)),
+
+  /// #FFF4E0 / #B26A00 (대기 650:6884, 보완 요청 650:7203).
+  amber(Color(0xFFFFF4E0), Color(0xFFB26A00)),
+
+  /// #FFF4E0 / #FF7A59 (D-3 650:7140).
+  orange(Color(0xFFFFF4E0), Color(0xFFFF7A59)),
+
+  /// #FDECEC / #D93A3A (미승인 650:6691, 반려 650:7209).
+  red(Color(0xFFFDECEC), p1DangerText),
+
+  /// #F4F0FF / #5A3EAE (나 650:6823, 추천 650:6964).
+  purple(AppColors.p1ModePillBg, Color(0xFF5A3EAE)),
+
+  /// #F1F1F5 / #5F6372 (팀원 650:6817, 승인 철회 650:7215).
+  grey(Color(0xFFF1F1F5), AppColors.p1TextSub);
+
+  const P1TagTone(this.background, this.foreground);
+  final Color background;
+  final Color foreground;
+}
+
+class P1Tag extends StatelessWidget {
+  const P1Tag({super.key, required this.label, required this.tone});
+
+  final String label;
+  final P1TagTone tone;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: tone.background,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        height: 1.5,
+        color: tone.foreground,
+      ),
+    ),
+  );
+}
+
+/// List card (650:6868): white, 1px #ECECF1, r16, p14, gap10; 14px bold
+/// title + gap2 + 12px #5F6372 detail, optional trailing tag.
+class P1ListCard extends StatelessWidget {
+  const P1ListCard({
+    super.key,
+    required this.title,
+    required this.detail,
+    this.tag,
+    this.onTap,
+    this.radius = 16,
+    this.filled = false,
+    this.selected = false,
+  });
+
+  final String title;
+  final String detail;
+  final Widget? tag;
+  final VoidCallback? onTap;
+  final double radius;
+
+  /// `#f7f7fa` borderless variant (`선택한 파일 없음` 650:7055).
+  final bool filled;
+
+  /// App-only selected state (Figma has no selected list card): #6C4DC4.
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: filled ? AppColors.p1Fill : AppColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: filled
+          ? BorderSide.none
+          : BorderSide(
+              color: selected ? AppColors.p1Purple : AppColors.p1CardBorder,
+            ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.all(filled ? 14 : 15),
+        child: Row(
+          spacing: 10,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      height: 1.5,
+                      color: AppColors.p1Text,
+                    ),
+                  ),
+                  Text(
+                    detail,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: AppColors.p1TextSub,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ?tag,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Input (650:7052): #F7F7FA r12 p14, 16px, hint #8E92A0.
+class P1Field extends StatelessWidget {
+  const P1Field({
+    super.key,
+    required this.controller,
+    required this.hint,
+    this.maxLines = 1,
+    this.keyboardType,
+    this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final int maxLines;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    minLines: 1,
+    maxLines: maxLines,
+    keyboardType: keyboardType,
+    onChanged: onChanged,
+    style: const TextStyle(fontSize: 16, height: 1.5, color: AppColors.p1Text),
+    decoration: InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(fontSize: 16, height: 1.5, color: _metaText),
+      filled: true,
+      fillColor: AppColors.p1Fill,
+      isDense: true,
+      contentPadding: const EdgeInsets.all(14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+    ),
+  );
+}
+
+/// Segmented choice (`선택` 650:7252): equal cells gap6, px4 py10 r12, 13px;
+/// selected #F1F1F5 + 1px #696969 bold, else white + 1px #ECECF1.
+class P1ChoiceRow extends StatelessWidget {
+  const P1ChoiceRow({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<String> options;
+  final String? selected;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 6,
+    children: [
+      for (final option in options)
+        Expanded(
+          child: Material(
+            color: option == selected
+                ? const Color(0xFFF1F1F5)
+                : AppColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                color: option == selected
+                    ? const Color(0xFF696969)
+                    : AppColors.p1CardBorder,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => onSelect(option),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 5,
+                  vertical: 11,
+                ),
+                child: Text(
+                  option,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.5,
+                    fontWeight: option == selected
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                    color: AppColors.p1Text,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+/// Section 15 page (650:*): white, back button + 27px title (pt8 pb12 px24,
+/// gap14), body px24 py12 gap14, bottom pt12 pb16 px24.
+class P1FlowPage extends StatelessWidget {
+  const P1FlowPage({
+    super.key,
+    required this.title,
+    required this.children,
+    this.bottom,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.surface,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FigmaSubPageHeader(title: title),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            children: [
+              for (final (index, child) in children.indexed) ...[
+                if (index > 0) const SizedBox(height: 14),
+                child,
+              ],
+            ],
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+            // Figma keeps an empty 하단 (h106 incl. padding) when no CTA.
+            child: bottom ?? const SizedBox(height: 78),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// 14px bold label (`모집 방법 선택` 650:6959) or 13px (`결과물 제목` 650:7051).
+class P1Label extends StatelessWidget {
+  const P1Label(this.text, {super.key, this.size = 14});
+
+  final String text;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: TextStyle(
+      fontSize: size,
+      fontWeight: FontWeight.w700,
+      height: 1.5,
+      color: AppColors.p1Text,
+    ),
+  );
+}
+
+/// 12px #5F6372 note (650:6974).
+class P1Note extends StatelessWidget {
+  const P1Note(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: const TextStyle(
+      fontSize: 12,
+      height: 1.5,
+      color: AppColors.p1TextSub,
+    ),
+  );
 }

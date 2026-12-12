@@ -1,0 +1,323 @@
+from dataclasses import replace
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from app import auth, model_api
+from app.db import Base, SCHEMA, engine, now, session
+from app.main import app
+from app.models import MatchProposal, PortfolioSummary, Team, TeamMember, User
+
+SECRET = "section15 mvp test jwt key / do not reuse"
+
+
+def _token(user_id: UUID) -> dict[str, str]:
+    claims = {
+        "sub": str(user_id),
+        "email": f"{user_id}@test.example",
+        "role": "authenticated",
+        "iss": auth.settings.issuer,
+        "aud": "authenticated",
+        "exp": now() + timedelta(minutes=10),
+    }
+    return {"Authorization": f"Bearer {jwt.encode(claims, SECRET, algorithm='HS256')}"}
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setattr(model_api, "settings", replace(model_api.settings, portfolio_model=None, matching_model=None))
+    schema_name = "dalrigi_s15_test_" + uuid4().hex[:16]
+    isolated = engine.execution_options(schema_translate_map={SCHEMA: schema_name})
+    with engine.begin() as conn:
+        conn.execute(CreateSchema(schema_name))
+    try:
+        Base.metadata.create_all(isolated)
+        factory = sessionmaker(isolated, expire_on_commit=False)
+        u1, u2, u3 = uuid4(), uuid4(), uuid4()
+        ts = now()
+        with factory.begin() as db:
+            for idx, (uid, name, code, role) in enumerate([
+                (u1, "팀장유저", "s15u1", "서비스 기획"),
+                (u2, "팀원유저", "s15u2", "백엔드 개발"),
+                (u3, "지원유저", "s15u3", "UI·UX 디자인"),
+            ], start=1):
+                db.add(User(
+                    user_id=uid,
+                    email=f"u{idx}@test.example",
+                    name=name,
+                    normalized_name=name,
+                    school="hanbit",
+                    department="컴퓨터공학",
+                    grade=3,
+                    primary_role=role,
+                    friend_code=code,
+                ))
+                db.flush()
+                db.add(PortfolioSummary(user_id=uid, keywords=[], personal_score=50.0, peer_rating=4.2))
+
+            prop = MatchProposal(
+                proposal_id=uuid4(),
+                status="CONFIRMED",
+                proposed_at=ts,
+                expires_at=ts + timedelta(hours=24),
+                reason="test team",
+            )
+            db.add(prop)
+            db.flush()
+            team = Team(
+                team_id=uuid4(),
+                proposal_id=prop.proposal_id,
+                keywords=["campus-map", "mobile-app"],
+                confirmed_at=ts,
+                capacity=3,
+            )
+            db.add(team)
+            db.flush()
+            db.add_all([
+                TeamMember(team_id=team.team_id, user_id=u1, joined_at=ts),
+                TeamMember(team_id=team.team_id, user_id=u2, joined_at=ts),
+            ])
+            team_id = team.team_id
+
+        def isolated_session():
+            with factory() as db:
+                yield db
+
+        monkeypatch.setattr(auth, "settings", replace(auth.settings, jwt_secret=SECRET, audience="authenticated"))
+        app.dependency_overrides[session] = isolated_session
+        with TestClient(app) as client:
+            yield client, factory, (u1, u2, u3), team_id
+    finally:
+        app.dependency_overrides.pop(session, None)
+        with engine.begin() as conn:
+            conn.execute(DropSchema(schema_name, cascade=True))
+
+
+def test_ai_consent_withdraw_and_reaccept(env):
+    client, _, (u1, _, _), _ = env
+    h1 = _token(u1)
+
+    # Seed portfolio item + bio so both portfolio keywords and AI bio keywords exist
+    assert client.post(
+        "/v1/me/portfolio-items",
+        headers=h1,
+        json={"title": "지도 앱", "raw_text": "role: 기획\ncontribution: 설계\nkeywords: campus-map"},
+    ).status_code == 201
+    patched = client.patch(
+        "/v1/me",
+        headers=h1,
+        json={"bio": "FastAPI 백엔드 개발과 모바일 앱 기획을 좋아합니다.\nkeywords: fastapi"},
+    )
+    assert patched.status_code == 200
+    assert "campus-map" in patched.json()["keywords"]
+    assert "fastapi" in patched.json()["keywords"]
+
+    # Withdraw AI consent -> AI bio keywords drop out of matching keywords, bio/analyze returns 403
+    withdrawn = client.patch(
+        "/v1/me",
+        headers=h1,
+        json={"consent": {"policy_version": "ai-analysis-v1", "accepted": False}},
+    )
+    assert withdrawn.status_code == 200
+    assert "campus-map" in withdrawn.json()["keywords"]
+    assert "fastapi" not in withdrawn.json()["keywords"]
+
+    blocked = client.post("/v1/me/bio/analyze", headers=h1)
+    assert blocked.status_code == 403
+    assert blocked.json()["detail"] == "ai_consent_required"
+
+    # Re-accept AI consent -> AI keywords restored & re-analysis allowed
+    reaccepted = client.patch(
+        "/v1/me",
+        headers=h1,
+        json={"consent": {"policy_version": "ai-analysis-v1", "accepted": True}},
+    )
+    assert reaccepted.status_code == 200
+    assert "fastapi" in reaccepted.json()["keywords"]
+    assert client.post("/v1/me/bio/analyze", headers=h1).status_code == 200
+
+
+def test_portfolio_links_crud_and_validation(env):
+    client, _, (u1, _, _), _ = env
+    h1 = _token(u1)
+
+    bad = client.put("/v1/me/portfolio-links", headers=h1, json={"links": ["ftp://invalid.example"]})
+    assert bad.status_code == 422
+
+    saved = client.put(
+        "/v1/me/portfolio-links",
+        headers=h1,
+        json={"links": ["https://github.com/proz", "https://notion.so/proz", "https://github.com/proz"]},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["links"] == ["https://github.com/proz", "https://notion.so/proz"]
+
+    assert client.get("/v1/me/portfolio-links", headers=h1).json()["links"] == [
+        "https://github.com/proz",
+        "https://notion.so/proz",
+    ]
+    assert client.get("/v1/me", headers=h1).json()["portfolio_links"] == [
+        "https://github.com/proz",
+        "https://notion.so/proz",
+    ]
+
+
+def test_team_deliverables_upload_list_and_download(env):
+    client, _, (u1, _, u3), team_id = env
+    h1, h3 = _token(u1), _token(u3)
+
+    res = client.post(
+        f"/v1/teams/{team_id}/deliverables",
+        headers=h1,
+        data={"title": "최종 발표 자료", "description": "PDF 본문"},
+        files={"file": ("final.pdf", b"%PDF-1.4 demo bytes", "application/pdf")},
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert body["title"] == "최종 발표 자료"
+    assert body["file_name"] == "final.pdf"
+    assert body["file_size"] == len(b"%PDF-1.4 demo bytes")
+
+    listed = client.get(f"/v1/teams/{team_id}/deliverables", headers=h1)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+
+    dl = client.get(f"/v1/teams/{team_id}/deliverables/{body['deliverable_id']}/file", headers=h1)
+    assert dl.status_code == 200
+    assert dl.content == b"%PDF-1.4 demo bytes"
+
+    # Non-member cannot access
+    assert client.get(f"/v1/teams/{team_id}/deliverables", headers=h3).status_code == 403
+
+
+def test_team_invite_join_approval_and_recruitment(env):
+    client, _, (u1, u2, u3), team_id = env
+    h1, h2, h3 = _token(u1), _token(u2), _token(u3)
+
+    # Start recruitment (19-R)
+    rec = client.post(
+        f"/v1/teams/{team_id}/recruitment",
+        headers=h1,
+        json={"method": "REMATCH", "roles": ["UI·UX 디자인"]},
+    )
+    assert rec.status_code == 201
+    team_info = client.get(f"/v1/teams/{team_id}", headers=h1).json()
+    assert team_info["rematch_status"] == "SEARCHING"
+    assert team_info["vacant_roles"] == ["UI·UX 디자인"]
+
+    # Invite u3 (19-K)
+    inv = client.post(f"/v1/teams/{team_id}/invites", headers=h1, json={"user_id": str(u3)})
+    assert inv.status_code == 201
+    invite_id = inv.json()["invite_id"]
+
+    my_invites = client.get("/v1/me/team-invites", headers=h3).json()
+    assert len(my_invites) == 1
+    assert my_invites[0]["inviter_name"] == "팀장유저"
+
+    # u3 accepts invite -> creates join request with u1 pre-accepted, u2 pending
+    accepted = client.post(f"/v1/team-invites/{invite_id}/responses", headers=h3, json={"status": "ACCEPTED"})
+    assert accepted.status_code == 200
+    req_id = accepted.json()["join_request_id"]
+    assert req_id is not None
+
+    reqs = client.get(f"/v1/teams/{team_id}/join-requests", headers=h2).json()
+    assert len(reqs) == 1
+    assert reqs[0]["status"] == "PENDING"
+    assert reqs[0]["applicant"]["name"] == "지원유저"
+    statuses = {a["user_id"]: a["status"] for a in reqs[0]["approvals"]}
+    assert statuses[str(u1)] == "ACCEPTED"
+    assert statuses[str(u2)] == "PENDING"
+
+    # u2 approves -> unanimous! u3 joins team, rematch_status resets to NONE (3/3 full)
+    final_req = client.post(
+        f"/v1/teams/{team_id}/join-requests/{req_id}/responses",
+        headers=h2,
+        json={"status": "ACCEPTED"},
+    )
+    assert final_req.status_code == 200
+    assert final_req.json()["status"] == "APPROVED"
+
+    updated_team = client.get(f"/v1/teams/{team_id}", headers=h3).json()
+    assert len(updated_team["members"]) == 3
+    assert updated_team["rematch_status"] == "NONE"
+
+    # Team is now at capacity (3/3) -> leave returns 409 TEAM_FULL
+    leave_blocked = client.post(f"/v1/teams/{team_id}/leave", headers=h3)
+    assert leave_blocked.status_code == 409
+    assert leave_blocked.json()["detail"] == "TEAM_FULL"
+
+
+def test_team_leave_complete_evaluations_and_disband(env):
+    client, factory, (u1, u2, _), team_id = env
+    h1, h2 = _token(u1), _token(u2)
+
+    # Team has 2/3 members -> leave is allowed (let's test complete + evaluation status first, then disband on a 2nd team)
+    completed = client.post(f"/v1/teams/{team_id}/complete", headers=h1)
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "COMPLETED"
+    assert completed.json()["evaluation_deadline"] is not None
+
+    # Evaluation status before rating
+    ev1 = client.get(f"/v1/teams/{team_id}/evaluations/status", headers=h1).json()
+    assert ev1["days_remaining"] == 7
+    assert ev1["is_closed"] is False
+    assert all(not m["submitted"] for m in ev1["members"])
+
+    # u1 submits rating for u2 -> u1 shows submitted=True
+    assert client.post(
+        f"/v1/teams/{team_id}/ratings",
+        headers=h1,
+        json={"ratee_user_id": str(u2), "score": 5, "comment": "좋았어요"},
+    ).status_code == 201
+    ev2 = client.get(f"/v1/teams/{team_id}/evaluations/status", headers=h1).json()
+    by_id = {m["user_id"]: m["submitted"] for m in ev2["members"]}
+    assert by_id[str(u1)] is True
+    assert by_id[str(u2)] is False
+
+    # Move deadline into the past -> closed & rating blocked with 409
+    with factory.begin() as db:
+        team = db.get(Team, team_id)
+        team.evaluation_deadline = now() - timedelta(minutes=5)
+    ev3 = client.get(f"/v1/teams/{team_id}/evaluations/status", headers=h2).json()
+    assert ev3["is_closed"] is True
+    assert ev3["days_remaining"] == 0
+    late_rating = client.post(
+        f"/v1/teams/{team_id}/ratings",
+        headers=h2,
+        json={"ratee_user_id": str(u1), "score": 4},
+    )
+    assert late_rating.status_code == 409
+    assert late_rating.json()["detail"] == "evaluation_deadline_passed"
+
+    # Create a second active team (2/3 capacity) to test leave + disband
+    ts = now()
+    with factory.begin() as db:
+        p2 = MatchProposal(
+            proposal_id=uuid4(), status="CONFIRMED", proposed_at=ts,
+            expires_at=ts + timedelta(hours=24), reason="second team",
+        )
+        db.add(p2)
+        db.flush()
+        t2 = Team(team_id=uuid4(), proposal_id=p2.proposal_id, keywords=["web"], confirmed_at=ts, capacity=3)
+        db.add(t2)
+        db.flush()
+        db.add_all([
+            TeamMember(team_id=t2.team_id, user_id=u1, joined_at=ts),
+            TeamMember(team_id=t2.team_id, user_id=u2, joined_at=ts),
+        ])
+        t2_id = t2.team_id
+
+    left = client.post(f"/v1/teams/{t2_id}/leave", headers=h2)
+    assert left.status_code == 200
+    assert left.json()["team_id"] == str(t2_id)
+
+    disbanded = client.post(f"/v1/teams/{t2_id}/disband", headers=h1, json={"reason": "일정 취소"})
+    assert disbanded.status_code == 200
+    assert disbanded.json()["status"] == "DISBANDED"
+    notifs = client.get("/v1/notifications", headers=h1).json()
+    assert any(n["kind"] == "TEAM_DISBANDED" and n["team_id"] == str(t2_id) for n in notifs)

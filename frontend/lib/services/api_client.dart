@@ -584,6 +584,173 @@ class ApiClient {
     return TeamView.fromJson(data as Map<String, dynamic>);
   }
 
+  // Section 15 MVP: Portfolio links, Deliverables, Evaluation status, Team lifecycle/invites/join-requests/recruitment
+  Future<List<String>> getPortfolioLinks() async {
+    final data =
+        await _requestJson('GET', '/v1/me/portfolio-links') as Map<String, dynamic>;
+    return (data['links'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList();
+  }
+
+  Future<List<String>> putPortfolioLinks(List<String> links) async {
+    final data =
+        await _requestJson(
+              'PUT',
+              '/v1/me/portfolio-links',
+              body: {'links': links},
+            )
+            as Map<String, dynamic>;
+    return (data['links'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList();
+  }
+
+  Future<List<TeamDeliverable>> getTeamDeliverables(String teamId) =>
+      _getList('/v1/teams/$teamId/deliverables', TeamDeliverable.fromJson);
+
+  Future<TeamDeliverable> createTeamDeliverable({
+    required String teamId,
+    required String title,
+    String? description,
+    Uint8List? fileBytes,
+    String? fileName,
+  }) async {
+    final uri = _uriBuilder('/v1/teams/$teamId/deliverables');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll(_headers(auth: true))
+      ..fields['title'] = title;
+    if (description != null && description.trim().isNotEmpty) {
+      request.fields['description'] = description.trim();
+    }
+    if (fileBytes != null && fileBytes.isNotEmpty) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          fileBytes,
+          filename: fileName ?? 'deliverable.bin',
+        ),
+      );
+    }
+
+    http.Response response;
+    try {
+      final streamed =
+          await _client.send(request).timeout(const Duration(seconds: 25));
+      response = await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw ApiException.network('결과물 업로드 시간이 초과되었습니다.');
+    } catch (_) {
+      throw ApiException.network();
+    }
+
+    dynamic decoded;
+    if (response.bodyBytes.isNotEmpty) {
+      final text = utf8.decode(response.bodyBytes);
+      if (text.trim().isNotEmpty) {
+        try {
+          decoded = jsonDecode(text);
+        } catch (_) {
+          decoded = text;
+        }
+      }
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return TeamDeliverable.fromJson(decoded as Map<String, dynamic>);
+    }
+    final exc = ApiException.fromResponse(response.statusCode, decoded);
+    if (response.statusCode == 401) {
+      onUnauthorized?.call();
+    }
+    throw exc;
+  }
+
+  Future<EvaluationStatusView> getTeamEvaluationStatus(String teamId) async {
+    final data = await _requestJson('GET', '/v1/teams/$teamId/evaluations/status');
+    return EvaluationStatusView.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<List<TeamJoinRequestView>> getTeamJoinRequests(String teamId) =>
+      _getList('/v1/teams/$teamId/join-requests', TeamJoinRequestView.fromJson);
+
+  Future<TeamJoinRequestView> createTeamJoinRequest(String teamId) async {
+    final data = await _requestJson('POST', '/v1/teams/$teamId/join-requests');
+    return TeamJoinRequestView.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<TeamJoinRequestView> respondTeamJoinRequest({
+    required String teamId,
+    required String requestId,
+    required String status,
+  }) async {
+    final data = await _requestJson(
+      'POST',
+      '/v1/teams/$teamId/join-requests/$requestId/responses',
+      body: {'status': status},
+    );
+    return TeamJoinRequestView.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<List<TeamInviteView>> listMyTeamInvites() =>
+      _getList('/v1/me/team-invites', TeamInviteView.fromJson);
+
+  Future<TeamInviteView> createTeamInvite({
+    required String teamId,
+    required String userId,
+  }) async {
+    final data = await _requestJson(
+      'POST',
+      '/v1/teams/$teamId/invites',
+      body: {'user_id': userId},
+    );
+    return TeamInviteView.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<TeamInviteResponseView> respondTeamInvite({
+    required String inviteId,
+    required String status,
+  }) async {
+    final data = await _requestJson(
+      'POST',
+      '/v1/team-invites/$inviteId/responses',
+      body: {'status': status},
+    );
+    return TeamInviteResponseView.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<TeamRecruitmentView> startTeamRecruitment({
+    required String teamId,
+    required String method,
+    List<String> roles = const [],
+  }) async {
+    final data = await _requestJson(
+      'POST',
+      '/v1/teams/$teamId/recruitment',
+      body: {'method': method, 'roles': roles},
+    );
+    return TeamRecruitmentView.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<void> leaveTeam(String teamId) async {
+    await _requestJson('POST', '/v1/teams/$teamId/leave');
+  }
+
+  Future<TeamView> completeTeam(String teamId) async {
+    final data = await _requestJson('POST', '/v1/teams/$teamId/complete');
+    return TeamView.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<TeamView> disbandTeam(String teamId, {String? reason}) async {
+    final data = await _requestJson(
+      'POST',
+      '/v1/teams/$teamId/disband',
+      body: reason != null && reason.trim().isNotEmpty
+          ? {'reason': reason.trim()}
+          : null,
+    );
+    return TeamView.fromJson(data as Map<String, dynamic>);
+  }
+
   Future<List<AppNotificationItem>> listNotifications() async {
     final data = await _requestJson('GET', '/v1/notifications');
     return (data as List<dynamic>)

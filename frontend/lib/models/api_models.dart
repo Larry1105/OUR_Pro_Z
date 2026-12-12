@@ -160,6 +160,7 @@ class UserProfile {
     this.signupSource = 'LEGACY',
     this.onboardingStatus = 'COMPLETED',
     this.onboardingBioChecked = false,
+    this.portfolioLinks = const [],
     this.scoreBreakdown,
   });
 
@@ -183,10 +184,20 @@ class UserProfile {
   final String signupSource;
   final String onboardingStatus;
   final bool onboardingBioChecked;
+  final List<String> portfolioLinks;
   final ScoreBreakdown? scoreBreakdown;
 
   bool get needsFirstLoginOnboarding =>
       signupSource == 'SIGNUP' && onboardingStatus == 'PENDING';
+
+  ConsentRecord? get latestAiAnalysisConsent {
+    for (final c in consents) {
+      if (c.key == 'ai-analysis-v1' || c.key.startsWith('ai-analysis-v1/')) {
+        return c;
+      }
+    }
+    return null;
+  }
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     final rawConsents = json['consents'] as Map<String, dynamic>? ?? const {};
@@ -235,6 +246,9 @@ class UserProfile {
       signupSource: json['signup_source'] as String? ?? 'LEGACY',
       onboardingStatus: json['onboarding_status'] as String? ?? 'COMPLETED',
       onboardingBioChecked: json['onboarding_bio_checked'] == true,
+      portfolioLinks: (json['portfolio_links'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
       scoreBreakdown: json['score_breakdown'] is Map<String, dynamic>
           ? ScoreBreakdown.fromJson(
               json['score_breakdown'] as Map<String, dynamic>,
@@ -619,6 +633,13 @@ class TeamView {
     required this.keywords,
     required this.confirmedAt,
     required this.members,
+    this.status = 'ACTIVE',
+    this.capacity = 4,
+    this.vacantRoles = const [],
+    this.rematchStatus = 'NONE',
+    this.completedAt,
+    this.evaluationDeadline,
+    this.disbandedAt,
   });
 
   final String teamId;
@@ -626,6 +647,13 @@ class TeamView {
   final List<String> keywords;
   final DateTime confirmedAt;
   final List<TeamParticipant> members;
+  final String status;
+  final int capacity;
+  final List<String> vacantRoles;
+  final String rematchStatus;
+  final DateTime? completedAt;
+  final DateTime? evaluationDeadline;
+  final DateTime? disbandedAt;
 
   factory TeamView.fromJson(Map<String, dynamic> json) {
     return TeamView(
@@ -639,6 +667,313 @@ class TeamView {
           .whereType<Map<String, dynamic>>()
           .map(TeamParticipant.fromJson)
           .toList(),
+      status: json['status'] as String? ?? 'ACTIVE',
+      capacity: (json['capacity'] as num?)?.toInt() ?? 4,
+      vacantRoles: (json['vacant_roles'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+      rematchStatus: json['rematch_status'] as String? ?? 'NONE',
+      completedAt: json['completed_at'] != null
+          ? DateTime.parse(json['completed_at'] as String)
+          : null,
+      evaluationDeadline: json['evaluation_deadline'] != null
+          ? DateTime.parse(json['evaluation_deadline'] as String)
+          : null,
+      disbandedAt: json['disbanded_at'] != null
+          ? DateTime.parse(json['disbanded_at'] as String)
+          : null,
+    );
+  }
+}
+
+class TeamDeliverable {
+  const TeamDeliverable({
+    required this.deliverableId,
+    required this.teamId,
+    required this.submittedBy,
+    required this.submittedByName,
+    required this.title,
+    required this.submittedAt,
+    this.description,
+    this.fileName,
+    this.fileMime,
+    this.fileSize = 0,
+  });
+
+  final String deliverableId;
+  final String teamId;
+  final String submittedBy;
+  final String submittedByName;
+  final String title;
+  final String? description;
+  final String? fileName;
+  final String? fileMime;
+  final int fileSize;
+  final DateTime submittedAt;
+
+  factory TeamDeliverable.fromJson(Map<String, dynamic> json) {
+    return TeamDeliverable(
+      deliverableId: json['deliverable_id'] as String,
+      teamId: json['team_id'] as String,
+      submittedBy: json['submitted_by'] as String,
+      submittedByName: json['submitted_by_name'] as String? ?? '팀원',
+      title: json['title'] as String,
+      description: json['description'] as String?,
+      fileName: json['file_name'] as String?,
+      fileMime: json['file_mime'] as String?,
+      fileSize: (json['file_size'] as num?)?.toInt() ?? 0,
+      submittedAt: DateTime.parse(json['submitted_at'] as String),
+    );
+  }
+}
+
+class EvaluationMemberStatus {
+  const EvaluationMemberStatus({
+    required this.userId,
+    required this.name,
+    required this.submitted,
+  });
+
+  final String userId;
+  final String name;
+  final bool submitted;
+
+  factory EvaluationMemberStatus.fromJson(Map<String, dynamic> json) {
+    return EvaluationMemberStatus(
+      userId: json['user_id'] as String,
+      name: json['name'] as String,
+      submitted: json['submitted'] == true,
+    );
+  }
+}
+
+class EvaluationStatusView {
+  const EvaluationStatusView({
+    required this.teamId,
+    required this.status,
+    required this.members,
+    this.deadline,
+    this.daysRemaining,
+    this.isClosed = false,
+  });
+
+  final String teamId;
+  final String status;
+  final DateTime? deadline;
+  final int? daysRemaining;
+  final bool isClosed;
+  final List<EvaluationMemberStatus> members;
+
+  factory EvaluationStatusView.fromJson(Map<String, dynamic> json) {
+    return EvaluationStatusView(
+      teamId: json['team_id'] as String,
+      status: json['status'] as String,
+      deadline: json['deadline'] != null
+          ? DateTime.parse(json['deadline'] as String)
+          : null,
+      daysRemaining: (json['days_remaining'] as num?)?.toInt(),
+      isClosed: json['is_closed'] == true,
+      members: (json['members'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(EvaluationMemberStatus.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class JoinApplicantView {
+  const JoinApplicantView({
+    required this.userId,
+    required this.name,
+    this.primaryRole,
+    this.school,
+    this.grade,
+    this.department,
+    this.peerRating,
+  });
+
+  final String userId;
+  final String name;
+  final String? primaryRole;
+  final String? school;
+  final int? grade;
+  final String? department;
+  final double? peerRating;
+
+  factory JoinApplicantView.fromJson(Map<String, dynamic> json) {
+    return JoinApplicantView(
+      userId: json['user_id'] as String,
+      name: json['name'] as String,
+      primaryRole: json['primary_role'] as String?,
+      school: json['school'] as String?,
+      grade: (json['grade'] as num?)?.toInt(),
+      department: json['department'] as String?,
+      peerRating: (json['peer_rating'] as num?)?.toDouble(),
+    );
+  }
+}
+
+class JoinApprovalView {
+  const JoinApprovalView({
+    required this.userId,
+    required this.name,
+    required this.status,
+    this.respondedAt,
+  });
+
+  final String userId;
+  final String name;
+  final String status;
+  final DateTime? respondedAt;
+
+  factory JoinApprovalView.fromJson(Map<String, dynamic> json) {
+    return JoinApprovalView(
+      userId: json['user_id'] as String,
+      name: json['name'] as String,
+      status: json['status'] as String,
+      respondedAt: json['responded_at'] != null
+          ? DateTime.parse(json['responded_at'] as String)
+          : null,
+    );
+  }
+}
+
+class TeamJoinRequestView {
+  const TeamJoinRequestView({
+    required this.requestId,
+    required this.teamId,
+    required this.applicant,
+    required this.approvals,
+    required this.status,
+    required this.createdAt,
+    this.decidedAt,
+  });
+
+  final String requestId;
+  final String teamId;
+  final JoinApplicantView applicant;
+  final List<JoinApprovalView> approvals;
+  final String status;
+  final DateTime createdAt;
+  final DateTime? decidedAt;
+
+  factory TeamJoinRequestView.fromJson(Map<String, dynamic> json) {
+    return TeamJoinRequestView(
+      requestId: json['request_id'] as String,
+      teamId: json['team_id'] as String,
+      applicant: JoinApplicantView.fromJson(
+        json['applicant'] as Map<String, dynamic>,
+      ),
+      approvals: (json['approvals'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(JoinApprovalView.fromJson)
+          .toList(),
+      status: json['status'] as String,
+      createdAt: DateTime.parse(json['created_at'] as String),
+      decidedAt: json['decided_at'] != null
+          ? DateTime.parse(json['decided_at'] as String)
+          : null,
+    );
+  }
+}
+
+class TeamInviteView {
+  const TeamInviteView({
+    required this.inviteId,
+    required this.teamId,
+    required this.teamKeywords,
+    required this.inviterUserId,
+    required this.inviterName,
+    required this.memberCount,
+    required this.capacity,
+    required this.vacantRoles,
+    required this.status,
+    required this.createdAt,
+    this.respondedAt,
+  });
+
+  final String inviteId;
+  final String teamId;
+  final List<String> teamKeywords;
+  final String inviterUserId;
+  final String inviterName;
+  final int memberCount;
+  final int capacity;
+  final List<String> vacantRoles;
+  final String status;
+  final DateTime createdAt;
+  final DateTime? respondedAt;
+
+  factory TeamInviteView.fromJson(Map<String, dynamic> json) {
+    return TeamInviteView(
+      inviteId: json['invite_id'] as String,
+      teamId: json['team_id'] as String,
+      teamKeywords: (json['team_keywords'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+      inviterUserId: json['inviter_user_id'] as String,
+      inviterName: json['inviter_name'] as String? ?? '팀원',
+      memberCount: (json['member_count'] as num?)?.toInt() ?? 0,
+      capacity: (json['capacity'] as num?)?.toInt() ?? 4,
+      vacantRoles: (json['vacant_roles'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+      status: json['status'] as String,
+      createdAt: DateTime.parse(json['created_at'] as String),
+      respondedAt: json['responded_at'] != null
+          ? DateTime.parse(json['responded_at'] as String)
+          : null,
+    );
+  }
+}
+
+class TeamInviteResponseView {
+  const TeamInviteResponseView({
+    required this.inviteId,
+    required this.status,
+    this.joinRequestId,
+  });
+
+  final String inviteId;
+  final String status;
+  final String? joinRequestId;
+
+  factory TeamInviteResponseView.fromJson(Map<String, dynamic> json) {
+    return TeamInviteResponseView(
+      inviteId: json['invite_id'] as String,
+      status: json['status'] as String,
+      joinRequestId: json['join_request_id'] as String?,
+    );
+  }
+}
+
+class TeamRecruitmentView {
+  const TeamRecruitmentView({
+    required this.recruitmentId,
+    required this.teamId,
+    required this.method,
+    required this.roles,
+    required this.status,
+    required this.createdAt,
+  });
+
+  final String recruitmentId;
+  final String teamId;
+  final String method;
+  final List<String> roles;
+  final String status;
+  final DateTime createdAt;
+
+  factory TeamRecruitmentView.fromJson(Map<String, dynamic> json) {
+    return TeamRecruitmentView(
+      recruitmentId: json['recruitment_id'] as String,
+      teamId: json['team_id'] as String,
+      method: json['method'] as String,
+      roles: (json['roles'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+      status: json['status'] as String,
+      createdAt: DateTime.parse(json['created_at'] as String),
     );
   }
 }

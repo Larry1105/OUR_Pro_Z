@@ -1,7 +1,7 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="&#235;&#167;&#164;&#236;&#185;&#173; &#236;&#149;&#132;&#236;&#157;&#180;&#236;&#189;&#152;">
-<path id="Vector" d="M11 8C11 9.65685 9.65685 11 8 11C6.34315 11 5 9.65685 5 8C5 6.34315 6.34315 5 8 5C9.65685 5 11 6.34315 11 8Z" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
-<path id="Vector_2" d="M19.5 9C19.5 10.3807 18.3807 11.5 17 11.5C15.6193 11.5 14.5 10.3807 14.5 9C14.5 7.61929 15.6193 6.5 17 6.5C18.3807 6.5 19.5 7.61929 19.5 9Z" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
-<path id="Vector_3" d="M2 21V18C2 16.4087 2.63214 14.8826 3.75736 13.7574C4.88258 12.6321 6.4087 12 8 12C9.5913 12 11.1174 12.6321 12.2426 13.7574C13.3679 14.8826 14 16.4087 14 18V21M16 14C16.7349 13.8498 17.4941 13.8669 18.2215 14.05C18.9489 14.2331 19.6257 14.5775 20.2019 15.0577C20.7782 15.5378 21.239 16.1415 21.5502 16.8239C21.8615 17.5064 22.0152 18.2501 22 19V21" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector" d="M11 8C11 9.65685 9.65685 11 8 11C6.34315 11 5 9.65685 5 8C5 6.34315 6.34315 5 8 5C9.65685 5 11 6.34315 11 8Z" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#6C4DC4"/>
+<path id="Vector_2" d="M19.5 9C19.5 10.3807 18.3807 11.5 17 11.5C15.6193 11.5 14.5 10.3807 14.5 9C14.5 7.61929 15.6193 6.5 17 6.5C18.3807 6.5 19.5 7.61929 19.5 9Z" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#6C4DC4"/>
+<path id="Vector_3" d="M2 21V18C2 16.4087 2.63214 14.8826 3.75736 13.7574C4.88258 12.6321 6.4087 12 8 12C9.5913 12 11.1174 12.6321 12.2426 13.7574C13.3679 14.8826 14 16.4087 14 18V21M16 14C16.7349 13.8498 17.4941 13.8669 18.2215 14.05C18.9489 14.2331 19.6257 14.5775 20.2019 15.0577C20.7782 15.5378 21.239 16.1415 21.5502 16.8239C21.8615 17.5064 22.0152 18.2501 22 19V21" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#6C4DC4"/>
 </g>
 </svg>

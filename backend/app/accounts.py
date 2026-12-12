@@ -26,8 +26,9 @@ from app.config import settings
 from app.db import DB, now
 from app.models import PendingSignup, PortfolioSummary, SchoolVerification, User, UserCertification
 from app.policy import CURRENT_POLICY_VERSIONS
-from app.portfolio import refresh_keywords
-from app.schemas import AccessToken, BioAnalysis, CertificationInput, CertificationView, Credentials, Profile, ProfilePatch
+from app.portfolio import AI_ANALYSIS_POLICY_VERSION, is_ai_analysis_consented, refresh_keywords
+from app.schemas import AccessToken, BioAnalysis, CertificationInput, CertificationView, Credentials
+from app.schemas import PortfolioLinksInput, PortfolioLinksView, Profile, ProfilePatch
 from app.schemas import SchoolApplication, SchoolDecision, SchoolReview, ScoreBreakdown, SignupRegistration, SignupResponse
 from app.scoring import compute_user_score_breakdown, recalculate_user_scores
 
@@ -435,6 +436,7 @@ def profile(db: DB, user: CurrentUser):
         signup_source=user.signup_source,
         onboarding_status=user.onboarding_status,
         onboarding_bio_checked=user.onboarding_bio_checked,
+        portfolio_links=list(user.portfolio_links or []),
         score_breakdown=ScoreBreakdown(
             score_version=breakdown.score_version,
             base_score=breakdown.base_score,
@@ -459,6 +461,8 @@ def profile(db: DB, user: CurrentUser):
 @router.post("/me/bio/analyze", response_model=Profile)
 def reanalyze_bio(db: DB, user: CurrentUser):
     locked = db.get(User, user.user_id, with_for_update=True, populate_existing=True)
+    if not is_ai_analysis_consented(locked):
+        raise HTTPException(403, "ai_consent_required")
     saved_bio = (locked.bio or "").strip()
     if not saved_bio:
         summary = _ensure_summary(db, locked.user_id)
@@ -470,6 +474,19 @@ def reanalyze_bio(db: DB, user: CurrentUser):
     db.commit()
     _analyze_and_save_bio(db, locked.user_id, raw_bio)
     return profile(db, db.get(User, locked.user_id, populate_existing=True))
+
+
+@router.get("/me/portfolio-links", response_model=PortfolioLinksView)
+def get_portfolio_links(user: CurrentUser):
+    return PortfolioLinksView(links=list(user.portfolio_links or []))
+
+
+@router.put("/me/portfolio-links", response_model=PortfolioLinksView)
+def put_portfolio_links(body: PortfolioLinksInput, db: DB, user: CurrentUser):
+    locked = db.get(User, user.user_id, with_for_update=True, populate_existing=True)
+    locked.portfolio_links = list(body.links)
+    db.commit()
+    return PortfolioLinksView(links=list(locked.portfolio_links))
 
 
 @router.post("/me/onboarding/complete", response_model=Profile)
@@ -511,6 +528,8 @@ def patch_profile(body: ProfilePatch, db: DB, user: CurrentUser):
         # Keep each change, including later withdrawal of the same policy version.
         history[f"{version}/{record['recorded_at']}"] = record
         user.consents = history
+        if version == AI_ANALYSIS_POLICY_VERSION:
+            refresh_keywords(db, user.user_id)
 
     existing_summary = db.get(PortfolioSummary, user.user_id, populate_existing=True)
     had_analysis = existing_summary is not None and isinstance(existing_summary.bio_analysis, dict)
@@ -558,7 +577,7 @@ def patch_profile(body: ProfilePatch, db: DB, user: CurrentUser):
         db.rollback()
         raise HTTPException(409, "nickname_unavailable") from exc
 
-    if bio_updated and not has_manual_analysis and (user.bio or "").strip():
+    if bio_updated and not has_manual_analysis and (user.bio or "").strip() and is_ai_analysis_consented(user):
         if user.bio != old_bio or not had_analysis:
             _analyze_and_save_bio(db, user.user_id, user.bio)
             user = db.get(User, user.user_id, populate_existing=True)

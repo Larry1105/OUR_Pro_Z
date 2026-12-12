@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import accounts, admin, friends, messages, portfolio, proposals, ratings, reports, requests
+from app import accounts, admin, friends, messages, portfolio, proposals, ratings, reports, requests, teams_ext
 from app.db import DB
 
 app = FastAPI(
@@ -15,7 +15,7 @@ app = FastAPI(
     version="0.2.0",
     description="이메일 로그인, 학교 인증, 포트폴리오·자격증·점수, 친구 파티와 솔로 매칭, 제안 연락·팀 채팅, 팀원 신고 및 운영 조회",
 )
-for module in (accounts, portfolio, friends, requests, proposals, ratings, messages, reports, admin):
+for module in (accounts, portfolio, friends, requests, proposals, teams_ext, ratings, messages, reports, admin):
     app.include_router(module.router)
 
 DEMO_DIR = Path(__file__).parent / "web"

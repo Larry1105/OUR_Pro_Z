@@ -200,40 +200,36 @@ class _ProposalScreenState extends State<ProposalScreen> {
           proposal.status == 'PENDING' && _now.isBefore(proposal.expiresAt);
       final title = _title(proposal);
       if (proposal.status == 'REJECTED') {
-        return _stateScreen(
-          '참여 결과',
-          Icons.close,
-          _rejectedByMe ? '참여를 거절했어요' : '참여가 마감됐어요',
-          '팀 연락 목록에서 다른 제안을 확인할 수 있어요.',
-          '연락 목록으로',
-          _openContacts,
+        // 18-C 참여 거절 완료 (45:1659); `참여가 마감됐어요` is app-only.
+        return _infoScreen(
+          title: _rejectedByMe ? '참여 거절 완료' : '참여 결과',
+          cardTitle: _rejectedByMe ? '참여를 거절했어요' : '참여가 마감됐어요',
+          cardBody: _rejectedByMe
+              ? '이 프로젝트의 매칭은 확정되지 않았어요.\n다른 프로젝트나 팀원을 찾아볼 수 있어요.'
+              : '팀 연락 목록에서 다른 제안을 확인할 수 있어요.',
+          action: '연락 목록으로',
+          onAction: _openContacts,
         );
       }
       if (proposal.status == 'EXPIRED' ||
           (proposal.status == 'PENDING' && !pending)) {
-        return _stateScreen(
-          '수락 기한 만료',
-          Icons.schedule,
-          '수락 기한이 지났어요',
-          '다시 매칭하면 새로운 팀원을 추천받을 수 있어요.',
-          '다시 매칭하기',
-          () => _goToTab(1),
-          secondary: OutlinedButton(
-            onPressed: () => _goToTab(0),
-            child: const Text('홈으로'),
-          ),
-        );
+        return _expiredScreen();
       }
       if (pending && _showWaiting) {
-        return _stateScreen(
-          '함께하기 수락 대기',
-          Icons.check,
-          '참여 의사를 전달했어요',
-          '다른 팀원이 참여 의사를 전하면 팀이 확정돼요.',
-          '연락 계속하기',
-          () => setState(() => _showWaiting = false),
+        // 18-B 함께하기 수락 대기 (45:1647).
+        void backToChat() => setState(() => _showWaiting = false);
+        return _infoScreen(
+          title: '함께하기 수락 대기',
+          cardTitle: '참여 의사를 전달했어요',
+          cardBody: '함께하기 수락 대기 중\n아직 프로젝트 매칭은 확정 전입니다.',
+          text:
+              '팀원 모두가 수락·거절을 마치면 수락한 사람끼리 팀이 확정돼요.\n24시간 안에 응답하지 않으면 매칭에서 빠져요.',
+          secondary: ('연락 계속하기', backToChat),
+          // App-only: live acceptance count.
           notice:
               '${proposal.acceptedPartyCount} / ${proposal.totalPartyCount} 파티 수락',
+          action: '채팅방 열기',
+          onAction: backToChat,
         );
       }
 
@@ -243,230 +239,133 @@ class _ProposalScreenState extends State<ProposalScreen> {
           for (final member in party.members)
             if (member.name != _app.me?.name) member,
       ];
+      final tabSelector = widget.onSelectTab ?? HomeScreen.tabSelectorFor(_app);
       return Scaffold(
         backgroundColor: AppColors.background,
-        body: Column(
+        body: Stack(
           children: [
-            FigmaSubPageHeader(
-              title: title,
-              subtitle: pending
-                  ? '⏱ 수락까지 ${_remaining(proposal.expiresAt)} 남음 · 참여 의사 확인'
-                  : confirmed
-                  ? '매칭 확정 · 팀원 ${proposal.totalMemberCount}명'
-                  : '참여 결과',
-            ),
-            Expanded(
-              child: SafeArea(
-                top: false,
-                child: Conversation(
-                  key: ValueKey('proposal-${proposal.proposalId}'),
-                  myUserId: _app.me?.userId,
-                  embeddedMode: true,
-                  enabled: pending,
-                  onClosed: _load,
-                  initialDate: proposal.proposedAt,
-                  beforeDate: [
-                    const SizedBox(height: 4),
-                    FigmaCard(
-                      elevated: false,
-                      radius: AppRadii.control,
-                      padding: const EdgeInsets.all(14),
-                      child: Text(
-                        confirmed
+            Column(
+              children: [
+                P1InlineHeader(
+                  title: title,
+                  subtitle: pending
+                      ? '⏱ 수락까지 ${_remaining(proposal.expiresAt)} 남음 · 참여 의사 확인'
+                      : confirmed
+                      ? '매칭 확정 · 팀원 ${proposal.totalMemberCount}명'
+                      : '참여 결과',
+                ),
+                Expanded(
+                  child: Conversation(
+                    key: ValueKey('proposal-${proposal.proposalId}'),
+                    myUserId: _app.me?.userId,
+                    embeddedMode: true,
+                    enabled: pending,
+                    onClosed: _load,
+                    bottomPadding: 88,
+                    initialDate: proposal.proposedAt,
+                    beforeDate: [
+                      P1DeadlineNotice(
+                        title: confirmed
                             ? '함께할 팀이 확정되었어요'
                             : pending
                             ? '24시간 안에 함께할지 정해 주세요'
                             : '참여 의사 확인이 끝났어요',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          height: 21 / 14,
-                          color: AppColors.textPrimary,
-                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  beforeMessages: [
-                    for (final member in others) ...[
-                      FigmaCard(
-                        padding: const EdgeInsets.all(14),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => MemberProfileScreen(
-                              appState: _app,
-                              name: member.name,
-                              participant: member,
-                            ),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    member.name,
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      height: 23 / 15,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                const Text(
-                                  '프로필 →',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 18 / 12,
-                                    color: AppColors.accent,
-                                  ),
-                                ),
-                              ],
-                            ),
+                    ],
+                    beforeMessages: [
+                      for (final member in others)
+                        P1ProfileSummaryCard(
+                          name: member.name,
+                          lines: [
                             if (member.department?.isNotEmpty == true ||
                                 member.projects.any(
                                   (project) => project.role.isNotEmpty,
-                                )) ...[
-                              const SizedBox(height: 6),
-                              Text(
-                                [
-                                  if (member.department case final department?
-                                      when department.isNotEmpty)
-                                    department,
-                                  ...member.projects
-                                      .map((project) => project.role)
-                                      .where((role) => role.isNotEmpty)
-                                      .toSet(),
-                                ].join(' · '),
-                                style: _muted,
-                              ),
-                            ],
-                            if (proposal.reason.trim().isNotEmpty) ...[
-                              const SizedBox(height: 6),
-                              Text('추천 이유 · ${proposal.reason}', style: _muted),
-                            ],
+                                ))
+                              [
+                                if (member.department case final department?
+                                    when department.isNotEmpty)
+                                  department,
+                                ...member.projects
+                                    .map((project) => project.role)
+                                    .where((role) => role.isNotEmpty)
+                                    .toSet(),
+                              ].join(' · '),
+                            if (proposal.reason.trim().isNotEmpty)
+                              '추천 이유 · ${proposal.reason}',
                           ],
+                          onProfile: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => MemberProfileScreen(
+                                appState: _app,
+                                name: member.name,
+                                participant: member,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 14),
                     ],
-                  ],
-                  afterMessages: [
-                    if (_error != null) ...[
-                      ErrorBanner(
-                        message: _error!,
-                        onDismiss: () => setState(() => _error = null),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    if (pending && !proposal.canRespond)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 12),
-                        child: Text(
+                    afterMessages: [
+                      if (_error != null)
+                        ErrorBanner(
+                          message: _error!,
+                          onDismiss: () => setState(() => _error = null),
+                        ),
+                      // App-only notices / actions below.
+                      if (pending && !proposal.canRespond)
+                        const Text(
                           '이미 응답했거나 파티 대표가 아니므로 수락/거절 버튼이 표시되지 않아요.',
                           key: Key('proposal-no-vote-notice'),
                           style: _muted,
                         ),
-                      ),
-                    if (proposal.teamId case final teamId? when confirmed) ...[
-                      FilledButton(
-                        key: const Key('proposal-go-team-button'),
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => TeamDetailScreen(
-                              appState: _app,
-                              teamId: teamId,
-                              demoState: _demo,
+                      if (proposal.teamId case final teamId? when confirmed)
+                        P1PrimaryButton(
+                          key: const Key('proposal-go-team-button'),
+                          label: '확정된 팀 채팅 열기',
+                          onTap: () => Navigator.push(
+                            context,
+                            // Section 15: 19-T 팀 확정 완료 before the chat.
+                            MaterialPageRoute(
+                              builder: (_) => TeamConfirmedScreen(
+                                appState: _app,
+                                proposal: proposal,
+                                title: title,
+                                teamId: teamId,
+                                demoState: _demo,
+                              ),
                             ),
                           ),
                         ),
-                        child: const Text('확정된 팀 채팅 열기'),
-                      ),
-                      const SizedBox(height: 12),
+                      _demoInfo(proposal),
                     ],
-                    _demoInfo(proposal),
-                  ],
-                  actions: pending && proposal.canRespond
-                      ? Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                key: const Key('proposal-reject-button'),
-                                style: OutlinedButton.styleFrom(
-                                  backgroundColor: AppColors.surface,
-                                  foregroundColor: AppColors.textPrimary,
-                                  minimumSize: const Size(0, 47),
-                                  padding: const EdgeInsets.all(13),
-                                  side: const BorderSide(
-                                    color: AppColors.border,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadii.control,
-                                    ),
-                                  ),
-                                  textStyle: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    height: 21 / 14,
-                                  ),
-                                ),
-                                onPressed: _responding
-                                    ? null
-                                    : () => _respond('REJECTED'),
-                                child: const Text('거절'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: FilledButton(
-                                key: const Key('proposal-accept-button'),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.primary,
-                                  foregroundColor: Colors.white,
-                                  minimumSize: const Size(0, 47),
-                                  padding: const EdgeInsets.all(13),
-                                  side: const BorderSide(
-                                    color: AppColors.borderDark,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadii.button,
-                                    ),
-                                  ),
-                                  textStyle: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    height: 21 / 14,
-                                  ),
-                                ),
-                                onPressed: _responding
-                                    ? null
-                                    : () => _respond('ACCEPTED'),
-                                child: const Text('함께하기'),
-                              ),
-                            ),
-                          ],
-                        )
-                      : null,
-                  loadMessages: ({after, limit}) =>
-                      _app.api.getProposalMessages(
-                        proposal.proposalId,
-                        after: after,
-                        limit: limit,
-                      ),
-                  sendMessage: (content) => _app.api.sendProposalMessage(
-                    proposal.proposalId,
-                    content,
+                    actions: pending && proposal.canRespond
+                        ? P1DecisionRow(
+                            rejectKey: const Key('proposal-reject-button'),
+                            acceptKey: const Key('proposal-accept-button'),
+                            onReject: _responding
+                                ? null
+                                : () => _respond('REJECTED'),
+                            onAccept: _responding
+                                ? null
+                                : () => _respond('ACCEPTED'),
+                          )
+                        : null,
+                    loadMessages: ({after, limit}) =>
+                        _app.api.getProposalMessages(
+                          proposal.proposalId,
+                          after: after,
+                          limit: limit,
+                        ),
+                    sendMessage: (content) => _app.api.sendProposalMessage(
+                      proposal.proposalId,
+                      content,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
+            // 18 shows the tab bar with 매칭 selected.
+            P1RouteTabBar(selectedIndex: 1, onSelectTab: tabSelector),
           ],
         ),
       );
@@ -485,14 +384,16 @@ class _ProposalScreenState extends State<ProposalScreen> {
     ],
   );
 
-  Widget _stateScreen(
-    String title,
-    IconData icon,
-    String message,
-    String description,
-    String action,
-    VoidCallback onAction, {
-    Widget? secondary,
+  /// Large-header info state (18-B / 18-C): grey card, optional text,
+  /// secondary button and the bottom primary action.
+  Widget _infoScreen({
+    required String title,
+    required String cardTitle,
+    required String cardBody,
+    required String action,
+    required VoidCallback onAction,
+    String? text,
+    (String, VoidCallback)? secondary,
     String? notice,
   }) => Scaffold(
     backgroundColor: AppColors.background,
@@ -507,88 +408,95 @@ class _ProposalScreenState extends State<ProposalScreen> {
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 52, 24, 20),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             children: [
-              Center(
-                child: Container(
-                  width: 104,
-                  height: 104,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                    border: Border.all(color: AppColors.border),
-                    boxShadow: AppShadows.card,
+              for (final (index, item) in [
+                P1InfoCard(title: cardTitle, body: cardBody),
+                if (text != null)
+                  Text(
+                    text,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: AppColors.p1Text,
+                    ),
                   ),
-                  alignment: Alignment.center,
-                  child: Icon(icon, size: 42, color: AppColors.primary),
+                if (secondary case (final label, final onTap))
+                  P1OutlineButton(label: label, onTap: onTap),
+                if (notice != null) P1InfoCard(title: notice),
+                _demoInfo(_currentProposal!),
+              ].indexed) ...[if (index > 0) const SizedBox(height: 14), item],
+            ],
+          ),
+        ),
+        P1BottomButton(label: action, onPressed: onAction),
+      ],
+    ),
+  );
+
+  /// 18-T 수락 기한 만료 (350:934).
+  Widget _expiredScreen() => Scaffold(
+    backgroundColor: AppColors.background,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const FigmaSubPageHeader(title: '매칭 결과'),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 14,
+              children: [
+                const P1ResultIcon(
+                  asset: 'assets/icons/clock_expired.svg',
+                  size: 46,
                 ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  height: 1.5,
-                  color: AppColors.textPrimary,
+                const Text(
+                  '수락 기한이 지났어요',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20,
+                    height: 1.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.p1Text,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 1.5,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              if (notice != null) ...[
-                const SizedBox(height: 16),
-                FigmaCard(
-                  elevated: false,
-                  padding: const EdgeInsets.all(14),
-                  child: Text(
-                    notice,
+                SizedBox(
+                  width: 300,
+                  child: Text.rich(
+                    const TextSpan(
+                      children: [
+                        TextSpan(text: '24시간 안에 확정하지 않아 이번 매칭이 취소됐어요.\n'),
+                        TextSpan(
+                          text: '⚠ 미응답으로 취소되면 다음 매칭에 불이익이 있어요.',
+                          style: TextStyle(color: _warningRed),
+                        ),
+                      ],
+                    ),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      height: 1.5,
+                      color: AppColors.p1Gray,
                     ),
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
-              _demoInfo(_currentProposal!),
-            ],
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 53)),
-                  onPressed: onAction,
-                  child: Text(action),
-                ),
-                if (secondary != null) ...[
-                  const SizedBox(height: 8),
-                  secondary,
-                ],
-              ],
             ),
           ),
+        ),
+        P1BottomButton(
+          label: '다시 매칭하기',
+          onPressed: () => _goToTab(1),
+          secondary: (label: '홈으로', onPressed: () => _goToTab(0)),
         ),
       ],
     ),
   );
 }
+
+const _warningRed = Color(0xFFD93A3A); // 18-T 경고 문구 350:964
 
 const _muted = TextStyle(
   fontSize: 12,
@@ -701,212 +609,377 @@ class _VacancyDecisionScreenState extends State<VacancyDecisionScreen> {
     showAppSnackBar(context, '모집글을 올렸어요.');
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final (title, heading, description) = switch (_step) {
-      1 => ('프로젝트 시작', '3명으로 프로젝트를 시작해요', '빈 역할은 언제든 팀 채팅 메뉴에서 다시 모집할 수 있어요.'),
-      2 => (
-        '추가 인원 받기',
-        '✓ 팀원 3명이 확정되었어요',
-        '모으는사람 · 캠퍼스메이커 · 기획하는토끼 팀 채팅은 지금부터 사용할 수 있어요.',
-      ),
-      3 => ('빈 자리 매칭', '빈 자리 매칭 중이에요', '새 팀원이 매칭되면 기존 팀원에게 수락 알림을 보내드려요.'),
-      _ => (
-        '진행 방식 선택',
-        '캠퍼스 서비스 팀에 결원이 생겼어요',
-        '함께하기를 누른 팀원 3명과 디자인 1자리가 남아 있어요.',
-      ),
-    };
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FigmaSubPageHeader(
-            title: title,
-            onBack: () {
-              if (_step == 0) {
-                Navigator.pop(context);
-              } else {
-                setState(() => _step = _step == 3 ? 2 : 0);
-              }
-            },
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              children: [
-                FigmaMutedBox(
-                  bordered: false,
-                  radius: AppRadii.card,
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        heading,
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                          height: 1.45,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(description, style: _muted),
-                    ],
-                  ),
-                ),
-                if (_step == 0) ...[
-                  const SizedBox(height: 14),
-                  const FigmaCard(
-                    padding: EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '팀 구성 · 3명 확정',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        SizedBox(height: 8),
-                        Text(
-                          '모으는사람 · 기획\n캠퍼스메이커 · 개발\n기획하는토끼 · 개발\n빈 자리 · 디자인',
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.6,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    '어떻게 진행할까요?',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _choice(
-                    '지금 인원으로 시작하기',
-                    '확정된 3명으로 프로젝트를 시작해요.',
-                    () => _choose('START_3', 1),
-                  ),
-                  _choice(
-                    '추가 인원 받기',
-                    '3명은 팀으로 확정하고 디자인 1자리만 다시 채워요.',
-                    () => _choose('RECRUIT_MORE', 2),
-                  ),
-                ],
-                if (_step == 2) ...[
-                  const SizedBox(height: 14),
-                  const FigmaCard(
-                    padding: EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '빈 자리 · 디자인 1명',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text('UX/UI 디자이너 우선', style: _muted),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    '빈 자리를 어떻게 채울까요?',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _choice(
-                    '다시 매칭하기',
-                    '기존 매칭 조건으로 빈 자리만 찾아요.',
-                    () => setState(() => _step = 3),
-                  ),
-                  _choice(
-                    _posted ? '모집글을 올렸어요' : '구인글 올리기',
-                    '지금 팀 정보가 채워진 모집글을 커뮤니티에 올려요.',
-                    _posted ? null : _recruit,
-                  ),
-                  const Text('두 가지를 함께 진행해도 돼요.', style: _muted),
-                ],
-              ],
-            ),
-          ),
-          if (_step > 0)
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 53),
-                      ),
-                      onPressed: _openTeam,
-                      child: const Text('팀 채팅 열기'),
-                    ),
-                    if (_step == 3) ...[
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        onPressed: _goHome,
-                        child: const Text('홈으로'),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
+  void _back() {
+    if (_step == 0) {
+      Navigator.pop(context);
+    } else {
+      setState(() => _step = _step == 3 ? 2 : 0);
+    }
   }
 
-  Widget _choice(String title, String body, VoidCallback? onTap) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: FigmaCard(
-      padding: const EdgeInsets.all(16),
-      onTap: onTap,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  @override
+  Widget build(BuildContext context) => switch (_step) {
+    // 18-V1 프로젝트 시작 (350:778).
+    1 => _resultScreen(
+      title: '프로젝트 시작',
+      asset: 'assets/icons/vacancy_start_team.svg',
+      heading: '3명으로 프로젝트를 시작해요',
+      body: '빈 역할은 언제든 팀 채팅 메뉴에서 다시 모집할 수 있어요.',
+    ),
+    // 18-V3 빈 자리 매칭 (350:857).
+    3 => _resultScreen(
+      title: '빈 자리 매칭',
+      asset: 'assets/icons/vacancy_searching.svg',
+      heading: '빈 자리 매칭 중이에요',
+      body: '새 팀원이 매칭되면 기존 팀원 전원에게 수락 알림을 보내드려요. 모두 수락하면 합류해요.',
+      home: true,
+    ),
+    // 18-V2 추가 인원 받기 (350:811).
+    2 => _listScreen(
+      title: '추가 인원 받기',
+      // App-only: 팀 채팅 열기 (the Figma 하단 is empty).
+      bottom: P1BottomButton(label: '팀 채팅 열기', onPressed: _openTeam),
+      children: [
+        const _VacancyNotice(
+          title: '✓ 팀원 3명이 확정되었어요',
+          body: '모으는사람 · 캠퍼스메이커 · 기획하는토끼\n팀 채팅은 지금부터 사용할 수 있어요.',
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppColors.p1CardBorder),
+          ),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+            child: Row(
+              spacing: 10,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                _EmptySeat(size: 36, radius: 14, fontSize: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text('빈 자리 · 디자인 1명', style: _bold14),
+                      Text('UX/UI 디자이너 우선', style: _sub12),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(body, style: _muted),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, size: 18, color: AppColors.accent),
+        ),
+        const Text('빈 자리를 어떻게 채울까요?', style: _bold15),
+        _choice(
+          '다시 매칭하기',
+          '기존 매칭 조건 그대로 빈 자리만 찾아요. 새 팀원은 기존 팀원 전원이 수락해야 합류해요.',
+          () => setState(() => _step = 3),
+        ),
+        _choice(
+          _posted ? '모집글을 올렸어요' : '구인글 올리기',
+          '커뮤니티에 빈 자리 모집글을 올려요. 모집 조건은 지금 팀 정보로 미리 채워져요.',
+          _posted ? null : _recruit,
+        ),
+        const Text(
+          '두 가지를 함께 진행해도 돼요.',
+          style: TextStyle(fontSize: 12, height: 1.5, color: _hint),
+        ),
+      ],
+    ),
+    // 18-V 결원 발생 · 진행 방식 선택 (350:717).
+    _ => _listScreen(
+      title: '결원이 생겼어요',
+      bottom: const SizedBox(height: 106),
+      children: [
+        const _VacancyNotice(
+          title: '디자인 담당 1명이 참여를 거절했어요',
+          body: '$_teamName · 11월 23일 오후 2:10',
+        ),
+        const Text(
+          '현재 팀 구성',
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.p1Text,
+          ),
+        ),
+        Row(
+          spacing: 12,
+          children: [
+            for (final (initial, role) in const [
+              ('모', '기획'),
+              ('캠', '개발'),
+              ('기', '개발'),
+            ])
+              _seat(
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: _avatarTint,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    initial,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      height: 1.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                '확정',
+                AppColors.p1Text,
+                role,
+              ),
+            _seat(
+              const _EmptySeat(size: 44, radius: 18, fontSize: 16),
+              '빈 자리',
+              _hint,
+              '디자인',
+            ),
+          ],
+        ),
+        const Text('어떻게 진행할까요?', style: _bold15),
+        _choice(
+          '지금 인원으로 시작하기',
+          '확정된 3명으로 바로 프로젝트를 시작해요. 빈 역할은 나중에 팀 채팅 메뉴에서 다시 모집할 수 있어요.',
+          () => _choose('START_3', 1),
+        ),
+        _choice(
+          '추가 인원 받기',
+          '함께하기를 누른 3명은 팀으로 확정되고, 빈 자리(디자인 1명)만 다시 채워요.',
+          () => _choose('RECRUIT_MORE', 2),
+        ),
+      ],
+    ),
+  };
+
+  Widget _seat(Widget avatar, String state, Color stateColor, String role) =>
+      Column(
+        spacing: 4,
+        children: [
+          avatar,
+          Text(
+            state,
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.5,
+              fontWeight: FontWeight.w700,
+              color: stateColor,
+            ),
+          ),
+          Text(
+            role,
+            style: const TextStyle(
+              fontSize: 11,
+              height: 1.5,
+              color: AppColors.p1TextSub,
+            ),
+          ),
         ],
+      );
+
+  /// Body `px-[24px] py-[12px] gap-[12px]` under a large header.
+  Widget _listScreen({
+    required String title,
+    required List<Widget> children,
+    required Widget bottom,
+  }) => Scaffold(
+    backgroundColor: AppColors.background,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FigmaSubPageHeader(title: title, onBack: _back),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            children: [
+              for (final (index, child) in children.indexed) ...[
+                if (index > 0) const SizedBox(height: 12),
+                child,
+              ],
+            ],
+          ),
+        ),
+        bottom,
+      ],
+    ),
+  );
+
+  /// 18-V1 / 18-V3: centered icon, 20px title and 14px body (w300).
+  Widget _resultScreen({
+    required String title,
+    required String asset,
+    required String heading,
+    required String body,
+    bool home = false,
+  }) => Scaffold(
+    backgroundColor: AppColors.background,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FigmaSubPageHeader(title: title, onBack: _back),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 14,
+              children: [
+                P1ResultIcon(asset: asset, size: 48),
+                Text(
+                  heading,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    height: 1.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.p1Text,
+                  ),
+                ),
+                SizedBox(
+                  width: 300,
+                  child: Text(
+                    body,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: AppColors.p1TextSub,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        P1BottomButton(
+          label: '팀 채팅 열기',
+          onPressed: _openTeam,
+          secondary: home ? (label: '홈으로', onPressed: _goHome) : null,
+        ),
+      ],
+    ),
+  );
+
+  /// `지금 인원으로 시작하기` 350:768: white, #ececf1, r10, p16, gap 4.
+  Widget _choice(String title, String body, VoidCallback? onTap) => Material(
+    color: AppColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: const BorderSide(color: AppColors.p1CardBorder),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(17),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(child: Text(title, style: _bold15)),
+                const Text(
+                  '›',
+                  style: TextStyle(fontSize: 18, height: 1.5, color: _hint),
+                ),
+              ],
+            ),
+            Text(body, style: _sub12),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+const _hint = Color(0xFF8E92A0); // › / 안내 문구 350:771
+const _avatarTint = Color(0xFFE4E0F2); // 프로필 사진 350:748
+const _seatBorder = Color(0xFFA0A0A0); // 빈 자리 점선 350:763
+const _bold14 = TextStyle(
+  fontSize: 14,
+  height: 1.5,
+  fontWeight: FontWeight.w700,
+  color: AppColors.p1Text,
+);
+const _bold15 = TextStyle(
+  fontSize: 15,
+  height: 1.5,
+  fontWeight: FontWeight.w700,
+  color: AppColors.p1Text,
+);
+const _sub12 = TextStyle(fontSize: 12, height: 1.5, color: AppColors.p1TextSub);
+
+/// `결원 안내` 350:742: #f7f7fa r8 p14 gap 4.
+class _VacancyNotice extends StatelessWidget {
+  const _VacancyNotice({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: AppColors.p1Fill,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [
+            Text(title, style: _bold14),
+            Text(body, style: _sub12),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Dashed `?` empty seat (350:763 / 350:840).
+class _EmptySeat extends StatelessWidget {
+  const _EmptySeat({
+    required this.size,
+    required this.radius,
+    required this.fontSize,
+  });
+
+  final double size;
+  final double radius;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: P1DashedRRectPainter(
+      color: _seatBorder,
+      radius: radius,
+      strokeWidth: 1.5,
+    ),
+    child: SizedBox(
+      width: size,
+      height: size,
+      child: Center(
+        child: Text(
+          '?',
+          style: TextStyle(
+            fontSize: fontSize,
+            height: 1.5,
+            fontWeight: FontWeight.w700,
+            color: _hint,
+          ),
+        ),
       ),
     ),
   );

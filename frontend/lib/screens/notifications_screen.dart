@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/api_models.dart';
@@ -174,6 +175,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         demoItems.insert(1, demoItems.removeAt(recommendation));
       }
       final cards = <(bool, Widget)>[
+        // 12-A 알림 · 지원 미승인 (650:6527, section 15): one card per sent
+        // application the recruiter rejected.
+        if (_filter != 1)
+          for (final app in _demo.sentApplications)
+            if (app.status == 'REJECTED')
+              (
+                true,
+                _NoticeCard(
+                  title: '프로젝트 참여가 미승인되었습니다',
+                  body: '${app.postTitle} · 프로젝트 현황 보기',
+                  metadata: '커뮤니티  ·  방금',
+                  unread: !_read.ids.contains('application-rejected-${app.id}'),
+                  onTap: () {
+                    _read.mark(['application-rejected-${app.id}']);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ProjectDetailDemoScreen(
+                          demoState: _demo,
+                          postId: app.postId,
+                          currentUserName: widget.appState.me?.name ?? '학생',
+                          currentUserSchool: widget.appState.me?.school ?? '',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
         if (_filter != 2)
           for (final item in server)
             (today(item.createdAt), _serverCard(item, now)),
@@ -206,22 +235,40 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           children: [
             Column(
               children: [
-                FigmaSubPageHeader(
-                  title: '알림',
-                  trailing: TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.textSecondary,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      textStyle: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
+                // 헤더 (138:342): back button + 10 + 23pt title, 모두 읽음.
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    MediaQuery.paddingOf(context).top + 8,
+                    24,
+                    12,
+                  ),
+                  child: Row(
+                    children: [
+                      IosBackButton(
+                        onPressed: () => Navigator.maybePop(context),
                       ),
-                    ),
-                    onPressed: () {
-                      _read.mark(server.map((item) => item.notificationId));
-                      _demo.markAllLocalNotificationsRead();
-                    },
-                    child: const Text('모두 읽음'),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          '알림',
+                          style: TextStyle(
+                            fontSize: 23,
+                            fontWeight: FontWeight.w700,
+                            height: 35 / 23,
+                            color: AppColors.p1Text,
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          _read.mark(server.map((item) => item.notificationId));
+                          _demo.markAllLocalNotificationsRead();
+                        },
+                        child: const Text('모두 읽음', style: _muted),
+                      ),
+                    ],
                   ),
                 ),
                 Expanded(
@@ -258,7 +305,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               style: const TextStyle(
                                 fontSize: 13,
                                 height: 18 / 13,
-                                color: AppColors.textSecondary,
+                                color: AppColors.p1TextSub,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -270,10 +317,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         if (cards.isEmpty)
                           const FigmaCard(
                             padding: EdgeInsets.all(16),
-                            child: Text(
-                              '도착한 알림이 없어요.',
-                              style: _muted,
-                            ),
+                            child: Text('도착한 알림이 없어요.', style: _muted),
                           )
                         else
                           const Text(
@@ -336,7 +380,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
 const _muted = TextStyle(
   fontSize: 12,
-  color: AppColors.textSecondary,
+  color: AppColors.p1TextSub,
   height: 18 / 12,
 );
 
@@ -351,30 +395,40 @@ class _Filter extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
 
+  // 알림 종류 (138:408): r12, px14 py6; selected #F4F0FF + #6C4DC4 border.
   @override
-  Widget build(BuildContext context) => FigmaCard(
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
     onTap: onTap,
-    elevated: false,
-    radius: active ? 15.5 : 4,
-    color: active ? AppColors.lavenderTag : AppColors.surfaceMuted,
-    borderColor: active ? AppColors.borderLavender : Colors.transparent,
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-    child: Text(
-      label,
-      style: TextStyle(
-        fontSize: 11,
-        height: 17 / 11,
-        fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-        color: active ? AppColors.textPrimary : AppColors.textSecondary,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: active ? AppColors.p1ModePillBg : AppColors.p1Fill,
+        border: active
+            ? Border.all(color: AppColors.p1Purple)
+            : Border.all(color: Colors.transparent),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          height: 17 / 11,
+          fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+          color: active ? _selectedChipText : AppColors.p1TextSub,
+        ),
       ),
     ),
   );
 }
 
+// 전체 chip text (138:409); not an AppColors token.
+const _selectedChipText = Color(0xFF5A3EAE);
+
 (String, Color) _noticeTileStyle(String title, String body) {
   final text = '$title $body';
   if (title.contains('부족') || title.contains('접수')) {
-    return ('assets/icons/tile_sparkle.svg', AppColors.tileLavenderBg);
+    return ('assets/icons/tile_sparkle_13.svg', AppColors.tileLavenderBg);
   }
   if (text.contains('결원') ||
       text.contains('불이익') ||
@@ -384,18 +438,16 @@ class _Filter extends StatelessWidget {
       title.contains('마감됐')) {
     return ('assets/icons/tile_flame.svg', AppColors.tileCoralBg);
   }
-  if (title.contains('추천') ||
-      title.contains('확정') ||
-      title.contains('수락')) {
+  if (title.contains('추천') || title.contains('확정') || title.contains('수락')) {
     return ('assets/icons/tile_check.svg', AppColors.tileMintBg);
   }
   if (text.contains('지원서')) {
-    return ('assets/icons/tile_doc_blue.svg', AppColors.tileBlueBg);
+    return ('assets/icons/tile_doc_blue_13.svg', AppColors.tileBlueBg);
   }
   if (text.contains('구인글') || text.contains('모집') || text.contains('댓글')) {
     return ('assets/icons/tile_mega_amber.svg', AppColors.tileAmberBg);
   }
-  return ('assets/icons/tile_sparkle.svg', AppColors.tileLavenderBg);
+  return ('assets/icons/tile_sparkle_13.svg', AppColors.tileLavenderBg);
 }
 
 class _NoticeCard extends StatelessWidget {
@@ -419,70 +471,82 @@ class _NoticeCard extends StatelessWidget {
     const warningToken = '⚠ 불이익이 있어요.';
     final warningIndex = body.indexOf(warningToken);
     final (tileAsset, tileBg) = _noticeTileStyle(title, body);
-    return FigmaCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    // Notice card (138:415): r20, p14, gap 6. Unread cards are filled
+    // #F7F7FA; read cards are white with a #ECECF1 border (350:1013).
+    return Material(
+      color: unread ? AppColors.p1Fill : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        side: unread
+            ? BorderSide.none
+            : const BorderSide(color: AppColors.p1CardBorder),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FigmaIconTile(
-                assetPath: tileAsset,
-                backgroundColor: tileBg,
-                size: 24,
-                radius: 8,
-                iconSize: 14,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  metadata,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    height: 17 / 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-              if (unread)
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: AppColors.coralAccent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              height: 23 / 15,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          if (warningIndex >= 0)
-            Text.rich(
-              TextSpan(
-                style: _muted,
+              Row(
                 children: [
-                  TextSpan(text: body.substring(0, warningIndex)),
-                  TextSpan(
-                    text: body.substring(warningIndex),
-                    style: const TextStyle(color: Color(0xFFD93A3A)),
+                  FigmaIconTile(
+                    assetPath: tileAsset,
+                    backgroundColor: tileBg,
+                    size: 24,
+                    radius: 8,
+                    iconSize: 13,
                   ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      metadata,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        height: 17 / 11,
+                        color: AppColors.p1TextSub,
+                      ),
+                    ),
+                  ),
+                  if (unread)
+                    SvgPicture.asset(
+                      'assets/icons/unread_dot_coral.svg',
+                      width: 6,
+                      height: 6,
+                    ),
                 ],
               ),
-            )
-          else
-            Text(body, style: _muted),
-        ],
+              const SizedBox(height: 6),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  height: 23 / 15,
+                  color: AppColors.p1Text,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (warningIndex >= 0)
+                Text.rich(
+                  TextSpan(
+                    // 350:1029 body is #696969 with a #D93A3A warning.
+                    style: _muted.copyWith(color: AppColors.p1Gray),
+                    children: [
+                      TextSpan(text: body.substring(0, warningIndex)),
+                      TextSpan(
+                        text: body.substring(warningIndex),
+                        style: const TextStyle(color: Color(0xFFD93A3A)),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Text(body, style: _muted),
+            ],
+          ),
+        ),
       ),
     );
   }

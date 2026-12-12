@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,24 +12,94 @@ const authTitleStyle = TextStyle(
   fontSize: 27,
   fontWeight: FontWeight.w700,
   height: 41 / 27,
-  color: AppColors.textPrimary,
+  color: AppColors.p1Text,
 );
 const authHelperStyle = TextStyle(
   fontSize: 12,
   fontWeight: FontWeight.w400,
   height: 18 / 12,
-  color: AppColors.textSecondary,
+  color: AppColors.p1TextSub,
 );
 const authLabelStyle = TextStyle(
   fontSize: 13,
   fontWeight: FontWeight.w700,
   height: 20 / 13,
-  color: AppColors.textSecondary,
+  color: AppColors.p1TextSub,
 );
+
+/// Page 1 primary button (`다음` 45:47): `bg-[#6c4dc4]` + 1px same border,
+/// `p-[14px]`, `rounded-[14px]`, 15px bold `leading-[23px]` → 53px tall.
+final ButtonStyle p1PrimaryButtonStyle = FilledButton.styleFrom(
+  backgroundColor: AppColors.p1Purple,
+  foregroundColor: Colors.white,
+  minimumSize: const Size(double.infinity, 53),
+  padding: const EdgeInsets.all(15),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  textStyle: const TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w700,
+    height: 23 / 15,
+  ),
+);
+
+/// Page 1 secondary button (`Google로 계속하기` 45:18 / `기존 가입 계정으로
+/// 로그인` 45:1806): white, border `#ececf1`, `p-[14px]`, `rounded-[14px]`,
+/// 15px bold `#191a23`.
+final ButtonStyle p1OutlinedButtonStyle = OutlinedButton.styleFrom(
+  backgroundColor: AppColors.surface,
+  foregroundColor: AppColors.p1Text,
+  minimumSize: const Size(double.infinity, 53),
+  padding: const EdgeInsets.all(14),
+  side: const BorderSide(color: AppColors.p1CardBorder),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  textStyle: const TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w700,
+    height: 23 / 15,
+  ),
+);
+
+/// Page 1 text field box (`이메일 입력` 45:39 / 45:1828): `bg-[#f7f7fa]`,
+/// no stroke, `p-[16px]`; radius 20 (step screens) or 12 (correction screens).
+InputDecoration p1FieldDecoration({
+  String? hint,
+  double radius = 12,
+  double fontSize = 18,
+  Widget? suffixIcon,
+}) {
+  final border = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(radius),
+    borderSide: BorderSide.none,
+  );
+  return InputDecoration(
+    hintText: hint,
+    filled: true,
+    fillColor: AppColors.p1Fill,
+    isDense: true,
+    contentPadding: const EdgeInsets.all(16),
+    border: border,
+    enabledBorder: border,
+    disabledBorder: border,
+    focusedBorder: border,
+    hintStyle: TextStyle(
+      fontSize: fontSize,
+      height: 1.5,
+      color: AppColors.p1Placeholder,
+    ),
+    suffixIcon: suffixIcon,
+  );
+}
 
 bool isAuthEmail(String input) =>
     RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(input.trim());
 
+/// Page 1 auth/sign-up step layout (`01 로그인 · 이메일` 45:29,
+/// `01-E 이메일 입력 오류` 45:1227, `03 회원가입 · 이메일` 45:80):
+/// - 헤더 `pt-[8px] pb-[12px] px-[24px]`; with a step caption the column gap
+///   is 10 (back button + 12px caption top-aligned in a 36px row, title
+///   `leading-[41px]`), otherwise 14 (back button, title `leading-[1.5]`).
+/// - 본문 `px-[24px]`, top padding [bodyGap] (24 step / 12 correction).
+/// - 하단 `pt-[12px] pb-[16px] px-[24px]`, progress `gap-[10px]` button.
 class AuthStepLayout extends StatelessWidget {
   const AuthStepLayout({
     super.key,
@@ -42,7 +114,13 @@ class AuthStepLayout extends StatelessWidget {
     this.previousLabel,
     this.footer,
     this.bodyGap = 24,
+    this.bodyBottom,
     this.previousCentered = true,
+    this.titleHeight,
+    this.labelStyle,
+    this.headerGap,
+    this.titleFontSize,
+    this.bodyCentered = false,
   });
 
   final String label;
@@ -56,30 +134,31 @@ class AuthStepLayout extends StatelessWidget {
   final String? previousLabel;
   final Widget? footer;
   final double bodyGap;
+  final double? bodyBottom;
   final bool previousCentered;
+  final double? titleHeight;
+  final TextStyle? labelStyle;
+  final double? headerGap;
+  final double? titleFontSize;
+
+  /// Vertically centres the body content (`05-R` 350:971 `justify-center`).
+  final bool bodyCentered;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final compact = MediaQuery.sizeOf(context).height < 660;
     final hasStepLabel = label.isNotEmpty;
+    final headerGap =
+        this.headerGap ?? (hasStepLabel || headerTop != null ? 10.0 : 14.0);
+    final bodyPadding = EdgeInsets.fromLTRB(24, bodyGap, 24, bodyBottom ?? 16);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.surface,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            color: AppColors.surface,
-            constraints: BoxConstraints(
-              minHeight: topInset + (compact ? 104 : 148),
-            ),
-            padding: EdgeInsets.fromLTRB(
-              24,
-              topInset + (hasStepLabel ? 6 : 12),
-              24,
-              12,
-            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(24, topInset + 8, 24, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -88,40 +167,62 @@ class AuthStepLayout extends StatelessWidget {
                   headerTop!,
                   const SizedBox(height: 10),
                 ],
-                TextButton(
-                  key: backKey,
-                  style: TextButton.styleFrom(
-                    foregroundColor: hasStepLabel
-                        ? AppColors.textSecondary
-                        : const Color(0xFF494454),
-                    minimumSize: const Size(32, 24),
-                    padding: const EdgeInsets.only(right: 12),
-                    alignment: Alignment.centerLeft,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: onBack,
-                  child: hasStepLabel
-                      ? Text('←   $label', style: authHelperStyle)
-                      : const Text(
-                          '‹',
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w400,
-                            height: 32 / 28,
-                            color: Color(0xFF494454),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    IosBackButton(key: backKey, onPressed: onBack),
+                    if (hasStepLabel) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SizedBox(
+                          height: 36,
+                          child: GestureDetector(
+                            onTap: onBack,
+                            behavior: HitTestBehavior.opaque,
+                            child: Text(
+                              label,
+                              style: labelStyle ?? authHelperStyle,
+                            ),
                           ),
                         ),
+                      ),
+                    ],
+                  ],
                 ),
-                SizedBox(height: hasStepLabel ? 10 : 14),
-                Text(title, style: authTitleStyle),
+                SizedBox(height: headerGap),
+                Text(
+                  title,
+                  style: authTitleStyle.copyWith(
+                    fontSize: titleFontSize,
+                    height:
+                        titleHeight ??
+                        (hasStepLabel || headerTop != null ? 41 / 27 : 1.5),
+                  ),
+                ),
               ],
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(24, bodyGap, 24, 16),
-              children: children,
-            ),
+            child: bodyCentered
+                ? LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      padding: bodyPadding,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: math.max(
+                            0,
+                            constraints.maxHeight - bodyPadding.vertical,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: children,
+                        ),
+                      ),
+                    ),
+                  )
+                : ListView(padding: bodyPadding, children: children),
           ),
           SafeArea(
             top: false,
@@ -144,7 +245,7 @@ class AuthStepLayout extends StatelessWidget {
                           : Alignment.centerLeft,
                       child: TextButton(
                         style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textSecondary,
+                          foregroundColor: AppColors.p1TextSub,
                           minimumSize: Size.zero,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 4,
@@ -157,10 +258,7 @@ class AuthStepLayout extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (footer != null) ...[
-                    const SizedBox(height: 8),
-                    footer!,
-                  ],
+                  if (footer != null) ...[const SizedBox(height: 8), footer!],
                 ],
               ),
             ),
@@ -278,13 +376,14 @@ class _LoginScreenState extends State<LoginScreen> {
         final correction = emailError || _credentialError;
 
         return AuthStepLayout(
+          // `브랜드 로고` (671:6229): rocket 28.039×26, gap 7, `ProZ` 16 bold.
           headerTop: !_passwordStep && !correction
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SvgPicture.asset(
                       'assets/icons/logo_rocket_header.svg',
-                      width: 28,
+                      width: 28.039,
                       height: 26,
                     ),
                     const SizedBox(width: 7),
@@ -293,7 +392,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.brandPurpleBright,
+                        color: AppColors.p1Purple,
                       ),
                     ),
                   ],
@@ -310,22 +409,18 @@ class _LoginScreenState extends State<LoginScreen> {
           onBack: _back,
           backKey: const Key('login-back-button'),
           bodyGap: correction ? 12 : 24,
+          bodyBottom: correction ? 12 : 0,
           progress: correction
               ? null
               : FigmaStepProgressBar(
                   currentStep: _passwordStep ? 2 : 1,
                   totalSteps: 2,
                 ),
-          previousLabel: correction
-              ? null
-              : _passwordStep
-              ? '← 이전 상태로 돌아가기'
-              : '← 이전 화면으로 돌아가기',
-          previousCentered: _passwordStep,
           action: FilledButton(
             key: Key(
               _passwordStep ? 'login-submit-button' : 'login-next-button',
             ),
+            style: p1PrimaryButtonStyle,
             onPressed: loading
                 ? null
                 : correction
@@ -351,354 +446,246 @@ class _LoginScreenState extends State<LoginScreen> {
                         : '다음',
                   ),
           ),
-          children: [
-            if (!_passwordStep) ...[
-              if (!emailError) ...[
-                const Text(
-                  '가입할 때 사용한 이메일을 입력해 주세요.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    height: 18 / 12,
-                    color: Color(0xFF595959),
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              Text(
-                '이메일',
-                style: emailError
-                    ? const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        height: 1.5,
-                        color: AppColors.textPrimary,
-                      )
-                    : authLabelStyle,
-              ),
-              SizedBox(height: emailError ? 14 : 16),
-              TextField(
-                key: const Key('login-email-field'),
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                style: TextStyle(
-                  fontSize: emailError ? 18 : 20,
-                  height: 1.5,
-                  color: AppColors.textPrimary,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'student@hanyang.ac.kr',
-                  filled: true,
-                  fillColor: AppColors.surface,
-                  contentPadding: const EdgeInsets.all(16),
-                  hintStyle: TextStyle(
-                    fontSize: emailError ? 18 : 20,
-                    color: AppColors.placeholder,
-                  ),
-                ),
-                onChanged: (_) {
-                  if (_error != null) _clearError();
-                },
-                onSubmitted: (_) => _next(),
-              ),
-              if (emailError) ...[
-                const SizedBox(height: 14),
-                Text(
-                  _error!,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    height: 1.5,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  '입력 예시  student@hanyang.ac.kr',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    height: 1.5,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ] else ...[
-                const SizedBox(height: 16),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: loading ? null : _recover,
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.accent,
-                      minimumSize: Size.zero,
-                      padding: EdgeInsets.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      textStyle: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                        height: 20 / 13,
-                      ),
-                    ),
-                    child: const Text(' → 이메일을 잊으셨나요?'),
-                  ),
-                ),
-              ],
-            ] else if (_credentialError) ...[
-              const Text(
-                '이메일',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  height: 1.5,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(AppRadii.control),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Text(
-                  _email.text.trim(),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    height: 1.5,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                '비밀번호',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  height: 1.5,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                key: const Key('login-password-field'),
-                controller: _password,
-                enabled: !loading,
-                obscureText: _obscure,
-                textInputAction: TextInputAction.done,
-                style: const TextStyle(
-                  fontSize: 18,
-                  height: 1.5,
-                  color: AppColors.textPrimary,
-                ),
-                decoration: InputDecoration(
-                  hintText: '••••••••',
-                  filled: true,
-                  fillColor: AppColors.surface,
-                  contentPadding: const EdgeInsets.all(16),
-                  hintStyle: const TextStyle(
-                    fontSize: 18,
-                    color: AppColors.placeholder,
-                  ),
-                  suffixIcon: IconButton(
-                    tooltip: _obscure ? '비밀번호 표시' : '비밀번호 숨기기',
-                    icon: Icon(
-                      _obscure
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  ),
-                ),
-                onChanged: (_) {
-                  if (_error != null) _clearError();
-                },
-                onSubmitted: (_) => _submit(),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                _error!,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
-                  height: 1.5,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 14),
-              OutlinedButton(
-                onPressed: loading ? null : _recover,
-                child: const Text('비밀번호를 잊으셨나요?'),
-              ),
-            ] else ...[
-              const Text(
-                '로그인 후 홈에서 학교·학과와 대표 역할을\n확인하고 수정할 수 있어요.',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  height: 18 / 12,
-                  color: Color(0xFF595959),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      '로그인 계정',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                        height: 20 / 13,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _email.text.trim(),
-                      textAlign: TextAlign.right,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                        height: 20 / 13,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text('비밀번호', style: authLabelStyle),
-              const SizedBox(height: 16),
-              TextField(
-                key: const Key('login-password-field'),
-                controller: _password,
-                enabled: !loading,
-                obscureText: _obscure,
-                textInputAction: TextInputAction.done,
-                style: const TextStyle(
-                  fontSize: 20,
-                  height: 1.5,
-                  color: AppColors.textPrimary,
-                ),
-                decoration: InputDecoration(
-                  hintText: '••••••••••',
-                  filled: true,
-                  fillColor: AppColors.surface,
-                  contentPadding: const EdgeInsets.all(16),
-                  hintStyle: const TextStyle(
-                    fontSize: 20,
-                    color: AppColors.placeholder,
-                  ),
-                  suffixIcon: IconButton(
-                    tooltip: _obscure ? '비밀번호 표시' : '비밀번호 숨기기',
-                    icon: Icon(
-                      _obscure
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  ),
-                ),
-                onChanged: (_) {
-                  if (_error != null) _clearError();
-                },
-                onSubmitted: (_) => _submit(),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  _error!,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.danger,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: loading
-                    ? null
-                    : () => setState(() => _keepLoggedIn = !_keepLoggedIn),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          '로그인 상태 유지',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w400,
-                            height: 20 / 13,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        width: 18,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: _keepLoggedIn
-                              ? AppColors.primary
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(3),
-                          border: Border.all(
-                            color: _keepLoggedIn
-                                ? AppColors.primary
-                                : AppColors.textSecondary,
-                            width: 1.2,
-                          ),
-                        ),
-                        child: _keepLoggedIn
-                            ? const Icon(
-                                Icons.check,
-                                size: 13,
-                                color: Colors.white,
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: loading ? null : _recover,
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.accent,
-                    minimumSize: Size.zero,
-                    padding: EdgeInsets.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    textStyle: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w400,
-                      height: 20 / 13,
-                    ),
-                  ),
-                  child: const Text(' → 비밀번호를 잊으셨나요?'),
-                ),
-              ),
-            ],
-          ],
+          children: emailError
+              ? _emailErrorBody()
+              : _credentialError
+              ? _credentialErrorBody(loading)
+              : _passwordStep
+              ? _passwordBody(loading)
+              : _emailBody(loading),
         );
       },
     );
   }
+
+  static const _stepHelperStyle = TextStyle(
+    fontSize: 12,
+    height: 18 / 12,
+    color: AppColors.p1TextBody,
+  );
+  static const _linkStyle = TextStyle(
+    fontSize: 13,
+    height: 20 / 13,
+    color: AppColors.p1TextSub,
+  );
+  static const _infoLabelStyle = TextStyle(
+    fontSize: 13,
+    height: 20 / 13,
+    color: AppColors.p1TextSub,
+  );
+  static const _infoValueStyle = TextStyle(
+    fontSize: 13,
+    height: 20 / 13,
+    color: AppColors.p1Text,
+  );
+
+  Widget _link(String text, VoidCallback? onTap) => Align(
+    alignment: Alignment.centerLeft,
+    child: GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Text(text, style: _linkStyle),
+    ),
+  );
+
+  Widget _infoRow(String label, Widget value) => Row(
+    children: [
+      Expanded(child: Text(label, style: _infoLabelStyle)),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Align(alignment: Alignment.centerRight, child: value),
+      ),
+    ],
+  );
+
+  Widget _obscureToggle() => GestureDetector(
+    onTap: () => setState(() => _obscure = !_obscure),
+    child: Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Icon(
+        _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+        size: 20,
+        color: AppColors.p1TextSub,
+      ),
+    ),
+  );
+
+  // `01 로그인 · 이메일` 본문 (45:37): pt24, gap 16.
+  List<Widget> _emailBody(bool loading) => [
+    const Text('가입할 때 사용한 이메일을 입력해 주세요.', style: _stepHelperStyle),
+    const SizedBox(height: 16),
+    const Text('이메일', style: authLabelStyle),
+    const SizedBox(height: 16),
+    TextField(
+      key: const Key('login-email-field'),
+      controller: _email,
+      keyboardType: TextInputType.emailAddress,
+      textInputAction: TextInputAction.next,
+      style: const TextStyle(
+        fontSize: 20,
+        height: 1.5,
+        color: AppColors.p1Text,
+      ),
+      decoration: p1FieldDecoration(
+        hint: 'student@hanyang.ac.kr',
+        radius: 20,
+        fontSize: 20,
+      ),
+      onChanged: (_) {
+        if (_error != null) _clearError();
+      },
+      onSubmitted: (_) => _next(),
+    ),
+    const SizedBox(height: 16),
+    _link(' → 이메일을 잊으셨나요?', loading ? null : _recover),
+  ];
+
+  // `02 로그인 · 비밀번호` 본문 (45:60): pt24, gap 16.
+  List<Widget> _passwordBody(bool loading) => [
+    const Text(
+      '로그인 후 홈에서 학교·학과와 대표 역할을\n확인하고 수정할 수 있어요.',
+      style: _stepHelperStyle,
+    ),
+    const SizedBox(height: 16),
+    _infoRow(
+      '로그인 계정',
+      Text(
+        _email.text.trim(),
+        textAlign: TextAlign.right,
+        overflow: TextOverflow.ellipsis,
+        style: _infoValueStyle,
+      ),
+    ),
+    const SizedBox(height: 16),
+    const Text('비밀번호', style: authLabelStyle),
+    const SizedBox(height: 16),
+    TextField(
+      key: const Key('login-password-field'),
+      controller: _password,
+      enabled: !loading,
+      obscureText: _obscure,
+      textInputAction: TextInputAction.done,
+      style: const TextStyle(
+        fontSize: 20,
+        height: 1.5,
+        color: AppColors.p1Text,
+      ),
+      decoration: p1FieldDecoration(
+        hint: '••••••••••',
+        radius: 20,
+        fontSize: 20,
+        suffixIcon: _obscureToggle(),
+      ).copyWith(suffixIconConstraints: const BoxConstraints(minWidth: 32)),
+      onChanged: (_) {
+        if (_error != null) _clearError();
+      },
+      onSubmitted: (_) => _submit(),
+    ),
+    if (_error != null) ...[
+      const SizedBox(height: 16),
+      Text(_error!, style: _errorStyle),
+    ],
+    const SizedBox(height: 16),
+    GestureDetector(
+      onTap: loading
+          ? null
+          : () => setState(() => _keepLoggedIn = !_keepLoggedIn),
+      behavior: HitTestBehavior.opaque,
+      child: _infoRow(
+        '로그인 상태 유지',
+        Text(_keepLoggedIn ? '■' : '□', style: _infoValueStyle),
+      ),
+    ),
+    const SizedBox(height: 16),
+    _link(' → 비밀번호를 잊으셨나요?', loading ? null : _recover),
+  ];
+
+  static const _correctionLabelStyle = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w700,
+    height: 1.5,
+    color: AppColors.p1Text,
+  );
+  static const _errorStyle = TextStyle(
+    fontSize: 13,
+    height: 1.5,
+    color: AppColors.p1Text,
+  );
+  static const _correctionFieldStyle = TextStyle(
+    fontSize: 18,
+    height: 1.5,
+    color: AppColors.p1Text,
+  );
+
+  // `01-E 이메일 입력 오류` 본문 (45:1235): py12, gap 14.
+  List<Widget> _emailErrorBody() => [
+    const Text('이메일', style: _correctionLabelStyle),
+    const SizedBox(height: 14),
+    TextField(
+      key: const Key('login-email-field'),
+      controller: _email,
+      keyboardType: TextInputType.emailAddress,
+      style: _correctionFieldStyle,
+      decoration: p1FieldDecoration(hint: 'student@hanyang.ac.kr'),
+      onChanged: (_) {
+        if (_error != null) _clearError();
+      },
+      onSubmitted: (_) => _next(),
+    ),
+    const SizedBox(height: 14),
+    Text(_error!, style: _errorStyle),
+    const SizedBox(height: 14),
+    const Text(
+      '입력 예시  student@hanyang.ac.kr',
+      style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.p1Text),
+    ),
+  ];
+
+  // `02-E 비밀번호 오류` 본문 (45:1271): py12, gap 14.
+  List<Widget> _credentialErrorBody(bool loading) => [
+    const Text('이메일', style: _correctionLabelStyle),
+    const SizedBox(height: 14),
+    Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.p1Fill,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(_email.text.trim(), style: _correctionFieldStyle),
+    ),
+    const SizedBox(height: 14),
+    const Text('비밀번호', style: _correctionLabelStyle),
+    const SizedBox(height: 14),
+    TextField(
+      key: const Key('login-password-field'),
+      controller: _password,
+      enabled: !loading,
+      obscureText: _obscure,
+      textInputAction: TextInputAction.done,
+      style: _correctionFieldStyle,
+      decoration: p1FieldDecoration(
+        hint: '••••••••',
+        suffixIcon: _obscureToggle(),
+      ).copyWith(suffixIconConstraints: const BoxConstraints(minWidth: 32)),
+      onChanged: (_) {
+        if (_error != null) _clearError();
+      },
+      onSubmitted: (_) => _submit(),
+    ),
+    const SizedBox(height: 14),
+    Text(_error!, style: _errorStyle),
+    const SizedBox(height: 14),
+    OutlinedButton(
+      style: p1OutlinedButtonStyle.copyWith(
+        textStyle: const WidgetStatePropertyAll(
+          TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.5),
+        ),
+      ),
+      onPressed: loading ? null : _recover,
+      child: const Text('비밀번호를 잊으셨나요?'),
+    ),
+  ];
 }
 
 class _RecoveryScreen extends StatefulWidget {
@@ -745,12 +732,56 @@ class _RecoveryScreenState extends State<_RecoveryScreen> {
   @override
   Widget build(BuildContext context) {
     final reset = widget.resetPassword;
+    const labelStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+      height: 1.5,
+      color: AppColors.p1Text,
+    );
+    const fieldStyle = TextStyle(
+      fontSize: 18,
+      height: 1.5,
+      color: AppColors.p1Text,
+    );
+    // `01-A 이메일 찾기` (45:1215) / `02-A 비밀번호 재설정` (45:1239) /
+    // `02-B 재설정 안내` (45:1251): 본문 py12 gap14; info card `bg-[#f7f7fa]`
+    // `rounded-[20px]` `p-[16px]` gap 8.
+    Widget infoCard(String title, String body) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.p1Fill,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: labelStyle.copyWith(fontSize: 14)),
+          const SizedBox(height: 8),
+          Text(
+            body,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: AppColors.p1Text,
+            ),
+          ),
+        ],
+      ),
+    );
+
     return AuthStepLayout(
       label: '',
       title: reset ? (_done ? '이메일 재설정' : '비밀번호 재설정') : '이메일 찾기',
       onBack: () => Navigator.pop(context),
       bodyGap: 12,
+      bodyBottom: 12,
       action: FilledButton(
+        style: p1PrimaryButtonStyle.copyWith(
+          textStyle: const WidgetStatePropertyAll(
+            TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.5),
+          ),
+        ),
         onPressed: _advance,
         child: Text(
           _done
@@ -762,35 +793,12 @@ class _RecoveryScreenState extends State<_RecoveryScreen> {
       ),
       children: [
         if (_done)
-          FigmaCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  reset ? '이메일을 확인해 주세요' : '본인 확인 완료 예시',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    height: 1.5,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  reset
-                      ? '${_first.text.trim()}로\n비밀번호 재설정 안내를 보냈어요.'
-                      : '가입 계정  st•••••@hanyang.ac.kr',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    height: 1.5,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          )
+          reset
+              ? infoCard(
+                  '이메일을 확인해 주세요',
+                  '${_first.text.trim()}로\n비밀번호 재설정 안내를 보냈어요.',
+                )
+              : infoCard('본인 확인 완료 예시', '가입 계정  st•••••@hanyang.ac.kr')
         else ...[
           Text(
             reset
@@ -798,109 +806,43 @@ class _RecoveryScreenState extends State<_RecoveryScreen> {
                 : '학교 인증 정보를 바탕으로 계정을 확인하는 제안 흐름입니다. 실제 본인 확인 방식은 미확정입니다.',
             style: TextStyle(
               fontSize: reset ? 13 : 12,
-              fontWeight: FontWeight.w400,
               height: 1.5,
-              color: AppColors.textPrimary,
+              color: AppColors.p1Text,
             ),
           ),
           const SizedBox(height: 14),
-          Text(
-            reset ? '이메일' : '이름',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              height: 1.5,
-              color: AppColors.textPrimary,
-            ),
-          ),
+          Text(reset ? '이메일' : '이름', style: labelStyle),
           const SizedBox(height: 14),
           TextField(
             controller: _first,
             keyboardType: reset
                 ? TextInputType.emailAddress
                 : TextInputType.name,
-            style: const TextStyle(
-              fontSize: 18,
-              height: 1.5,
-              color: AppColors.textPrimary,
-            ),
-            decoration: InputDecoration(
-              hintText: reset ? 'student@hanyang.ac.kr' : '김학생',
-              filled: true,
-              fillColor: AppColors.surface,
-              contentPadding: const EdgeInsets.all(16),
-              hintStyle: const TextStyle(
-                fontSize: 18,
-                color: AppColors.placeholder,
-              ),
+            style: fieldStyle,
+            decoration: p1FieldDecoration(
+              hint: reset ? 'student@hanyang.ac.kr' : '김학생',
             ),
           ),
           if (!reset) ...[
             const SizedBox(height: 14),
-            const Text(
-              '소속 학교',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                height: 1.5,
-                color: AppColors.textPrimary,
-              ),
-            ),
+            const Text('소속 학교', style: labelStyle),
             const SizedBox(height: 14),
             TextField(
               controller: _school,
-              style: const TextStyle(
-                fontSize: 18,
-                height: 1.5,
-                color: AppColors.textPrimary,
-              ),
-              decoration: const InputDecoration(
-                hintText: '한양대학교',
-                filled: true,
-                fillColor: AppColors.surface,
-                contentPadding: EdgeInsets.all(16),
-                hintStyle: TextStyle(
-                  fontSize: 18,
-                  color: AppColors.placeholder,
-                ),
-              ),
+              style: fieldStyle,
+              decoration: p1FieldDecoration(hint: '한양대학교'),
             ),
             const SizedBox(height: 14),
-            const FigmaCard(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '본인 확인 완료 예시',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      height: 1.5,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    '가입 계정  st•••••@hanyang.ac.kr',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w400,
-                      height: 1.5,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            infoCard('본인 확인 완료 예시', '가입 계정  st•••••@hanyang.ac.kr'),
           ],
           if (_error != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
               _error!,
               style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.danger,
+                fontSize: 13,
+                height: 1.5,
+                color: AppColors.p1Text,
               ),
             ),
           ],
@@ -909,3 +851,150 @@ class _RecoveryScreenState extends State<_RecoveryScreen> {
     );
   }
 }
+
+/// Page 1 bottom sheet used by the section-15 frames (13-X 650:5726,
+/// 13-BS 650:5789, 06-N 650:6120, 05-WD 650:5993, 14-I 650:6477, 15-G
+/// 650:7489, 15-H 650:7646): white, top r32, pt28 pb48 px20, gap 12,
+/// grabber 36×5 `#d9dae1`, 20pt bold title, 13pt `#5f6372` body, dim 28%.
+///
+/// Returns the label of the tapped button, or `null` when dismissed.
+Future<String?> showP1Sheet(
+  BuildContext context, {
+  required String title,
+  String? caption,
+  String? subtitle,
+  double subtitleSize = 14,
+  String? body,
+  Color bodyColor = AppColors.p1TextSub,
+  required String primary,
+  String? secondary,
+  bool primaryDestructive = false,
+  bool secondaryDestructive = false,
+  bool stadiumButtons = false,
+  Key? primaryKey,
+}) => showModalBottomSheet<String>(
+  context: context,
+  useRootNavigator: true,
+  isScrollControlled: true,
+  backgroundColor: AppColors.surface,
+  barrierColor: const Color(0x47000000),
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+  ),
+  builder: (context) {
+    final shape = WidgetStatePropertyAll<OutlinedBorder>(
+      stadiumButtons
+          ? const StadiumBorder()
+          : RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    );
+    final dangerStyle = p1OutlinedButtonStyle.copyWith(
+      shape: shape,
+      foregroundColor: const WidgetStatePropertyAll(_p1Danger),
+      side: const WidgetStatePropertyAll(BorderSide(color: _p1DangerBorder)),
+    );
+    final primaryStyle = primaryDestructive
+        ? dangerStyle
+        : p1PrimaryButtonStyle.copyWith(shape: shape);
+    return Stack(
+      children: [
+        Positioned(
+          top: 8,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: Container(
+              width: 36,
+              height: 5,
+              decoration: BoxDecoration(
+                color: _p1SheetGrabber,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 48),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                  color: AppColors.p1Text,
+                ),
+              ),
+              if (caption != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  caption,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: AppColors.p1TextSub,
+                  ),
+                ),
+              ],
+              if (subtitle != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: subtitleSize,
+                    fontWeight: FontWeight.w700,
+                    height: 1.5,
+                    color: AppColors.p1Text,
+                  ),
+                ),
+              ],
+              if (body != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  body,
+                  style: TextStyle(fontSize: 13, height: 1.5, color: bodyColor),
+                ),
+              ],
+              const SizedBox(height: 28), // gap 12 + 간격 4 + gap 12
+              if (primaryDestructive)
+                OutlinedButton(
+                  key: primaryKey,
+                  style: primaryStyle,
+                  onPressed: () => Navigator.pop(context, primary),
+                  child: Text(primary),
+                )
+              else
+                FilledButton(
+                  key: primaryKey,
+                  style: primaryStyle,
+                  onPressed: () => Navigator.pop(context, primary),
+                  child: Text(primary),
+                ),
+              if (secondary != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  style: secondaryDestructive
+                      ? dangerStyle
+                      : p1OutlinedButtonStyle.copyWith(shape: shape),
+                  onPressed: () => Navigator.pop(context, secondary),
+                  child: Text(secondary),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  },
+);
+
+/// 그래버 (650:5889 `#d9dae1`); not in AppColors.
+const _p1SheetGrabber = Color(0xFFD9DAE1);
+
+/// 삭제/철회 label (650:7644 `#d93a3a`); not in AppColors.
+const _p1Danger = Color(0xFFD93A3A);
+
+/// 삭제/철회 border (650:7643 `#f2c4c4`); not in AppColors.
+const _p1DangerBorder = Color(0xFFF2C4C4);

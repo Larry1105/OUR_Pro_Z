@@ -26,9 +26,16 @@ class OnboardingScreen extends StatefulWidget {
   // The shell and the signed-out entry point share the same local data.
   static final _demoStates = Expando<DemoUiState>();
 
+  static final _appStates = Expando<AppState>();
+
   static void bindDemoState(AppState appState, DemoUiState demoState) {
     _demoStates[appState] = demoState;
+    _appStates[demoState] = appState;
   }
+
+  /// Reverse lookup used by screens that only receive [DemoUiState]
+  /// (e.g. the section-15 자기소개 제한 checks in community/calendar).
+  static AppState? appStateFor(DemoUiState demoState) => _appStates[demoState];
 
   static DemoUiState demoStateFor(AppState appState) =>
       _demoStates[appState] ??= DemoUiState();
@@ -53,15 +60,90 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ('마이페이지', 'assets/icons/tab_mypage_active.svg'),
   ];
 
+  // Section 03 tutorial frames (T-01 96:255 … T-08 96:659). Text is copied
+  // from each frame's "짧은 기능 설명" card; the trailing numbers are the
+  // spotlight top/height/right inset and the tooltip top on the 874pt canvas.
   static const _steps = [
-    (0, '홈', '이곳에서 팀 찾기를 시작해요', '매칭 시작하기를 누르면\n함께할 팀원의 조건을 정할 수 있어요.'),
-    (1, '매칭', '함께할 팀원의 조건을 정해요', '프로젝트 키워드, 지역, 역할을 정하고 매칭을 요청해요.'),
-    (1, '매칭', '추천 팀원의 프로필을 확인해요', '팀원과 연락하고 24시간 안에 참여 여부를 정해 주세요.'),
-    (1, '매칭', '함께하기를 누르면 참여 의사가 전달돼요', '팀이 확정되면 홈의 나의 팀 채팅에서 대화를 이어갈 수 있어요.'),
-    (2, '커뮤니티', '관심 있는 모집글에 지원해요', '모집글을 열어 조건을 확인하고 팀장에게 참여 의사를 전해요.'),
-    (3, '캘린더', '관심 있는 공모전을 찾아봐요', '분야별로 공모전을 찾아보고 마감일을 내 캘린더에 추가해요.'),
-    (4, '마이페이지', '자격증과 활동 이력을 등록해요', '스펙·포트폴리오에서 경험과 자격증을 관리할 수 있어요.'),
-    (4, '마이페이지', '팀원에게 보여줄 자기소개를 작성해요', '스펙·포트폴리오에서 내가 할 수 있는 일과 경험을 알려 주세요.'),
+    (
+      0,
+      '홈',
+      '이곳에서 팀 찾기를 시작해요',
+      '매칭 시작하기를 누르면\n함께할 팀원의 조건을 정할 수 있어요.',
+      149.0,
+      170.0,
+      15.0,
+      337.0,
+    ),
+    (
+      1,
+      '매칭',
+      '원하는 팀원의 조건을 골라요',
+      '프로젝트 키워드와 지역 등 조건을 선택해 보세요.\n아래로 내려 더 많은 조건도 설정할 수 있어요.',
+      238.0,
+      273.0,
+      33.0,
+      531.0,
+    ),
+    (
+      1,
+      '매칭 대기',
+      '함께할 팀원을 먼저 알아봐요',
+      '팀원 프로필과 프로젝트 개요를 확인하고\n대화를 나눠 보세요.',
+      287.0,
+      113.0,
+      15.0,
+      418.0,
+    ),
+    (
+      1,
+      '매칭 확정 전 연락',
+      '24시간 안에 참여를 정해요',
+      '함께하기나 거절을 눌러 24시간 안에\n프로젝트 참여 여부를 결정해 주세요.',
+      638.0,
+      61.0,
+      15.0,
+      437.0,
+    ),
+    (
+      2,
+      '커뮤니티',
+      '모집글을 보고 지원해요',
+      '프로젝트 설명과 모집 중인 역할을 확인하고\n원하는 프로젝트에 지원해 보세요.',
+      292.0,
+      112.0,
+      15.0,
+      422.0,
+    ),
+    (
+      3,
+      '캘린더',
+      '☰를 눌러 공모전 필터를 열어요',
+      '오른쪽 위 ☰를 누르면 필터 바가 열려요.\n다섯 가지 조건으로 공모전을 골라 보세요.',
+      123.0,
+      172.0,
+      25.0,
+      315.0,
+    ),
+    (
+      4,
+      '마이페이지',
+      '자격증은 여기서 등록해요',
+      '가지고 있는 자격증을 등록해 보세요.\n등록한 자격증은 경험치에 반영돼요.',
+      539.0,
+      47.0,
+      15.0,
+      338.0,
+    ),
+    (
+      4,
+      '마이페이지',
+      '자기소개는 여기서 관리해요',
+      '관심 분야와 내가 잘하는 일을 적어 보세요.\n자기소개서는 나중에도 수정할 수 있어요.',
+      489.0,
+      47.0,
+      15.0,
+      554.0,
+    ),
   ];
 
   int _step = 0;
@@ -78,7 +160,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String? _projectSignature;
 
   bool get _isServerOnboarding =>
-      !widget.isReplay && widget.appState?.me?.needsFirstLoginOnboarding == true;
+      !widget.isReplay &&
+      widget.appState?.me?.needsFirstLoginOnboarding == true;
 
   String? get _storageUserId =>
       widget.isReplay ? null : widget.appState?.me?.userId;
@@ -139,7 +222,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _completing = false);
-      showAppSnackBar(context, '튜토리얼 완료를 저장하지 못했어요. 다시 시도해 주세요.', isError: true);
+      showAppSnackBar(
+        context,
+        '튜토리얼 완료를 저장하지 못했어요. 다시 시도해 주세요.',
+        isError: true,
+      );
     }
   }
 
@@ -148,9 +235,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (app?.isAuthenticated == true) {
       final saved = await Navigator.push<bool>(
         context,
-        MaterialPageRoute(
-          builder: (_) => IntroductionScreen(appState: app),
-        ),
+        MaterialPageRoute(builder: (_) => IntroductionScreen(appState: app)),
       );
       if (!mounted) return;
       if (saved == true) {
@@ -249,7 +334,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     if (_step == _steps.length) return _invitation();
     if (_step > _steps.length) return _projectExperienceStep();
-    final (tab, label, title, description) = _steps[_step];
+    final (tab, label, title, description, spotY, spotH, spotRight, tipY) =
+        _steps[_step];
     final isLastStep = _step == _steps.length - 1;
     final padding = MediaQuery.paddingOf(context);
     final topInset = padding.top;
@@ -262,23 +348,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           final compact = constraints.maxHeight < 680;
           final tallCanvas = constraints.maxHeight >= 800;
           final isRowSpotlight = _step == 6 || _step == 7;
-          final targetTop =
-              topInset +
-              switch (_step) {
-                4 when tallCanvas => 204.0,
-                6 || 7 when tallCanvas => 356.0,
-                _ => compact ? 56.0 : 87.0,
-              };
-          final targetHeight = _step == 0
+          // Figma frames are 874pt tall with a 62pt status bar; on that
+          // canvas the spotlight and tooltip use the frame coordinates.
+          final targetTop = tallCanvas
+              ? topInset + spotY - 62
+              : topInset + (compact ? 56.0 : 87.0);
+          final targetHeight = tallCanvas
+              ? spotH
+              : _step == 0
               ? (compact ? 166.0 : 176.0)
               : isRowSpotlight
               ? 58.0
-              : _step == 4 && tallCanvas
-              ? 114.0
               : (compact ? 136.0 : 154.0);
+          final tipTop = topInset + tipY - 62;
+          final tipAbove = tallCanvas && tipTop < targetTop;
           final barHorizontalInset = 12.0;
-          final slotWidth =
-              (constraints.maxWidth - barHorizontalInset * 2) / 5;
+          final slotWidth = (constraints.maxWidth - barHorizontalInset * 2) / 5;
           final tabBarBottom =
               bottomInset + IosChromeMetrics.glassTabBarBottomGap;
 
@@ -327,7 +412,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               if (!isLastStep)
                 Positioned(
                   top: topInset + 7,
-                  right: 28,
+                  right: 30,
                   child: SizedBox(
                     width: 88,
                     height: 36,
@@ -354,50 +439,57 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Positioned(
                 top: targetTop,
                 left: 15,
-                right: 15,
+                right: tallCanvas ? spotRight : 15,
                 height: targetHeight,
                 child: Container(
                   padding: const EdgeInsets.all(6),
+                  clipBehavior: Clip.antiAlias,
+                  // 강조 · … (96:864): white, 2pt #3159D9 border, r20.
                   decoration: BoxDecoration(
                     color: AppColors.surface,
-                    border: Border.all(color: AppColors.border, width: 2),
-                    borderRadius: BorderRadius.circular(
-                      isRowSpotlight ? AppRadii.control : AppRadii.card,
+                    border: Border.all(
+                      color: AppColors.onboardingAccent,
+                      width: 2,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  // Short canvases clip the copied Figma block instead of
+                  // throwing a layout overflow.
+                  child: ExcludeSemantics(
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minHeight: 0,
+                      maxHeight: double.infinity,
+                      child: _target(compact: compact),
                     ),
                   ),
-                  child: ExcludeSemantics(child: _target(compact: compact)),
                 ),
               ),
 
               // 5. White pointer diamond + floating tooltip card
               Positioned(
-                top: targetTop + targetHeight + 2,
+                top: tallCanvas
+                    ? (tipAbove ? tipTop : tipTop - 14)
+                    : targetTop + targetHeight + 2,
                 left: 24,
                 right: 24,
-                bottom: tabBarBottom + IosChromeMetrics.glassTabBarHeight + 8,
+                bottom: tallCanvas
+                    ? null
+                    : tabBarBottom + IosChromeMetrics.glassTabBarHeight + 8,
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Transform.translate(
-                          offset: const Offset(0, 6),
-                          child: Transform.rotate(
-                            angle: math.pi / 4,
-                            child: const ColoredBox(
-                              color: AppColors.surface,
-                              child: SizedBox.square(dimension: 12),
-                            ),
-                          ),
-                        ),
+                        if (!tipAbove) _tooltipPointer(6),
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(18),
+                          // 짧은 기능 설명 (96:871): white, r24, no shadow.
                           decoration: BoxDecoration(
                             color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(AppRadii.card),
-                            boxShadow: AppShadows.card,
+                            borderRadius: BorderRadius.circular(24),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -427,20 +519,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 style: const TextStyle(
                                   fontSize: 13,
                                   height: 20 / 13,
-                                  color: Color(0xFF666B75),
+                                  color: AppColors.p1TextSub,
                                 ),
                               ),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 8),
                               Row(
                                 children: [
                                   if (_step > 0) ...[
+                                    // 이전 단계 (96:911): 68×38, #F1F1F5, r19.
                                     TextButton(
                                       style: TextButton.styleFrom(
-                                        foregroundColor:
-                                            AppColors.textSecondary,
-                                        minimumSize: const Size(52, 38),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
+                                        backgroundColor: _prevButtonBg,
+                                        foregroundColor: AppColors.p1Text,
+                                        minimumSize: const Size(68, 38),
+                                        fixedSize: const Size(68, 38),
+                                        padding: EdgeInsets.zero,
+                                        shape: const StadiumBorder(),
+                                        textStyle: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w400,
+                                          height: 20 / 13,
                                         ),
                                       ),
                                       onPressed: () => _setStep(_step - 1),
@@ -449,20 +547,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     const SizedBox(width: 8),
                                   ],
                                   Expanded(
+                                    // 다음 단계 (96:913): h38, #6C4DC4, r19.
                                     child: FilledButton(
                                       style: FilledButton.styleFrom(
-                                        backgroundColor: AppColors.primary,
+                                        backgroundColor: AppColors.p1Purple,
                                         foregroundColor: Colors.white,
                                         minimumSize: const Size(0, 38),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 9,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            AppRadii.button,
-                                          ),
-                                        ),
+                                        fixedSize: const Size.fromHeight(38),
+                                        padding: EdgeInsets.zero,
+                                        shape: const StadiumBorder(),
                                         textStyle: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
@@ -478,6 +571,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             ],
                           ),
                         ),
+                        if (tipAbove) _tooltipPointer(-6),
                       ],
                     ),
                   ),
@@ -486,16 +580,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
               // 6. Highlighted active tab pill above scrim ("현재 탭 · ...")
               Positioned(
-                bottom: tabBarBottom + 6,
+                bottom: tabBarBottom + 5,
                 left: barHorizontalInset + slotWidth * tab,
                 width: slotWidth,
-                height: 54,
+                height: 52,
                 child: ExcludeSemantics(
+                  // 현재 탭 · 홈 (132:337): white, r26, p4, gap 4.
                   child: Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(AppRadii.control),
+                      borderRadius: BorderRadius.circular(26),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -509,7 +604,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             BlendMode.srcIn,
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 4),
                         Flexible(
                           child: Text(
                             _tabItems[tab].$1,
@@ -519,7 +614,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               fontSize: 10,
                               height: 15 / 10,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
+                              color: AppColors.p1Text,
                             ),
                           ),
                         ),
@@ -534,6 +629,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
   }
+
+  // 이전 단계 button fill (96:911); not an AppColors token.
+  static const _prevButtonBg = Color(0xFFF1F1F5);
+
+  // 강조 위치를 가리키는 말풍선 (96:878): 12pt white square rotated 45°.
+  Widget _tooltipPointer(double dy) => Transform.translate(
+    offset: Offset(0, dy),
+    child: Transform.rotate(
+      angle: math.pi / 4,
+      child: const ColoredBox(
+        color: AppColors.surface,
+        child: SizedBox.square(dimension: 12),
+      ),
+    ),
+  );
 
   Widget _previewHeader() {
     if (_step == 2 || _step == 3) {
@@ -554,10 +664,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       trailing: _step == 0
           ? const Text(
               '알림  2',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             )
           : (_step == 6 || _step == 7)
           ? SvgPicture.asset(
@@ -569,61 +676,50 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
+  // T-S 자기소개 작성 안내 (45:1455).
   Widget _invitation() {
     final score = widget.appState?.me?.personalScore;
     return AuthStepLayout(
       label: '',
       title: '자기소개 작성 안내',
       onBack: () => _setStep(_steps.length - 1),
-      bodyGap: 16,
-      action: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FilledButton(
-            key: const Key('onboarding-write-bio-button'),
-            onPressed: _completing ? null : _writeIntroduction,
-            child: const Text('지금 작성하기'),
-          ),
-          if (_isServerOnboarding) ...[
-            const SizedBox(height: 10),
-            OutlinedButton(
-              key: const Key('onboarding-skip-to-projects-button'),
-              onPressed: _completing ? null : () => _setStep(_steps.length + 1),
-              child: const Text('프로젝트 경험 먼저 등록하기'),
-            ),
-          ],
-          const SizedBox(height: 10),
-          OutlinedButton(
-            key: const Key('onboarding-skip-home-button'),
-            onPressed: _completing ? null : _finish,
-            child: const Text('나중에 작성하고 홈으로'),
-          ),
-        ],
+      bodyGap: 12,
+      action: FilledButton(
+        key: const Key('onboarding-skip-home-button'),
+        style: p1PrimaryButtonStyle,
+        onPressed: _completing ? null : _finish,
+        child: const Text('나중에 작성하고 홈으로'),
       ),
       children: [
-        FigmaCard(
-          padding: const EdgeInsets.all(18),
+        // 자기소개 미작성 안내 (45:2077)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.p1Fill,
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                '자기소개 작성으로 가입 경험치를 받아 보세요',
+                '작성을 안할 시 매칭에 제한돼요',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  height: 1.45,
-                  color: AppColors.textPrimary,
+                  height: 1.55,
+                  color: AppColors.p1Text,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               const Text(
-                '처음 작성하는 자기소개가 500자 이상이면 가입 가점 +5점을 받을 수 있어요.\n지금 작성하지 않아도 매칭은 진행할 수 있고, 이후 포트폴리오 갱신으로 만회할 수 있어요.',
+                '자기소개는 마이페이지에서 나중에 작성할 수 있어요.',
                 style: TextStyle(
                   fontSize: 13,
-                  height: 1.5,
-                  color: AppColors.textSecondary,
+                  height: 1.55,
+                  color: AppColors.p1Text,
                 ),
               ),
+              // App-only: current score from the server profile.
               if (score != null) ...[
                 const SizedBox(height: 12),
                 Container(
@@ -632,15 +728,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.lavenderTag,
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                    color: AppColors.p1ModePillBg,
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     '현재 경험치 ${score.toStringAsFixed(0)} / 100',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.accent,
+                      color: AppColors.p1Purple,
                     ),
                   ),
                 ),
@@ -648,6 +744,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 14),
+        // 지금 작성하기 (45:2080)
+        OutlinedButton(
+          key: const Key('onboarding-write-bio-button'),
+          style: p1OutlinedButtonStyle,
+          onPressed: _completing ? null : _writeIntroduction,
+          child: const Text('지금 작성하기'),
+        ),
+        // App-only: first-login flow can register projects first.
+        if (_isServerOnboarding) ...[
+          const SizedBox(height: 14),
+          OutlinedButton(
+            key: const Key('onboarding-skip-to-projects-button'),
+            style: p1OutlinedButtonStyle,
+            onPressed: _completing ? null : () => _setStep(_steps.length + 1),
+            child: const Text('프로젝트 경험 먼저 등록하기'),
+          ),
+        ],
       ],
     );
   }
@@ -656,7 +770,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final me = widget.appState?.me;
     final breakdown = me?.scoreBreakdown;
     final currentScore = me?.personalScore ?? 45.0;
-    final onbProjectBonus = breakdown?.onboardingProjectBonus ??
+    final onbProjectBonus =
+        breakdown?.onboardingProjectBonus ??
         math.min(10.0, _addedProjects.length * 2.0);
     return AuthStepLayout(
       label: '가입 선택 단계',
@@ -665,10 +780,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       bodyGap: 20,
       action: FilledButton(
         key: const Key('onboarding-complete-button'),
+        style: p1PrimaryButtonStyle,
         onPressed: _completing || _savingProject ? null : _finish,
-        child: Text(
-          _addedProjects.isEmpty ? '건너뛰고 홈으로' : '완료하고 홈으로',
-        ),
+        child: Text(_addedProjects.isEmpty ? '건너뛰고 홈으로' : '완료하고 홈으로'),
       ),
       children: [
         FigmaCard(
@@ -738,7 +852,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: 10),
         OutlinedButton(
           key: const Key('onboarding-project-add-button'),
-          onPressed: _savingProject || _completing ? null : _addProjectExperience,
+          style: p1OutlinedButtonStyle,
+          onPressed: _savingProject || _completing
+              ? null
+              : _addProjectExperience,
           child: Text(_savingProject ? '등록 중…' : '경험 추가하기 (+2점)'),
         ),
         if (_addedProjects.isNotEmpty) ...[
@@ -770,152 +887,387 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
+  // Spotlight contents, copied from each "강조 · …" node of section 03.
   Widget _target({bool compact = false}) {
-    if (_step == 0) {
-      return Container(
-        padding: EdgeInsets.fromLTRB(18, compact ? 10 : 14, 18, compact ? 10 : 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: const LinearGradient(
-            begin: Alignment(-0.85, -0.75),
-            end: Alignment(0.85, 0.85),
-            colors: [Color(0xFF625898), Color(0xFF8074B8)],
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '${widget.displayName ?? widget.appState?.me?.name ?? '모으는사람'}님, 반가워요',
-              style: const TextStyle(
-                fontSize: 12,
-                height: 18 / 12,
-                color: Color(0xFFF4F1FF),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '첫 프로젝트를 함께할\n팀원을 만나보세요',
-              style: TextStyle(
-                fontSize: compact ? 20 : 22,
-                fontWeight: FontWeight.w700,
-                height: 1.35,
-                color: Colors.white,
-              ),
-            ),
-            const Spacer(),
-            const _PreviewButton(label: '매칭 시작하기'),
-          ],
-        ),
-      );
-    }
+    const sub12 = TextStyle(
+      fontSize: 12,
+      height: 18 / 12,
+      color: AppColors.p1TextSub,
+    );
+    const bold15 = TextStyle(
+      fontSize: 15,
+      height: 23 / 15,
+      fontWeight: FontWeight.w700,
+      color: AppColors.p1Text,
+    );
+    BoxDecoration outlined() => BoxDecoration(
+      border: Border.all(color: AppColors.p1CardBorder),
+      borderRadius: BorderRadius.circular(20),
+    );
 
-    if (_step == 6 || _step == 7) {
-      final isCert = _step == 6;
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          children: [
-            FigmaIconTile(
-              assetPath: isCert
-                  ? 'assets/icons/tile_award.svg'
-                  : 'assets/icons/tile_doc_blue.svg',
-              backgroundColor: isCert
-                  ? AppColors.tileAmberBg
-                  : AppColors.tileBlueBg,
-              size: 30,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                isCert ? '자격증' : '자기소개서・활동 이력',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 20 / 13,
-                  color: AppColors.textPrimary,
+    switch (_step) {
+      // 나에게 맞는 팀 찾기 (96:865)
+      case 0:
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: _heroBg,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${widget.displayName ?? widget.appState?.me?.name ?? '모으는사람'}님, 반가워요',
+                style: sub12,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '첫 프로젝트를 함께할\n팀원을 만나보세요',
+                maxLines: 2,
+                style: TextStyle(
+                  fontSize: compact ? 20 : 23,
+                  height: 35 / 23,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.p1Text,
                 ),
               ),
+              const SizedBox(height: 6),
+              const _PreviewButton(label: '매칭 시작하기 '),
+            ],
+          ),
+        );
+      // 프로토타입 조건 / 프로젝트 키워드 검색 (349:683) + 지역 선택 (150:327)
+      case 1:
+        const ink14 = TextStyle(
+          fontSize: 14,
+          height: 1.5,
+          fontWeight: FontWeight.w700,
+          color: AppColors.p1Ink,
+        );
+        Widget chip(String label) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: _keywordChipBg,
+            border: Border.all(color: AppColors.p1Ink),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            '$label  ✕',
+            style: const TextStyle(
+              fontSize: 12,
+              height: 1.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.p1Ink,
             ),
-            const SizedBox(width: 8),
-            const Text(
-              '→',
+          ),
+        );
+        return SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('프로젝트 키워드', style: ink14),
+              const SizedBox(height: 8),
+              const Text(
+                '어떤 프로젝트를 할지 키워드로 골라 주세요.',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.5,
+                  color: AppColors.p1Gray,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: _fieldBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    SvgPicture.asset(
+                      'assets/icons/search_icon.svg',
+                      width: 18,
+                      height: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        '키워드 검색 (예: 전시 기획, 임상 연구, 앱)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: AppColors.p1Placeholder,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [chip('모바일 앱'), chip('UX/UI'), chip('사회 문제 해결')],
+              ),
+              const SizedBox(height: 8),
+              const Row(
+                children: [
+                  Text(
+                    '분야별 전체 키워드 보기 ▾',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.p1Ink,
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Text(
+                    '직접 입력 +',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.p1Gray,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              const Text('지역', style: ink14),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: _fieldBg,
+                  border: Border.all(color: AppColors.p1FieldBorder),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        '지역 무관',
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.p1Ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SvgPicture.asset(
+                      'assets/icons/dropdown_chevron.svg',
+                      width: 16,
+                      height: 16,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      // 팀원 프로필 (123:377)
+      case 2:
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: outlined(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(child: Text('캠퍼스메이커', style: bold15)),
+                  const SizedBox(width: 4),
+                  const Text('프로필', style: sub12),
+                  const SizedBox(width: 4),
+                  SvgPicture.asset(
+                    'assets/icons/chevron_right_muted.svg',
+                    width: 6,
+                    height: 11,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text('한양대학교 · 3학년 · 개발', style: sub12),
+              const SizedBox(height: 6),
+              const Text('웹 서비스 프로젝트 2회 참여', style: sub12),
+            ],
+          ),
+        );
+      // 매칭 결정 (123:342)
+      case 3:
+        Widget decision(String label, {required bool primary}) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: primary ? AppColors.p1Purple : AppColors.surface,
+              border: Border.all(
+                color: primary ? AppColors.p1Purple : AppColors.p1CardBorder,
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,
                 height: 21 / 14,
-                color: AppColors.accent,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final (title, body, action) = switch (_step) {
-      1 => (
-        '팀원 조건',
-        '프로젝트 키워드 · 어떤 프로젝트를 할지 키워드로 골라 주세요.',
-        '모바일 앱 · UX/UI · 사회 문제 해결',
-      ),
-      2 => ('캠퍼스메이커', '한양대학교 · 3학년 · UI/UX 디자이너\n추천 이유 · 우리 팀에 없는 UI 디자인', '프로필 →'),
-      3 => ('참여 의사 확인', '서로의 프로필을 확인해 주세요.\n수락은 24시간 이내에 가능해요.', '함께하기'),
-      4 => ('앱 서비스 기획자 한 분 구해요', '캠퍼스 생활 앱을 같이 만들고 있어요.', '한양대 · 10분 전 · 댓글 3'),
-      5 => ('대학생 서비스 아이디어 공모전', '2026년 11월 22일 · D-7', '내 캘린더에 추가 +'),
-      6 => ('나의 기록과 관리', '자격증 · 활동 이력', '자격증 등록 →'),
-      _ => ('자기소개서 분석', '강점 역할: 서비스 기획 · 사용자 조사', '자기소개 작성하기 →'),
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          Text(
-            body,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: authHelperStyle,
-          ),
-          if (_step == 3)
-            _PreviewButton(label: action)
-          else if (_step == 1)
-            const Wrap(
-              spacing: 6,
-              children: [
-                FigmaTagPill(label: '모바일 앱'),
-                FigmaTagPill(label: 'UX/UI'),
-                FigmaTagPill(label: '사회 문제 해결'),
-              ],
-            )
-          else
-            Text(
-              action,
-              style: const TextStyle(
-                fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppColors.accent,
+                color: primary ? Colors.white : AppColors.p1Text,
               ),
             ),
-        ],
-      ),
-    );
+          ),
+        );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            decision('거절', primary: false),
+            const SizedBox(width: 8),
+            decision('함께하기', primary: true),
+          ],
+        );
+      // 앱 서비스 기획자 한 분 구해요 (123:338)
+      case 4:
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: outlined(),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('앱 서비스 기획자 한 분 구해요', style: bold15),
+              SizedBox(height: 6),
+              Text('캠퍼스 생활 앱을 같이 만들고 있어요.', style: sub12),
+              SizedBox(height: 6),
+              Text(
+                '한양대 · 10분 전 · 댓글 3',
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 17 / 11,
+                  color: AppColors.p1TextSub,
+                ),
+              ),
+            ],
+          ),
+        );
+      // 조건별 공모전 필터 (123:409)
+      case 5:
+        Widget tab(String label, {bool selected = false}) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.p1ModePillBg : AppColors.p1Fill,
+            border: selected ? Border.all(color: AppColors.p1Purple) : null,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              height: 17 / 11,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+              color: selected ? _selectedTabText : AppColors.p1TextSub,
+            ),
+          ),
+        );
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: outlined(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('조건별 공모전', style: bold15),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const NeverScrollableScrollPhysics(),
+                child: Row(
+                  children: [
+                    tab('공모분야', selected: true),
+                    for (final label in const [
+                      '시상규모',
+                      '수상혜택',
+                      '응모대상',
+                      '주최기관',
+                    ]) ...[const SizedBox(width: 6), tab(label)],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final tag in const [
+                    '기획/아이디어',
+                    '광고/마케팅',
+                    '사진/영상/UCC',
+                    '디자인/순수미술/공연',
+                    '네이밍/슬로건',
+                    '캐릭터/만화/게임',
+                  ])
+                    FigmaTagPill(label: tag),
+                ],
+              ),
+            ],
+          ),
+        );
+      // 자격증 (130:414) / 자기소개서・활동 이력 (96:973)
+      default:
+        final isCert = _step == 6;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1),
+          child: Row(
+            children: [
+              FigmaIconTile(
+                assetPath: isCert
+                    ? 'assets/icons/tile_award.svg'
+                    : 'assets/icons/tile_doc_blue.svg',
+                backgroundColor: isCert
+                    ? AppColors.tileAmberBg
+                    : AppColors.tileBlueBg,
+                size: 30,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isCert ? '자격증' : '자기소개서・활동 이력',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 20 / 13,
+                    color: AppColors.p1Text,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SvgPicture.asset(
+                'assets/icons/disclosure_chevron.svg',
+                width: 7,
+                height: 12,
+              ),
+            ],
+          ),
+        );
+    }
   }
+
+  // Colors used by the spotlight contents that have no AppColors token.
+  static const _heroBg = Color(0xFFF2EEFF); // 96:865
+  static const _keywordChipBg = Color(0xFFEAEAEA); // 349:692
+  static const _fieldBg = Color(0xFFF4F4F4); // 349:686
+  static const _selectedTabText = Color(0xFF5A3EAE); // 123:413
 
   List<Widget> _previewBody() {
     if (_step == 0) {
@@ -1096,16 +1448,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         const SizedBox(height: 14),
         for (final (title, body, meta) in const [
-          (
-            '앱 서비스 기획자 한 분 구해요',
-            '캠퍼스 생활 앱을 같이 만들고 있어요.',
-            '한양대 · 10분 전 · 댓글 3',
-          ),
-          (
-            '공모전 함께 나갈 디자이너 모집',
-            '기획 1명, 개발 1명이 함께하고 있어요.',
-            '서울 · 32분 전 · 댓글 1',
-          ),
+          ('앱 서비스 기획자 한 분 구해요', '캠퍼스 생활 앱을 같이 만들고 있어요.', '한양대 · 10분 전 · 댓글 3'),
+          ('공모전 함께 나갈 디자이너 모집', '기획 1명, 개발 1명이 함께하고 있어요.', '서울 · 32분 전 · 댓글 1'),
           (
             '이번 학기 사이드 프로젝트 하실 분',
             '작은 프로젝트부터 완성해 보고 싶어요.',
@@ -1365,11 +1709,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
 
     final rows = switch (_step) {
-      1 => [
-        ('지역', '지역 무관'),
-        ('대학 범위', '같은 대학만'),
-        ('학년', '무관'),
-      ],
+      1 => [('지역', '지역 무관'), ('대학 범위', '같은 대학만'), ('학년', '무관')],
       2 || 3 => [
         ('캠퍼스메이커', '안녕하세요! 이번 프로젝트에서 어떤 역할을 맡고 싶으신가요?'),
         ('오후 2:12 · 읽음', '서비스 기획과 사용자 조사를 함께하고 싶어요!'),
@@ -1453,19 +1793,21 @@ class _PreviewButton extends StatelessWidget {
 
   final String label;
 
+  // 매칭 시작하기 버튼 (123:337): #6C4DC4, r8, h38, 13 bold white.
   @override
   Widget build(BuildContext context) => Container(
     height: 38,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: AppColors.primary,
-      borderRadius: BorderRadius.circular(AppRadii.button),
+      color: AppColors.p1Purple,
+      borderRadius: BorderRadius.circular(8),
     ),
     child: Text(
       label,
       style: const TextStyle(
-        color: Color(0xFFF4F1FF),
+        color: Colors.white,
         fontSize: 13,
+        height: 20 / 13,
         fontWeight: FontWeight.w700,
       ),
     ),
@@ -1496,9 +1838,7 @@ class _IntroductionScreenState extends State<IntroductionScreen> {
     setState(() => _saving = true);
     try {
       if (widget.appState?.isAuthenticated == true) {
-        await widget.appState!.updateProfile({
-          'bio': _bio.text.trim(),
-        });
+        await widget.appState!.updateProfile({'bio': _bio.text.trim()});
       }
       if (mounted) Navigator.pop(context, true);
     } catch (_) {

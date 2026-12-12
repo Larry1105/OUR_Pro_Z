@@ -122,7 +122,29 @@ class Profile(Output):
     signup_source: Literal["LEGACY", "SIGNUP"] = "LEGACY"
     onboarding_status: Literal["PENDING", "COMPLETED"] = "COMPLETED"
     onboarding_bio_checked: bool = False
+    portfolio_links: list[str] = Field(default_factory=list)
     score_breakdown: ScoreBreakdown | None = None
+
+
+class PortfolioLinksInput(Input):
+    links: Annotated[list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]], Field(max_length=10)]
+
+    @field_validator("links")
+    @classmethod
+    def valid_urls(cls, values: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for url in values:
+            if not (url.startswith("http://") or url.startswith("https://")):
+                raise ValueError("portfolio links must start with http:// or https://")
+            if url not in seen:
+                seen.add(url)
+                cleaned.append(url)
+        return cleaned
+
+
+class PortfolioLinksView(Output):
+    links: list[str] = Field(default_factory=list)
 
 
 class SignupConsentItem(Input):
@@ -415,7 +437,112 @@ class TeamView(Output):
     proposal_id: UUID
     keywords: list[str]
     confirmed_at: datetime
+    status: str = "ACTIVE"
+    capacity: int = 4
+    vacant_roles: list[str] = Field(default_factory=list)
+    rematch_status: str = "NONE"
+    completed_at: datetime | None = None
+    evaluation_deadline: datetime | None = None
+    disbanded_at: datetime | None = None
     members: list[TeamParticipant]
+
+
+class DeliverableView(Output):
+    deliverable_id: UUID
+    team_id: UUID
+    submitted_by: UUID
+    submitted_by_name: str
+    title: str
+    description: str | None = None
+    file_name: str | None = None
+    file_mime: str | None = None
+    file_size: int = 0
+    submitted_at: datetime
+
+
+class EvaluationMemberStatus(Output):
+    user_id: UUID
+    name: str
+    submitted: bool
+
+
+class EvaluationStatusView(Output):
+    team_id: UUID
+    status: str
+    deadline: datetime | None = None
+    days_remaining: int | None = None
+    is_closed: bool = False
+    members: list[EvaluationMemberStatus]
+
+
+class JoinApplicantView(Output):
+    user_id: UUID
+    name: str
+    primary_role: str | None = None
+    school: str | None = None
+    grade: int | None = None
+    department: str | None = None
+    peer_rating: float | None = None
+
+
+class JoinApprovalView(Output):
+    user_id: UUID
+    name: str
+    status: str
+    responded_at: datetime | None = None
+
+
+class TeamJoinRequestView(Output):
+    request_id: UUID
+    team_id: UUID
+    applicant: JoinApplicantView
+    approvals: list[JoinApprovalView]
+    status: str
+    created_at: datetime
+    decided_at: datetime | None = None
+
+
+class TeamInviteView(Output):
+    invite_id: UUID
+    team_id: UUID
+    team_keywords: list[str]
+    inviter_user_id: UUID
+    inviter_name: str
+    member_count: int
+    capacity: int
+    vacant_roles: list[str] = Field(default_factory=list)
+    status: str
+    created_at: datetime
+    responded_at: datetime | None = None
+
+
+class TeamInviteResponseView(Output):
+    invite_id: UUID
+    status: str
+    join_request_id: UUID | None = None
+
+
+class TeamRecruitmentInput(Input):
+    method: Literal["REMATCH", "POST", "INVITE_CODE"]
+    roles: Annotated[list[TagText], Field(max_length=10)] = Field(default_factory=list)
+
+
+class TeamRecruitmentView(Output):
+    recruitment_id: UUID
+    team_id: UUID
+    method: str
+    roles: list[str] = Field(default_factory=list)
+    status: str
+    created_at: datetime
+
+
+class TeamDisbandInput(Input):
+    reason: Annotated[str, Field(max_length=500)] | None = None
+
+
+class TeamLeaveView(Output):
+    team_id: UUID
+    left_at: datetime
 
 
 class TeamRatingInput(Input):

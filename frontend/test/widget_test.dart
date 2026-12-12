@@ -48,7 +48,7 @@ void main() {
 
     await tester.pumpWidget(ProZApp(appState: appState, demoState: demoState));
     expect(find.text('ProZ'), findsOneWidget);
-    expect(find.text('함께할 팀원 찾기'), findsOneWidget);
+    expect(find.text('함께할 팀원을 찾아보세요'), findsOneWidget);
     expect(find.text('회원가입'), findsOneWidget);
 
     final startLogin = find.byKey(const Key('start-login-button'));
@@ -142,8 +142,8 @@ void main() {
       expect(find.text('경영학과'), findsOneWidget);
       expect(find.text('컴퓨터공학과'), findsOneWidget);
 
-      // Switch university via 학교 변경 →
-      await tester.tap(find.text('학교 변경 →'));
+      // Switch university via 학교 변경
+      await tester.tap(find.text('학교 변경'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('가야대학교(김해)'));
       await tester.pumpAndSettle();
@@ -253,7 +253,7 @@ void main() {
         ),
       );
 
-      expect(find.text('모집 글'), findsOneWidget);
+      expect(find.text('팀원 모집 게시판'), findsOneWidget);
       expect(find.text('앱 서비스 기획자 한 분 구해요'), findsOneWidget);
       expect(find.text('지역'), findsOneWidget);
       expect(find.text('캠퍼스'), findsOneWidget);
@@ -478,7 +478,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('팀원 조건'), findsOneWidget);
+      expect(find.text('어떤 팀원과 함께할까요?'), findsOneWidget);
       await tester.tap(find.byKey(const Key('matching-create-draft-button')));
       await tester.pumpAndSettle();
 
@@ -511,7 +511,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('나의 경험치 20 / 100'), findsOneWidget);
+      expect(find.text('나의 경험치  20 / 100'), findsOneWidget);
       expect(find.text('자기소개서 분석'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('mypage-edit-profile-tile')));
@@ -519,15 +519,17 @@ void main() {
       final graduatedOption = find.text('○   졸업');
       await tester.scrollUntilVisible(
         graduatedOption,
-        240,
+        120,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(graduatedOption);
+      await tester.pumpAndSettle();
       await tester.tap(graduatedOption);
       await tester.pumpAndSettle();
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
 
-      expect(find.text('나의 경험치 27 / 100'), findsOneWidget);
+      expect(find.text('나의 경험치  27 / 100'), findsOneWidget);
 
       // Verify Settings (16-S) opens and uses PRO Z branding
       await tester.pumpWidget(
@@ -700,7 +702,7 @@ void main() {
       expect(find.text('회의 시간 확인'), findsOneWidget);
 
       // Open 19-M Team Chat Menu -> 19-A Member Profile -> 19-B Report
-      await tester.tap(find.byIcon(Icons.menu));
+      await tester.tap(find.text('≡'));
       await tester.pumpAndSettle();
       expect(find.text('팀 채팅 메뉴'), findsOneWidget);
       expect(find.text('TEAM-2026'), findsOneWidget);
@@ -717,19 +719,18 @@ void main() {
       await tester.tap(find.byKey(const Key('team-report-button')));
       await tester.pumpAndSettle();
 
-      final description = _field('신고 내용을 입력해 주세요.');
+      final description = _field('신고 상세 내용을 입력해 주세요.');
       await tester.scrollUntilVisible(
         description,
         150,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(description);
+      await tester.pumpAndSettle();
       await tester.enterText(description, '새 신고 내용');
       final submit = find.byKey(const Key('report-submit-button'));
-      await tester.scrollUntilVisible(
-        submit,
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(reported, isTrue);
@@ -833,13 +834,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Step 5: Grade
-      await tester.tap(find.text('3학년'));
+      await tester.tap(find.text('○   3학년'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('signup-next-button')));
       await tester.pumpAndSettle();
 
       // Step 6: Academic status (졸업 예정)
-      await tester.tap(find.text('졸업 예정'));
+      await tester.tap(find.text('○   졸업 예정'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('signup-next-button')));
       await tester.pumpAndSettle();
@@ -847,7 +848,7 @@ void main() {
       // Step 7: Role (use role search to filter and auto-expand category)
       await tester.enterText(find.byType(TextField), '백엔드');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('백엔드 개발자'));
+      await tester.tap(find.text('○   백엔드 개발자'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('signup-next-button')));
       await tester.pumpAndSettle();
@@ -868,7 +869,7 @@ void main() {
 
       expect(attempts, 1);
       expect(find.byKey(const Key('signup-nickname-field')), findsOneWidget);
-      expect(find.textContaining('이미 사용 중인 닉네임'), findsOneWidget);
+      expect(find.text('✕ 사용할 수 없는 닉네임이에요'), findsOneWidget);
 
       // Change nickname and re-submit -> 202 email confirmation screen!
       await tester.enterText(
@@ -1034,6 +1035,12 @@ void main() {
       expect(find.text('2 / 10'), findsOneWidget);
       expect(find.text('0 / 18'), findsOneWidget);
       expect(find.text('포트폴리오 갱신'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('자격증 등록'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('0 / 10'), findsNWidgets(2));
     },
   );
@@ -1217,7 +1224,7 @@ void main() {
       await tester.tap(find.byKey(const Key('bio-analysis-reanalyze-button')));
       await tester.pumpAndSettle();
       expect(reanalyzeCalls, 1);
-      expect(find.text('서비스 기획'), findsOneWidget);
+      expect(find.text('서비스 기획  ×'), findsOneWidget);
       expect(find.text('#모바일 앱'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('bio-analysis-save-button')));
@@ -1285,20 +1292,20 @@ void main() {
       await tester.pump();
       expect(appState.activeRequest?.failureReason, 'no_candidates');
       expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
-      expect(find.text('추천할 팀원을 아직 찾지 못했어요'), findsNothing);
+      expect(find.text('추천할 팀원을\n아직 찾지 못했어요'), findsNothing);
 
       // At 4m 59s elapsed, waiting screen is still displayed.
       now = now.add(const Duration(minutes: 4, seconds: 57));
       await tester.pump(const Duration(minutes: 4, seconds: 57));
       await tester.pump();
       expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
-      expect(find.text('추천할 팀원을 아직 찾지 못했어요'), findsNothing);
+      expect(find.text('추천할 팀원을\n아직 찾지 못했어요'), findsNothing);
 
       // Once 5 minutes have elapsed, transitions to the no-candidates view.
       now = now.add(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      expect(find.text('추천할 팀원을 아직 찾지 못했어요'), findsOneWidget);
+      expect(find.text('추천할 팀원을\n아직 찾지 못했어요'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -1348,7 +1355,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('추천할 팀원을 아직 찾지 못했어요'), findsOneWidget);
+      expect(find.text('추천할 팀원을\n아직 찾지 못했어요'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -1435,9 +1442,9 @@ void main() {
       // Cancel active request -> form restores the exact submitted keywords
       await tester.tap(find.text('대기 취소'));
       await tester.pumpAndSettle();
-      expect(find.text('팀원 조건'), findsOneWidget);
-      expect(find.text('기획'), findsOneWidget);
-      expect(find.text('아이디어'), findsOneWidget);
+      expect(find.text('어떤 팀원과 함께할까요?'), findsOneWidget);
+      expect(find.text('기획  ✕'), findsOneWidget);
+      expect(find.text('아이디어  ✕'), findsOneWidget);
 
       // Re-submit immediately with the exact same conditions
       await tester.tap(find.byKey(const Key('matching-create-draft-button')));
@@ -1524,5 +1531,8 @@ Future<AppState> _signedIn(
 }
 
 Finder _field(String label) => find.byWidgetPredicate(
-  (widget) => widget is TextField && widget.decoration?.labelText == label,
+  (widget) =>
+      widget is TextField &&
+      (widget.decoration?.labelText == label ||
+          widget.decoration?.hintText == label),
 );

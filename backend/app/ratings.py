@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.auth import CurrentUser
-from app.db import DB
+from app.db import DB, now
 from app.models import Team, TeamMember, TeamRating
 from app.schemas import TeamRatingInput, TeamRatingView
 from app.scoring import recalculate_user_scores
@@ -39,6 +39,9 @@ def ratings(team_id: UUID, db: DB, user: CurrentUser):
 )
 def add_rating(team_id: UUID, body: TeamRatingInput, db: DB, user: CurrentUser):
     require_team_member(db, team_id, user.user_id)
+    team = db.get(Team, team_id)
+    if team is not None and team.evaluation_deadline is not None and now() > team.evaluation_deadline:
+        raise HTTPException(409, "evaluation_deadline_passed")
     if body.ratee_user_id == user.user_id:
         raise HTTPException(422, "self_rating_forbidden")
     if db.get(TeamMember, (team_id, body.ratee_user_id)) is None:

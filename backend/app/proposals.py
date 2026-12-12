@@ -60,7 +60,12 @@ def finish_proposal(db, proposal, parties, status, timestamp):
     team = None
     if status == "CONFIRMED":
         keywords = set.intersection(*(set(request.keywords) for request in requests))
-        team = Team(proposal_id=proposal.proposal_id, keywords=sorted(keywords), confirmed_at=timestamp)
+        team = Team(
+            proposal_id=proposal.proposal_id,
+            keywords=sorted(keywords),
+            confirmed_at=timestamp,
+            capacity=max(len(user_ids), 2),
+        )
         db.add(team)
         db.flush()
         db.add_all([
@@ -183,7 +188,17 @@ def team_view(db, team):
         .where(TeamMember.team_id == team.team_id).order_by(User.user_id)
     )
     return TeamView(
-        team_id=team.team_id, proposal_id=team.proposal_id, keywords=team.keywords, confirmed_at=team.confirmed_at,
+        team_id=team.team_id,
+        proposal_id=team.proposal_id,
+        keywords=team.keywords,
+        confirmed_at=team.confirmed_at,
+        status=team.status,
+        capacity=team.capacity,
+        vacant_roles=list(team.vacant_roles or []),
+        rematch_status=team.rematch_status,
+        completed_at=team.completed_at,
+        evaluation_deadline=team.evaluation_deadline,
+        disbanded_at=team.disbanded_at,
         members=[row._mapping for row in members],
     )
 

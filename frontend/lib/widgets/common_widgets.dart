@@ -6,13 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import '../core/formatters.dart';
 import '../theme/app_theme.dart';
 
-/// Shared layout constants matching the Figma iPhone 17 (402×874) iOS Glass frames.
+/// Shared layout constants matching the Figma Page 1 iPhone 17 (402×874) frames.
 class IosChromeMetrics {
   static const double canvasWidth = 402;
   static const double canvasHeight = 874;
   static const double statusBarHeight = 62;
   static const double homeIndicatorHeight = 34;
-  static const double glassTabBarHeight = 66;
+  static const double glassTabBarHeight = 64;
   static const double glassTabBarBottomGap = 10;
   static const double glassTabBarClearance =
       glassTabBarHeight + glassTabBarBottomGap + 16;
@@ -120,8 +120,11 @@ class MobileViewportFrame extends StatelessWidget {
   }
 }
 
-/// Realistic iPhone 17 iOS 26 status bar overlay (`62px` height):
-/// `9:41`, centered Dynamic Island (`126×37`), cellular signal, Wi-Fi, and battery.
+/// Page 1 status bar `상태바` (45:433, 62px): `Status bar - iPhone` with
+/// `pt-[21px] px-[24px] gap-[154px]` and two equal halves — `9:41` (SF Pro
+/// Semibold 17, `leading-[22px]`) centered on the left, cellular 19.2×12.226 /
+/// Wi-Fi 17.142×12.328 / battery 27.328×13 (`gap-[7px]`) centered on the
+/// right — plus the 126×37 Dynamic Island at top 11.
 class IosStatusBarOverlay extends StatelessWidget {
   const IosStatusBarOverlay({super.key, this.foregroundColor = Colors.black});
 
@@ -129,32 +132,14 @@ class IosStatusBarOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final iconColor = foregroundColor == Colors.black
+        ? null
+        : ColorFilter.mode(foregroundColor, BlendMode.srcIn);
     return SizedBox(
       height: IosChromeMetrics.statusBarHeight,
       width: double.infinity,
       child: Stack(
         children: [
-          Positioned(
-            left: 34,
-            top: 20,
-            child: Text(
-              '9:41',
-              style: TextStyle(
-                fontFamily: 'SF Pro Text',
-                fontFamilyFallback: const [
-                  'Noto Sans KR',
-                  '-apple-system',
-                  'sans-serif',
-                ],
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                height: 1.2,
-                letterSpacing: -0.3,
-                color: foregroundColor,
-                decoration: TextDecoration.none,
-              ),
-            ),
-          ),
           Align(
             alignment: Alignment.topCenter,
             child: Container(
@@ -167,100 +152,73 @@ class IosStatusBarOverlay extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            right: 24,
-            top: 23,
-            child: CustomPaint(
-              size: const Size(76, 14),
-              painter: _IosStatusIconsPainter(color: foregroundColor),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 21, 24, 0),
+            child: SizedBox(
+              height: 22,
+              child: Row(
+                spacing: 154,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 1.5),
+                      child: Center(
+                        child: Text(
+                          '9:41',
+                          style: TextStyle(
+                            fontFamily: 'SF Pro Text',
+                            fontFamilyFallback: const [
+                              '-apple-system',
+                              'Noto Sans KR',
+                              'sans-serif',
+                            ],
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            height: 22 / 17,
+                            color: foregroundColor,
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 1, right: 1),
+                      child: Row(
+                        spacing: 7,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SvgPicture.asset(
+                            'assets/icons/status_cellular.svg',
+                            width: 19.2,
+                            height: 12.226,
+                            colorFilter: iconColor,
+                          ),
+                          SvgPicture.asset(
+                            'assets/icons/status_wifi.svg',
+                            width: 17.142,
+                            height: 12.328,
+                            colorFilter: iconColor,
+                          ),
+                          SvgPicture.asset(
+                            'assets/icons/status_battery.svg',
+                            width: 27.328,
+                            height: 13,
+                            colorFilter: iconColor,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
   }
-}
-
-class _IosStatusIconsPainter extends CustomPainter {
-  const _IosStatusIconsPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    // 4-bar cellular signal (x: 0..17)
-    const barHeights = [4.5, 6.5, 9.0, 11.5];
-    for (var i = 0; i < 4; i++) {
-      final h = barHeights[i];
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(i * 4.5, 12.5 - h, 3.0, h),
-          const Radius.circular(1.0),
-        ),
-        fill,
-      );
-    }
-
-    // Wi-Fi arcs (centered at x=31, y=11.5)
-    final wifiStroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round;
-    const wifiCenter = Offset(31.5, 11.2);
-    canvas.drawArc(
-      Rect.fromCircle(center: wifiCenter, radius: 9.0),
-      -2.35,
-      1.56,
-      false,
-      wifiStroke,
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: wifiCenter, radius: 5.5),
-      -2.32,
-      1.50,
-      false,
-      wifiStroke,
-    );
-    canvas.drawCircle(const Offset(31.5, 10.6), 1.4, fill);
-
-    // Battery shell (x: 47..72)
-    final batteryStroke = Paint()
-      ..color = color.withValues(alpha: 0.4)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(47.5, 1.0, 24.0, 12.0),
-        const Radius.circular(3.5),
-      ),
-      batteryStroke,
-    );
-    // Battery charge fill
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(49.5, 3.0, 20.0, 8.0),
-        const Radius.circular(1.8),
-      ),
-      fill,
-    );
-    // Battery terminal nub
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(72.8, 5.0, 1.8, 4.0),
-        const Radius.circular(0.9),
-      ),
-      Paint()..color = color.withValues(alpha: 0.45),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _IosStatusIconsPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 /// iOS bottom home indicator bar (`34px` height, centered `134×5` black pill).
@@ -290,9 +248,10 @@ class IosHomeIndicatorOverlay extends StatelessWidget {
   }
 }
 
-/// Floating iOS Glass dark frosted pill bottom navigation bar from Figma
-/// (`backdrop-blur-[10px]`, `#252833C9`, border `#FFFFFF36`, `rounded-[33px]`,
-/// active tab pill `#736AAD` `rounded-[26px]`, exact Figma SVG icons).
+/// Page 1 floating tab bar `하단` (45:469): `backdrop-blur-[12px]`,
+/// `bg-[#ffffffad]`, border `#00000012`, `rounded-[32px]`, `p-[6px]`,
+/// `gap-[2px]`, 358×64 with 22px side margins, 10px above the home indicator.
+/// Selected tab: `bg-[#6c4dc424]` `rounded-[26px]`, label `#6c4dc4` bold.
 class IosGlassTabBar extends StatelessWidget {
   const IosGlassTabBar({
     super.key,
@@ -339,32 +298,34 @@ class IosGlassTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final radius = BorderRadius.circular(AppRadii.glassBar);
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        8,
+        22,
         0,
-        8,
+        22,
         bottomInset + IosChromeMetrics.glassTabBarBottomGap,
       ),
       child: Container(
         height: IosChromeMetrics.glassTabBarHeight,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadii.glassBar),
-          boxShadow: AppShadows.glassBar,
+          borderRadius: radius,
+          boxShadow: AppShadows.p1TabBar,
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadii.glassBar),
+          borderRadius: radius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: AppColors.glassBarBg,
-                borderRadius: BorderRadius.circular(AppRadii.glassBar),
-                border: Border.all(color: AppColors.glassBarBorder),
+                color: AppColors.p1TabBarBg,
+                borderRadius: radius,
+                border: Border.all(color: AppColors.p1TabBarBorder),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                padding: const EdgeInsets.all(6),
                 child: Row(
+                  spacing: 2,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final (index, item) in _items.indexed)
@@ -412,13 +373,13 @@ class _GlassTabButton extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? AppColors.tabActivePill : Colors.transparent,
+        color: selected ? AppColors.p1PurpleTint : Colors.transparent,
         borderRadius: radius,
         child: InkWell(
           onTap: onTap,
           borderRadius: radius,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+            padding: const EdgeInsets.all(4),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -427,18 +388,17 @@ class _GlassTabButton extends StatelessWidget {
                   width: 24,
                   height: 24,
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Flexible(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: selected
-                          ? Colors.white
-                          : AppColors.glassTabInactive,
+                      color: selected ? AppColors.p1Purple : AppColors.p1TextSub,
                       fontSize: 10,
-                      height: 1.3,
+                      height: 1.5,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                     ),
                   ),
@@ -452,8 +412,9 @@ class _GlassTabButton extends StatelessWidget {
   }
 }
 
-/// Top tab header matching Figma `헤더` (`bg-white`, seamlessly covering the
-/// 62px iOS status bar above it).
+/// Page 1 tab header `헤더` (45:437): `pt-[6px] pb-[10px] px-[24px]`, row
+/// height 44, title 23px bold `leading-[35px]` `#191a23`, white fill covering
+/// the 62px status bar.
 class FigmaTabHeader extends StatelessWidget {
   const FigmaTabHeader({
     super.key,
@@ -480,28 +441,88 @@ class FigmaTabHeader extends StatelessWidget {
     return ColoredBox(
       color: backgroundColor,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(24, topInset + 6, 20, 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: _FigmaHeaderText(
-                title: title,
-                subtitle: subtitle,
-                titleSize: 23,
-                titleStyle: titleStyle,
+        padding: EdgeInsets.fromLTRB(24, topInset + 6, 24, 10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: _FigmaHeaderText(
+                  title: title,
+                  subtitle: subtitle,
+                  titleSize: 23,
+                  titleHeight: 35 / 23,
+                  titleStyle: titleStyle,
+                ),
               ),
-            ),
-            ?trailing,
-          ],
+              ?trailing,
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Subpage header matching Figma iOS Glass subpages (`← Title`, white fill
-/// seamlessly covering the 62px status bar).
+/// Page 1 iOS back button `뒤로가기 버튼 (iOS)` (529:2667): 36×36,
+/// `rounded-[18px]`, `bg-[#ffffffb3]` blur 8, border `#00000014`,
+/// drop shadow `0 2 4 #0000001a`, `chevron.left` 11×18 with `pr-[2px]`.
+class IosBackButton extends StatelessWidget {
+  const IosBackButton({super.key, this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(18);
+    return Semantics(
+      button: true,
+      label: MaterialLocalizations.of(context).backButtonTooltip,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: AppShadows.p1BackButton,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: Material(
+              color: AppColors.p1BackButtonBg,
+              shape: RoundedRectangleBorder(
+                borderRadius: radius,
+                side: const BorderSide(color: AppColors.p1BackButtonBorder),
+              ),
+              child: InkWell(
+                onTap: onPressed ?? () => Navigator.maybePop(context),
+                child: SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 2),
+                    child: Center(
+                      child: SvgPicture.asset(
+                        'assets/icons/back_chevron_left.svg',
+                        width: 11,
+                        height: 18,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Page 1 subpage header `헤더` (16-A 45:1556 / 03 45:85):
+/// `pt-[8px] pb-[12px] px-[24px]`; back button (optionally followed by a
+/// 12px `#5f6372` caption with `gap-[10px]`), then `gap-[14px]` and a 27px
+/// bold `leading-[1.5]` `#191a23` title.
 class FigmaSubPageHeader extends StatelessWidget {
   const FigmaSubPageHeader({
     super.key,
@@ -518,6 +539,8 @@ class FigmaSubPageHeader extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onBack;
+
+  /// Caption shown right of the back button (e.g. `회원가입 · 1 / 10`).
   final String? backLabel;
   final Color backgroundColor;
   final bool includeStatusBarInset;
@@ -527,50 +550,41 @@ class FigmaSubPageHeader extends StatelessWidget {
     final topInset = includeStatusBarInset
         ? MediaQuery.paddingOf(context).top
         : 0.0;
-    void goBack() {
-      if (onBack != null) {
-        onBack!();
-      } else {
-        Navigator.maybePop(context);
-      }
-    }
-
-    const arrow = Icon(
-      Icons.arrow_back,
-      size: 20,
-      color: AppColors.textPrimary,
-    );
     return ColoredBox(
       color: backgroundColor,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(12, topInset + 6, 20, 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        padding: EdgeInsets.fromLTRB(24, topInset + 8, 24, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (backLabel case final label?)
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.textSecondary,
-                ),
-                onPressed: goBack,
-                icon: arrow,
-                label: Text(label),
-              )
-            else
-              IconButton(
-                onPressed: goBack,
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                icon: arrow,
-              ),
-            const SizedBox(width: 2),
-            Expanded(
-              child: _FigmaHeaderText(
-                title: title,
-                subtitle: subtitle,
-                titleSize: 21,
-              ),
+            Row(
+              children: [
+                IosBackButton(onPressed: onBack),
+                if (backLabel case final label?) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 18 / 12,
+                        color: AppColors.p1TextSub,
+                      ),
+                    ),
+                  ),
+                ] else
+                  const Spacer(),
+                ?trailing,
+              ],
             ),
-            ?trailing,
+            const SizedBox(height: 14),
+            _FigmaHeaderText(
+              title: title,
+              subtitle: subtitle,
+              titleSize: 27,
+              titleHeight: 1.5,
+            ),
           ],
         ),
       ),
@@ -583,12 +597,14 @@ class _FigmaHeaderText extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.titleSize,
+    this.titleHeight = 1.5,
     this.titleStyle,
   });
 
   final String title;
   final String? subtitle;
   final double titleSize;
+  final double titleHeight;
   final TextStyle? titleStyle;
 
   @override
@@ -604,8 +620,8 @@ class _FigmaHeaderText extends StatelessWidget {
               TextStyle(
                 fontSize: titleSize,
                 fontWeight: FontWeight.w700,
-                height: 1.35,
-                color: AppColors.textPrimary,
+                height: titleHeight,
+                color: AppColors.p1Text,
               ),
         ),
         if (subtitle case final text?) ...[
@@ -614,8 +630,8 @@ class _FigmaHeaderText extends StatelessWidget {
             text,
             style: const TextStyle(
               fontSize: 12,
-              height: 1.4,
-              color: AppColors.textSecondary,
+              height: 18 / 12,
+              color: AppColors.p1TextSub,
             ),
           ),
         ],
@@ -624,8 +640,8 @@ class _FigmaHeaderText extends StatelessWidget {
   }
 }
 
-/// Elevated white rounded-[21px] card matching Figma iOS Glass cards
-/// (`bg-white`, `border-[#E3E0EB]`, `shadow-[0px_3px_9px_0px_#2623330f]`).
+/// Page 1 card: `bg-white`, `border-[#ececf1]`, `rounded-[20px]`, no shadow
+/// (e.g. 홈 `나의 팀 채팅` 45:464, `p-[14px]`/`p-[16px]`).
 class FigmaCard extends StatelessWidget {
   const FigmaCard({
     super.key,
@@ -702,8 +718,12 @@ class FigmaMutedBox extends StatelessWidget {
   }
 }
 
-/// Lavender pill tag (`#EAE7F8` fill, `#CDC7E8` border, full pill radius)
-/// matching Figma `기획 태그`, `모바일 앱`, etc.
+/// Page 1 tags.
+/// - Unselected `기획 태그` (75:269): `bg-[#f7f7fa]`, `rounded-[999px]`,
+///   `px-[8px] py-[3px]`, 11px regular `#5f6372` `leading-[17px]`.
+/// - Selected keyword chip `모바일 앱` (349:692): `bg-[#eaeaea]`,
+///   border `#242424`, `px-[10px] py-[5px]`, 12px bold `#242424`
+///   `leading-[1.5]`, text `라벨  ✕` when removable.
 class FigmaTagPill extends StatelessWidget {
   const FigmaTagPill({
     super.key,
@@ -723,60 +743,61 @@ class FigmaTagPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final usePurpleFill = filledPrimary && selected;
-    final bg = usePurpleFill ? AppColors.primary : AppColors.lavenderTag;
-    final border = usePurpleFill
-        ? AppColors.primary
-        : AppColors.borderLavender;
-    final fg = usePurpleFill
-        ? Colors.white
-        : (selected ? AppColors.textPrimary : AppColors.textSecondary);
-    final horizontalPadding = selected ? 12.0 : 9.0;
+    final Color bg;
+    final Color? border;
+    final Color fg;
+    if (usePurpleFill) {
+      bg = AppColors.p1Purple;
+      border = null;
+      fg = Colors.white;
+    } else if (selected) {
+      bg = AppColors.p1ChipSelectedBg;
+      border = AppColors.p1Ink;
+      fg = AppColors.p1Ink;
+    } else {
+      bg = AppColors.p1Fill;
+      border = null;
+      fg = AppColors.p1TextSub;
+    }
+    final textStyle = TextStyle(
+      color: fg,
+      fontSize: selected ? 12 : 11,
+      height: selected ? 1.5 : 17 / 11,
+      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+    );
+    final padding = selected
+        ? const EdgeInsets.symmetric(horizontal: 10, vertical: 5)
+        : const EdgeInsets.symmetric(horizontal: 8, vertical: 3);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      side: border == null ? BorderSide.none : BorderSide(color: border),
+    );
     return Semantics(
       selected: selected,
-      child: FigmaCard(
+      child: Material(
         color: bg,
-        borderColor: border,
-        radius: AppRadii.pill,
-        padding: EdgeInsets.zero,
-        elevated: false,
-        onTap: onRemove == null ? onTap : null,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InkWell(
-              onTap: onRemove == null ? null : onTap,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  selected ? 7 : 4,
-                  onRemove == null ? horizontalPadding : 4,
-                  selected ? 7 : 4,
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: selected ? 12 : 11,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                  ),
-                ),
-              ),
-            ),
-            if (onRemove != null)
-              Tooltip(
-                message: '$label 삭제',
-                child: InkWell(
-                  onTap: onRemove,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(2, 4, horizontalPadding, 4),
-                    child: Text(
-                      '✕',
-                      style: TextStyle(color: fg, fontSize: 11),
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap ?? onRemove,
+          child: Padding(
+            padding: padding,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, style: textStyle),
+                if (onRemove != null)
+                  Tooltip(
+                    message: '$label 삭제',
+                    child: GestureDetector(
+                      onTap: onRemove,
+                      behavior: HitTestBehavior.opaque,
+                      child: Text('  ✕', style: textStyle),
                     ),
                   ),
-                ),
-              ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -784,7 +805,8 @@ class FigmaTagPill extends StatelessWidget {
 }
 
 /// Pastel rounded icon tile matching Figma `아이콘 타일 · *`
-/// (24px -> radius 8 / icon 14, 26px -> radius 8 / icon 15, 30px -> radius 9 / icon 17).
+/// Page 1: 24px -> `rounded-[7px]` / icon 13 (671:6132), 26px -> `rounded-[8px]` /
+/// icon 15 (671:6135); 30px -> radius 9 / icon 17.
 class FigmaIconTile extends StatelessWidget {
   const FigmaIconTile({
     super.key,
@@ -803,9 +825,10 @@ class FigmaIconTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedRadius = radius ?? (size >= 30 ? 9.0 : 8.0);
+    final resolvedRadius =
+        radius ?? (size >= 30 ? 9.0 : (size <= 24 ? 7.0 : 8.0));
     final resolvedIconSize =
-        iconSize ?? (size >= 30 ? 17.0 : (size <= 24 ? 14.0 : 15.0));
+        iconSize ?? (size >= 30 ? 17.0 : (size <= 24 ? 13.0 : 15.0));
     return Container(
       width: size,
       height: size,
@@ -849,7 +872,8 @@ class FigmaDarkBadge extends StatelessWidget {
   }
 }
 
-/// White rounded-[15px] dropdown button matching Figma `지역 무관` selector.
+/// Page 1 `선택창` (150:329): `bg-[#f4f4f4]`, border `#e5e5ea`, `rounded-[12px]`,
+/// `px-[14px] py-[12px]`, 13px bold `#242424` `leading-[1.5]`, 16px chevron.
 class FigmaDropdownField extends StatelessWidget {
   const FigmaDropdownField({
     super.key,
@@ -866,22 +890,24 @@ class FigmaDropdownField extends StatelessWidget {
   Widget build(BuildContext context) {
     final showPlaceholder = value.isEmpty && placeholder != null;
     return FigmaCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       onTap: onTap,
-      color: AppColors.surface,
-      borderColor: AppColors.border,
-      radius: AppRadii.control,
+      color: AppColors.p1FieldBg,
+      borderColor: AppColors.p1FieldBorder,
+      radius: 12,
       elevated: false,
       child: Row(
+        spacing: 8,
         children: [
           Expanded(
             child: Text(
               showPlaceholder ? placeholder! : value,
               style: TextStyle(
                 color: showPlaceholder
-                    ? AppColors.placeholder
-                    : AppColors.textPrimary,
-                fontSize: 14,
+                    ? AppColors.p1Placeholder
+                    : AppColors.p1Ink,
+                fontSize: 13,
+                height: 1.5,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -897,7 +923,7 @@ class FigmaDropdownField extends StatelessWidget {
   }
 }
 
-/// Step progress bar matching Figma `진행 단계` (`3px` height, `#242424` filled, `#D5D5D5` track).
+/// Page 1 `진행 단계` (45:97): 3px bars, `gap-[4px]`, done `#6c4dc4`, rest `#d9dae1`.
 class FigmaStepProgressBar extends StatelessWidget {
   const FigmaStepProgressBar({
     super.key,
@@ -937,78 +963,143 @@ class FigmaStepProgressBar extends StatelessWidget {
   }
 }
 
-/// Builds sheet contents inside the sheet's scroll view with iOS Glass rounded styling.
+/// Page 1 picker pages (e.g. `게시판 정렬` 161:1190) are full screens, not
+/// sheets: title 22px bold `leading-[1.5]` at x24 next to a 56×44 `닫기`
+/// button (`bg-[#f7f7fa]`, `rounded-[12px]`, 13px regular), a 12px subtitle
+/// box (h40) below, and content from y185 with 24px side padding.
+/// Keeps the old helper name and `Navigator.pop(context, value)` contract.
 Future<T?> showFigmaBottomSheet<T>({
   required BuildContext context,
   required String title,
   String? subtitle,
   required WidgetBuilder builder,
 }) {
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: false,
-    backgroundColor: AppColors.surface,
-    constraints: const BoxConstraints(
-      maxWidth: MobileViewportFrame.canvasWidth,
-    ),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(AppRadii.bottomSheet),
+  return Navigator.of(context).push<T>(
+    MaterialPageRoute<T>(
+      fullscreenDialog: true,
+      builder: (pageContext) => FigmaPickerPage(
+        title: title,
+        subtitle: subtitle,
+        child: Builder(builder: builder),
       ),
     ),
-    clipBehavior: Clip.antiAlias,
-    builder: (sheetContext) => Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-      ),
-      child: SafeArea(
-        top: false,
+  );
+}
+
+/// Full-screen picker layout used by [showFigmaBottomSheet].
+class FigmaPickerPage extends StatelessWidget {
+  const FigmaPickerPage({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.child,
+    this.bottom,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+
+  /// Optional pinned bottom action (e.g. `적용하기`).
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      body: Padding(
+        padding: EdgeInsets.only(
+          top: topInset + 15,
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                margin: const EdgeInsets.only(top: 10, bottom: 4),
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 12, 8),
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Row(
                 children: [
                   Expanded(
-                    child: _FigmaHeaderText(
-                      title: title,
-                      subtitle: subtitle,
-                      titleSize: 17,
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.p1Text,
+                      ),
                     ),
                   ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(sheetContext),
-                    child: const Text('닫기'),
+                  const SizedBox(width: 6),
+                  Material(
+                    color: AppColors.p1Fill,
+                    borderRadius: BorderRadius.circular(12),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => Navigator.maybePop(context),
+                      child: const SizedBox(
+                        width: 56,
+                        height: 44,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '닫기',
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.5,
+                                color: AppColors.p1Text,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            Flexible(
+            if (subtitle case final text?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: Text(
+                    text,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: AppColors.p1Text,
+                    ),
+                  ),
+                ),
+              )
+            else
+              const SizedBox(height: 16),
+            Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                child: Builder(builder: builder),
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  0,
+                  24,
+                  bottom == null ? bottomInset + 16 : 16,
+                ),
+                child: child,
               ),
             ),
+            if (bottom case final action?)
+              Padding(
+                padding: EdgeInsets.fromLTRB(24, 0, 24, bottomInset + 2),
+                child: action,
+              ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Legacy alias updated to iOS Glass tab header style.

@@ -9,7 +9,9 @@ import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'community_screen.dart';
 import 'home_screen.dart';
+import 'login_screen.dart';
 import 'main_shell.dart';
+import 'matching_screen.dart' show ensureBioForAction;
 import 'onboarding_screen.dart';
 
 typedef JoinContest = void Function(ContestItem contest);
@@ -246,9 +248,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
               ),
               subtitle: sectionNote(contest.periodText, size: 11),
-              trailing: const Icon(
-                Icons.chevron_right,
-                color: AppColors.chevronMuted,
+              trailing: SvgPicture.asset(
+                'assets/icons/chevron_right_muted.svg',
+                width: 6,
+                height: 11,
               ),
               onTap: () => Navigator.pop(context, contest),
             ),
@@ -305,18 +308,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
           children: [
             FigmaTabHeader(
               title: '캘린더',
-              trailing: SizedBox(
-                height: 36,
-                width: 36,
-                child: IconButton(
-                  tooltip: '공모전 조건 열기',
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(
-                    Icons.menu,
-                    size: 24,
-                    color: AppColors.textSecondary,
+              // ☰ (45:646): text glyph, 24pt #5F6372, line-height 18.
+              trailing: Semantics(
+                button: true,
+                label: '공모전 조건 열기',
+                child: InkResponse(
+                  onTap: _openFilters,
+                  radius: 22,
+                  child: const SizedBox(
+                    height: 36,
+                    width: 36,
+                    child: Center(
+                      child: Text(
+                        '☰',
+                        style: TextStyle(
+                          fontSize: 24,
+                          height: 18 / 24,
+                          color: AppColors.p1TextSub,
+                        ),
+                      ),
+                    ),
                   ),
-                  onPressed: _openFilters,
                 ),
               ),
             ),
@@ -355,12 +367,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   const SizedBox(height: 14),
                   Row(
                     children: [
+                      // 아이콘 · cal (671:6359): 20×20, gap 6.
                       SvgPicture.asset(
                         'assets/icons/tile_cal.svg',
-                        width: 18,
-                        height: 18,
+                        width: 20,
+                        height: 20,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           dateHeading,
@@ -385,9 +398,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     _featuredContestCard(_samples.first),
                     if (visible.length > 1)
                       Theme(
-                        data: Theme.of(
-                          context,
-                        ).copyWith(dividerColor: Colors.transparent),
+                        data: Theme.of(context)
+                            .copyWith(dividerColor: Colors.transparent),
                         child: ExpansionTile(
                           tilePadding: EdgeInsets.zero,
                           title: sectionNote(
@@ -489,7 +501,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final offset = _month.weekday % 7;
     final count = DateTime(_month.year, _month.month + 1, 0).day;
     final weeks = ((offset + count) / 7).ceil();
+    // 달력 (45:649): #ECECF1 border, r20, p14, gap 10.
     return FigmaCard(
+      elevated: false,
+      radius: 20,
       padding: const EdgeInsets.all(14),
       child: Column(
         children: [
@@ -506,25 +521,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ),
                 ),
               ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: '이전 달',
-                iconSize: 16,
-                color: AppColors.textSecondary,
-                onPressed: () => _changeMonth(-1),
-                icon: const Icon(Icons.chevron_left),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: '다음 달',
-                iconSize: 16,
-                color: AppColors.textSecondary,
-                onPressed: () => _changeMonth(1),
-                icon: const Icon(Icons.chevron_right),
-              ),
+              // '‹       ›' (45:652): 12pt #5F6372 text glyphs.
+              _monthArrow('‹', '이전 달', () => _changeMonth(-1)),
+              const SizedBox(width: 18),
+              _monthArrow('›', '다음 달', () => _changeMonth(1)),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           Row(
             children: [
               for (final weekday in ['일', '월', '화', '수', '목', '금', '토'])
@@ -542,9 +545,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 8),
           for (var week = 0; week < weeks; week++) ...[
-            if (week > 0) const SizedBox(height: 6),
+            const SizedBox(height: 10),
             Row(
               children: [
                 for (var column = 0; column < 7; column++)
@@ -596,7 +598,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     List<ContestItem> contests,
     List<LocalCalendarEvent> events,
   ) {
-    if (number < 1 || number > count) return const SizedBox(height: 36);
+    if (number < 1 || number > count) return const SizedBox(height: 32);
     final day = DateTime(_month.year, _month.month, number);
     final selected = day == _day;
     final markers = _dayMarkerColors(day, contests, events);
@@ -611,17 +613,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
       button: true,
       label: '${day.month}월 $number일${markers.isNotEmpty ? ', 일정 있음' : ''}',
       child: Material(
-        color: selected ? AppColors.primaryDark : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
+        // 날짜 cell (45:707): h32, r12, py3; selected #6C4DC4.
+        color: selected ? AppColors.p1Purple : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(12),
           onTap: () => _selectDate(day),
           child: SizedBox(
-            height: 36,
+            height: 32,
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisAlignment: MainAxisAlignment.start,
               children: [
+                const SizedBox(height: 3),
                 Text(
                   '$number',
                   style: TextStyle(
@@ -631,11 +635,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                   ),
                 ),
-                const SizedBox(height: 2),
-                if (showMarkers)
-                  _dayMarkerBar(markers)
-                else
-                  const SizedBox(height: 6),
+                if (showMarkers) ...[
+                  const SizedBox(height: 2),
+                  _dayMarkerBar(markers),
+                ],
               ],
             ),
           ),
@@ -643,6 +646,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
       ),
     );
   }
+
+  Widget _monthArrow(String glyph, String label, VoidCallback onTap) =>
+      Semantics(
+        button: true,
+        label: label,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 16,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              glyph,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 18 / 12,
+                color: AppColors.p1TextSub,
+              ),
+            ),
+          ),
+        ),
+      );
 
   Widget _dayMarkerBar(List<Color> colors) {
     if (colors.length == 1) {
@@ -662,7 +686,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
         height: 6,
         child: Row(
           children: [
-            for (final color in colors) Expanded(child: ColoredBox(color: color)),
+            for (final color in colors)
+              Expanded(child: ColoredBox(color: color)),
           ],
         ),
       ),
@@ -689,9 +714,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final added = widget.demoState.addedContestNumbers.contains(contest.number);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
+      // 마감이 다가오는 공모전 (45:745): border, r20, p12, gap 4.
       child: FigmaCard(
         elevated: false,
-        radius: AppRadii.control,
+        radius: 20,
         padding: const EdgeInsets.all(12),
         onTap: () => _openDetail(contest),
         child: Column(
@@ -704,7 +730,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   backgroundColor: AppColors.tileCoralBg,
                   size: 26,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     contest.title,
@@ -731,13 +757,25 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ],
             ),
             const SizedBox(height: 4),
-            Text(
-              added ? '내 캘린더에 추가됨 ✓' : '내 캘린더에 추가  +',
-              style: const TextStyle(
-                fontSize: 11,
-                height: 17 / 11,
-                color: AppColors.accent,
-              ),
+            // 링크 + 꺾쇠 (534:3245): 11pt #5F6372 + chevron 6×11.
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    added ? '내 캘린더에 추가됨 ✓' : '공모전을 눌러 내 캘린더에 추가하기',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      height: 17 / 11,
+                      color: AppColors.p1TextSub,
+                    ),
+                  ),
+                ),
+                SvgPicture.asset(
+                  'assets/icons/chevron_right_muted.svg',
+                  width: 6,
+                  height: 11,
+                ),
+              ],
             ),
           ],
         ),
@@ -758,14 +796,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
       padding: const EdgeInsets.only(bottom: 10),
       child: FigmaCard(
         elevated: false,
-        radius: AppRadii.control,
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+        radius: 8,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         onTap: () => _openDetail(contest),
         child: Row(
           children: [
             Container(
               width: 4,
-              height: 28,
+              height: 26,
               decoration: BoxDecoration(
                 color: _contestColor(contest),
                 borderRadius: BorderRadius.circular(2),
@@ -804,10 +842,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             const SizedBox(width: 8),
             const Text(
               '›',
-              style: TextStyle(
-                fontSize: 18,
-                color: AppColors.textPrimary,
-              ),
+              style: TextStyle(fontSize: 18, color: AppColors.textPrimary),
             ),
           ],
         ),
@@ -818,7 +853,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget _eventCard(LocalCalendarEvent event) => FigmaCard(
     elevated: false,
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-    onTap: event.id.startsWith('contest-') ? null : () => _editEvent(event),
+    onTap: event.id.startsWith('contest-')
+        ? () => _contestEventSheet(event)
+        : () => _editEvent(event),
     child: Row(
       children: [
         if (event.isTodo) ...[
@@ -859,10 +896,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
         ),
         IconButton(
           tooltip: '일정 삭제',
-          icon: const Icon(
-            Icons.close,
-            size: 18,
-            color: AppColors.textSecondary,
+          icon: SvgPicture.asset(
+            'assets/icons/search_clear_x.svg',
+            width: 18,
+            height: 18,
           ),
           onPressed: () => widget.demoState.deleteCalendarEvent(event.id),
         ),
@@ -870,17 +907,38 @@ class _CalendarScreenState extends State<CalendarScreen> {
     ),
   );
 
+  // 15-T1 할 일 추가 (650:7399) / 15-T2 할 일 수정·삭제 (650:7442): full pages.
   Future<void> _editEvent([LocalCalendarEvent? event]) async {
-    await showFigmaBottomSheet<void>(
-      context: context,
-      title: event == null ? '할 일 · 일정 추가' : '할 일 · 일정 수정',
-      builder: (_) => _EventEditor(
+    await openSection<void>(
+      context,
+      _EventEditor(
         demo: widget.demoState,
         date: _day,
         teams: widget.demoTeamNames,
         event: event,
       ),
     );
+  }
+
+  // 15-G 일정 수정·삭제 (650:7489): sheet for a contest added to my calendar.
+  Future<void> _contestEventSheet(LocalCalendarEvent event) async {
+    final date = event.date;
+    final picked = await showP1Sheet(
+      context,
+      title: event.title,
+      caption: '${date.year}년 ${date.month}월 ${date.day}일 · 공모전 일정',
+      body: '내 캘린더에 추가한 일정은 날짜와 알림을\n수정하거나 삭제할 수 있어요.',
+      bodyColor: AppColors.p1Text,
+      primary: '일정 수정하기',
+      secondary: '일정 삭제하기',
+      secondaryDestructive: true,
+    );
+    if (!mounted) return;
+    if (picked == '일정 수정하기') {
+      await _editEvent(event);
+    } else if (picked == '일정 삭제하기') {
+      widget.demoState.deleteCalendarEvent(event.id);
+    }
   }
 }
 
@@ -891,15 +949,11 @@ Future<T?> _showCalendarModal<T>({
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  barrierColor: AppColors.primary.withValues(alpha: 0.28),
+  barrierColor: const Color(0x47000000),
   backgroundColor: AppColors.surface,
-  constraints: const BoxConstraints(
-    maxWidth: MobileViewportFrame.canvasWidth,
-  ),
+  constraints: const BoxConstraints(maxWidth: MobileViewportFrame.canvasWidth),
   shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(
-      top: Radius.circular(AppRadii.bottomSheet),
-    ),
+    borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
   ),
   clipBehavior: Clip.antiAlias,
   builder: (sheetContext) => Padding(
@@ -908,7 +962,26 @@ Future<T?> _showCalendarModal<T>({
     ),
     child: SafeArea(
       top: false,
-      child: Builder(builder: builder),
+      child: Stack(
+        children: [
+          Positioned(
+            top: 8,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                width: 36,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD9DAE1),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+          ),
+          Builder(builder: builder),
+        ],
+      ),
     ),
   ),
 );
@@ -951,6 +1024,20 @@ class _EventEditorState extends State<_EventEditor> {
     final title = _title.text.trim();
     if (title.isEmpty) return;
     final event = widget.event;
+    final duplicate = widget.demo.events.any(
+      (item) =>
+          item.id != event?.id &&
+          item.title == title &&
+          DateUtils.isSameDay(item.date, _date),
+    );
+    if (duplicate) {
+      showAppSnackBar(
+        context,
+        '같은 날짜에 같은 이름의 할 일은 한 번만 추가할 수 있어요.',
+        isError: true,
+      );
+      return;
+    }
     if (event == null) {
       widget.demo.addCalendarEvent(
         title: title,
@@ -974,80 +1061,298 @@ class _EventEditorState extends State<_EventEditor> {
     Navigator.pop(context);
   }
 
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (mounted && picked != null) setState(() => _date = picked);
+  }
+
+  Future<void> _pickTeam() async {
+    const none = '연결 안 함';
+    final picked = await showFigmaBottomSheet<String>(
+      context: context,
+      title: '연결할 프로젝트 · 선택',
+      builder: (sheetContext) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final option in [none, ..._teams])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _EditorField(
+                text: option,
+                onTap: () => Navigator.pop(sheetContext, option),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      _team = picked == none ? null : picked;
+      if (_team == null && _visibility == ScheduleVisibility.teamShared) {
+        _visibility = ScheduleVisibility.privateOnly;
+      }
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        key: const Key('calendar-event-title'),
-        controller: _title,
-        onChanged: (_) => setState(() {}),
-        decoration: const InputDecoration(labelText: '제목'),
-      ),
-      const SizedBox(height: 10),
-      TextField(
-        controller: _memo,
-        maxLines: 2,
-        decoration: const InputDecoration(labelText: '메모'),
-      ),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('날짜'),
-        trailing: Text(contestDate(_date)),
-        onTap: () async {
-          final picked = await showDatePicker(
-            context: context,
-            initialDate: _date,
-            firstDate: DateTime(2000),
-            lastDate: DateTime(2100),
-          );
-          if (mounted && picked != null) setState(() => _date = picked);
-        },
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: _todo,
-        onChanged: (value) => setState(() => _todo = value),
-        title: const Text('체크 가능한 할 일로 등록'),
-      ),
-      DropdownButtonFormField<ScheduleVisibility>(
-        initialValue: _visibility,
-        decoration: const InputDecoration(labelText: '공개 범위'),
-        items: ScheduleVisibility.values
-            .where(
-              (value) =>
-                  value != ScheduleVisibility.teamShared || _teams.isNotEmpty,
-            )
-            .map(
-              (value) =>
-                  DropdownMenuItem(value: value, child: Text(value.label)),
-            )
-            .toList(),
-        onChanged: (value) {
-          if (value != null) setState(() => _visibility = value);
-        },
-      ),
-      if (_visibility == ScheduleVisibility.teamShared) ...[
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(
-          initialValue: _team,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: '공유할 팀 선택'),
-          items: _teams
-              .map((team) => DropdownMenuItem(value: team, child: Text(team)))
-              .toList(),
-          onChanged: (value) => setState(() => _team = value),
-        ),
-      ],
-      const SizedBox(height: 12),
-      FilledButton(
+  Widget build(BuildContext context) {
+    final event = widget.event;
+    final editing = event != null;
+    const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+    final dateText =
+        '${_date.year}년 ${_date.month}월 ${_date.day}일 '
+        '(${weekdays[_date.weekday - 1]})';
+    return SectionPage(
+      title: editing ? (_todo ? '할 일 수정' : '일정 수정') : '할 일 추가',
+      bottom: FilledButton(
         key: const Key('calendar-event-save'),
+        style: p1PrimaryButtonStyle,
         onPressed: _title.text.trim().isEmpty ? null : _save,
-        child: Text(widget.event == null ? '등록하기' : '수정 저장'),
+        child: Text(editing ? '저장' : '추가하기'),
       ),
-    ],
+      children: [
+        const _EditorLabel('할 일'),
+        const SizedBox(height: 14),
+        // 할 일 입력 (650:7428): #F7F7FA, r12, p14, 16pt, hint #8E92A0.
+        TextField(
+          key: const Key('calendar-event-title'),
+          controller: _title,
+          onChanged: (_) => setState(() {}),
+          style: _editorText,
+          decoration: _editorDecoration('예: 기획 초안 정리'),
+        ),
+        const SizedBox(height: 14),
+        const _EditorLabel('마감일'),
+        const SizedBox(height: 14),
+        _EditorField(text: dateText, onTap: _pickDate),
+        const SizedBox(height: 14),
+        const _EditorLabel('연결할 프로젝트 · 선택'),
+        const SizedBox(height: 14),
+        _EditorField(
+          text: _team ?? '연결 안 함',
+          onTap: _teams.isEmpty ? null : _pickTeam,
+        ),
+        const SizedBox(height: 14),
+        // 메모 · 선택 (650:7437); kept on 15-T2 too (app-only there).
+        const _EditorLabel('메모 · 선택'),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _memo,
+          maxLines: 2,
+          minLines: 1,
+          style: _editorText,
+          decoration: _editorDecoration('필요한 내용을 적어 주세요.'),
+        ),
+        const SizedBox(height: 14),
+        // App-only: 할 일/일정 type and 공개 범위 (not in 15-T1/T2).
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            FigmaTagPill(
+              label: '체크 가능한 할 일로 등록',
+              selected: _todo,
+              onTap: () => setState(() => _todo = !_todo),
+            ),
+            for (final value in ScheduleVisibility.values)
+              if (value != ScheduleVisibility.teamShared || _team != null)
+                FigmaTagPill(
+                  label: value.label,
+                  selected: _visibility == value,
+                  onTap: () => setState(() => _visibility = value),
+                ),
+          ],
+        ),
+        if (editing && _todo) ...[
+          const SizedBox(height: 14),
+          // 완료로 표시 (650:7479): white, #ECECF1 border, r16, p14.
+          Material(
+            color: AppColors.surface,
+            shape: RoundedRectangleBorder(
+              side: const BorderSide(color: AppColors.p1CardBorder),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => widget.demo.toggleEventDone(event.id),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '완료로 표시',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              height: 1.5,
+                              color: AppColors.p1Text,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            '체크하면 캘린더에서 완료로 보여요.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              color: AppColors.p1TextSub,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    ListenableBuilder(
+                      listenable: widget.demo,
+                      builder: (context, _) {
+                        final done = widget.demo.events.any(
+                          (item) => item.id == event.id && item.isDone,
+                        );
+                        // 상태 · □ (650:7483): #F1F1F5, r10, px8 py3, 11pt.
+                        // The checked glyph is not drawn in Figma.
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _statusChipBg,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            done ? '✓' : '□',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              height: 1.5,
+                              color: AppColors.p1TextSub,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (editing) ...[
+          const SizedBox(height: 14),
+          // 할 일 삭제하기 (650:7485): white, #F2C4C4 border, #D93A3A, r14.
+          OutlinedButton(
+            style: p1OutlinedButtonStyle.copyWith(
+              foregroundColor: const WidgetStatePropertyAll(_dangerText),
+              side: const WidgetStatePropertyAll(
+                BorderSide(color: _dangerBorder),
+              ),
+            ),
+            onPressed: () {
+              widget.demo.deleteCalendarEvent(event.id);
+              Navigator.pop(context);
+            },
+            child: Text(_todo ? '할 일 삭제하기' : '일정 삭제하기'),
+          ),
+        ] else ...[
+          const SizedBox(height: 14),
+          const Text(
+            '같은 날짜에 같은 이름의 할 일은 한 번만 추가할 수 있어요.',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.5,
+              color: AppColors.p1TextSub,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+const _editorText = TextStyle(
+  fontSize: 16,
+  height: 1.5,
+  color: AppColors.p1Text,
+);
+
+InputDecoration _editorDecoration(String hint) => InputDecoration(
+  hintText: hint,
+  hintStyle: const TextStyle(fontSize: 16, height: 1.5, color: _editorHint),
+  contentPadding: const EdgeInsets.all(14),
+  filled: true,
+  fillColor: AppColors.p1Fill,
+  border: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(12),
+    borderSide: BorderSide.none,
+  ),
+  enabledBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(12),
+    borderSide: BorderSide.none,
+  ),
+  focusedBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(12),
+    borderSide: const BorderSide(color: AppColors.p1Purple, width: 1.5),
+  ),
+);
+
+class _EditorLabel extends StatelessWidget {
+  const _EditorLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: const TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+      height: 1.5,
+      color: AppColors.p1Text,
+    ),
   );
 }
+
+/// 마감일 입력 (650:7431): #F7F7FA, r12, p14, 16pt.
+class _EditorField extends StatelessWidget {
+  const _EditorField({required this.text, this.onTap});
+
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppColors.p1Fill,
+    borderRadius: BorderRadius.circular(12),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Text(text, style: _editorText),
+      ),
+    ),
+  );
+}
+
+/// Placeholder `#8e92a0` (650:7429); not in AppColors.
+const _editorHint = Color(0xFF8E92A0);
+
+/// 상태 chip `#f1f1f5` (650:7483); not in AppColors.
+const _statusChipBg = Color(0xFFF1F1F5);
+
+/// 삭제 label `#d93a3a` (650:7486); not in AppColors.
+const _dangerText = Color(0xFFD93A3A);
+
+/// 삭제 border `#f2c4c4` (650:7485); not in AppColors.
+const _dangerBorder = Color(0xFFF2C4C4);
 
 const _filterOptions = {
   '공모분야': AppConfig.contestFilterFields,
@@ -1236,24 +1541,26 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
                 hintText: '공모전명, 분야, 혜택 검색',
                 hintStyle: const TextStyle(
                   fontSize: 12,
-                  color: AppColors.textPrimary,
+                  height: 18 / 12,
+                  color: AppColors.p1Text,
                 ),
+                // 공모전 검색 (187:270): #F7F7FA, r14, h44.
                 filled: true,
-                fillColor: AppColors.surface,
+                fillColor: AppColors.p1Fill,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 11,
+                  vertical: 13,
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.control),
-                  borderSide: const BorderSide(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.control),
-                  borderSide: const BorderSide(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.control),
+                  borderRadius: BorderRadius.circular(14),
                   borderSide: const BorderSide(
                     color: AppColors.primary,
                     width: 1.5,
@@ -1332,13 +1639,15 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
                     foregroundColor: AppColors.textPrimary,
                     minimumSize: const Size(88, 48),
                     padding: EdgeInsets.zero,
-                    side: const BorderSide(color: AppColors.border),
+                    // 초기화 (187:383): white, #ECECF1 border, r14, 88×48.
+                    side: const BorderSide(color: AppColors.p1CardBorder),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadii.control),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     textStyle: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
+                      height: 20 / 13,
                     ),
                   ),
                   onPressed: () => setState(() {
@@ -1358,13 +1667,15 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       minimumSize: const Size(0, 48),
-                      side: const BorderSide(color: AppColors.borderDark),
+                      // 필터 적용 (187:386): #6C4DC4, r14, h48.
+                      side: const BorderSide(color: AppColors.p1Purple),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadii.button),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       textStyle: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
+                        height: 20 / 13,
                       ),
                     ),
                     onPressed: () => Navigator.pop(
@@ -1391,15 +1702,14 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    final radius = BorderRadius.circular(
-      selected ? AppRadii.button : AppRadii.control,
-    );
+    // 분류 탭 (187:272): h36, r18, px8; selected #6C4DC4, else white/#ECECF1.
+    final radius = BorderRadius.circular(18);
     return Material(
-      color: selected ? AppColors.primaryDark : AppColors.surface,
+      color: selected ? AppColors.p1Purple : AppColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
         side: BorderSide(
-          color: selected ? AppColors.borderDark : AppColors.border,
+          color: selected ? AppColors.p1Purple : AppColors.p1CardBorder,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1408,7 +1718,7 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
         borderRadius: radius,
         child: Container(
           height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           alignment: Alignment.center,
           child: Text(
             label,
@@ -1428,13 +1738,15 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    final radius = BorderRadius.circular(AppRadii.control);
+    // 옵션 chip (187:289): h34, r17, white, #ECECF1 border, 12pt.
+    // Selected state is not drawn in 124:337; p1 selected-chip tokens used.
+    final radius = BorderRadius.circular(17);
     return Material(
-      color: selected ? AppColors.lavenderTag : AppColors.surface,
+      color: selected ? AppColors.p1ModePillBg : AppColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
         side: BorderSide(
-          color: selected ? AppColors.primary : AppColors.border,
+          color: selected ? AppColors.p1Purple : AppColors.p1CardBorder,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1443,18 +1755,10 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
         borderRadius: radius,
         child: Container(
           height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (selected) ...[
-                const Icon(
-                  Icons.check,
-                  size: 13,
-                  color: AppColors.primaryDark,
-                ),
-                const SizedBox(width: 4),
-              ],
               Text(
                 label,
                 style: TextStyle(
@@ -1483,91 +1787,53 @@ class _DashedAttachBox extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: const _DashedBorderPainter(
-      color: AppColors.borderControl,
-      radius: 4,
-    ),
-    child: Material(
-      color: const Color(0xFFF7F7F7),
-      borderRadius: BorderRadius.circular(4),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: 54,
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-          alignment: Alignment.centerLeft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  height: 20 / 13,
-                  color: AppColors.textPrimary,
-                ),
+  // 사진 첨부 (187:378): #F7F7FA, r14, h54, px12 (no dashed border).
+  Widget build(BuildContext context) => Material(
+    color: AppColors.p1Fill,
+    borderRadius: BorderRadius.circular(14),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Container(
+        height: 54,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        alignment: Alignment.centerLeft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                height: 20 / 13,
+                color: AppColors.textPrimary,
               ),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 10,
-                  height: 15 / 10,
-                  color: AppColors.textPrimary,
-                ),
+            ),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                fontSize: 10,
+                height: 15 / 10,
+                color: AppColors.textPrimary,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ),
   );
 }
 
-class _DashedBorderPainter extends CustomPainter {
-  const _DashedBorderPainter({required this.color, required this.radius});
-
-  final Color color;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1
-      ..style = PaintingStyle.stroke;
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(0.5, 0.5, size.width - 1, size.height - 1),
-          Radius.circular(radius),
-        ),
-      );
-    for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        final next = (distance + 5).clamp(0.0, metric.length);
-        canvas.drawPath(metric.extractPath(distance, next), paint);
-        distance += 8;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
-}
-
+// 닫기 (187:267): white, #ECECF1 border, r18, 54×36.
 Widget _sheetCloseButton(BuildContext context) => Material(
   color: AppColors.surface,
   shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(AppRadii.control),
-    side: const BorderSide(color: AppColors.border),
+    borderRadius: BorderRadius.circular(18),
+    side: const BorderSide(color: AppColors.p1CardBorder),
   ),
   clipBehavior: Clip.antiAlias,
   child: InkWell(
@@ -1589,6 +1855,7 @@ Widget _sheetCloseButton(BuildContext context) => Material(
   ),
 );
 
+/// Figma 15-L 공모전 필터 결과 (325:899).
 class _FilterResults extends StatelessWidget {
   const _FilterResults({required this.demo, required this.filter, this.onJoin});
 
@@ -1603,6 +1870,7 @@ class _FilterResults extends StatelessWidget {
       final results = calendarContests(demo).where(filter.matches).toList();
       return SectionPage(
         title: '필터 결과',
+        bottom: const SizedBox(height: 78),
         children: [
           if (filter.labels.isNotEmpty) ...[
             Wrap(
@@ -1616,16 +1884,17 @@ class _FilterResults extends StatelessWidget {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.lavenderTag,
-                      border: Border.all(color: AppColors.borderLavender),
-                      borderRadius: BorderRadius.circular(14.5),
+                      color: AppColors.p1ModePillBg,
+                      border: Border.all(color: AppColors.p1Purple),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       label,
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        height: 1.5,
+                        color: Color(0xFF5A3EAE),
                       ),
                     ),
                   ),
@@ -1642,81 +1911,93 @@ class _FilterResults extends StatelessWidget {
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+              height: 1.5,
+              color: AppColors.p1Text,
             ),
           ),
           for (final contest in results)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: FigmaCard(
-                padding: const EdgeInsets.fromLTRB(0, 12, 12, 12),
-                onTap: () async {
-                  final date = await openSection<DateTime>(
-                    context,
-                    ContestDetailScreen(
-                      demoState: demo,
-                      contest: contest,
-                      onJoinProjectWithContest: onJoin,
-                    ),
-                  );
-                  if (date != null && context.mounted) {
-                    Navigator.pop(context, date);
-                  }
-                },
-                child: Row(
-                  children: [
-                    Container(
-                      width: 4,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: _contestColor(contest),
-                        borderRadius: BorderRadius.circular(2),
+              child: Material(
+                color: AppColors.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  side: const BorderSide(color: AppColors.p1CardBorder),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () async {
+                    final date = await openSection<DateTime>(
+                      context,
+                      ContestDetailScreen(
+                        demoState: demo,
+                        contest: contest,
+                        onJoinProjectWithContest: onJoin,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            contest.title,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              height: 1.5,
-                              color: AppColors.textPrimary,
-                            ),
+                    );
+                    if (date != null && context.mounted) {
+                      Navigator.pop(context, date);
+                    }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 12, 12, 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: _contestColor(contest),
+                            borderRadius: BorderRadius.circular(2),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            contest.periodText,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              height: 1.5,
-                              color: AppColors.textSecondary,
-                            ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                contest.title,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.5,
+                                  color: AppColors.p1Text,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                contest.periodText,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  height: 1.5,
+                                  color: AppColors.p1TextSub,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                contest.category,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  height: 1.5,
+                                  color: Color(0xFF8E92A0),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            contest.category,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              height: 1.5,
-                              color: AppColors.textMuted,
-                            ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Text(
+                          '›',
+                          style: TextStyle(
+                            fontSize: 18,
+                            height: 1.5,
+                            color: Color(0xFFB4B7C2),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      '›',
-                      style: TextStyle(
-                        fontSize: 18,
-                        color: Color(0xFFAAAAAA),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1734,11 +2015,24 @@ Future<DateTime?> _addContest(
   final date = contest.endDate ?? contest.startDate;
   if (date == null) return null;
   final dateLabel = '${date.year}년 ${date.month}월 ${date.day}일';
-  if (!demo.addedContestNumbers.contains(contest.number)) {
+  if (demo.addedContestNumbers.contains(contest.number)) {
+    // 15-H 이미 추가된 일정 (650:7646, section 15).
+    final picked = await showP1Sheet(
+      context,
+      title: '이미 캘린더에 추가된 일정이에요',
+      subtitle: contest.title,
+      body: '같은 일정은 한 번만 추가할 수 있어요.',
+      primary: '캘린더에서 확인',
+      secondary: '닫기',
+    );
+    return picked == '캘린더에서 확인' ? date : null;
+  }
+  {
+    // 15-C 공모전 독립 추가 (187:728).
     final confirmed = await _showCalendarModal<bool>(
       context: context,
       builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1751,45 +2045,62 @@ Future<DateTime?> _addContest(
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      height: 30 / 20,
+                      color: AppColors.p1Text,
                     ),
                   ),
                 ),
                 _sheetCloseButton(sheetContext),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 22),
             Text(
               dateLabel,
               style: const TextStyle(
                 fontSize: 12,
-                color: AppColors.textPrimary,
+                height: 18 / 12,
+                color: AppColors.p1Text,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 16),
             Text(
               contest.title,
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+                height: 24 / 16,
+                color: AppColors.p1Text,
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 20),
             const Text(
               '공모전을 내 캘린더에 바로 추가해요.',
-              style: TextStyle(fontSize: 12, color: AppColors.textPrimary),
+              style: TextStyle(
+                fontSize: 12,
+                height: 18 / 12,
+                color: AppColors.p1Text,
+              ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 38),
+            const Text(
+              '공개 범위 선택 없이 바로 추가됩니다.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11,
+                height: 17 / 11,
+                color: AppColors.p1Text,
+              ),
+            ),
+            const SizedBox(height: 8),
             SizedBox(
               height: 50,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: AppColors.p1Purple,
                   foregroundColor: Colors.white,
-                  side: const BorderSide(color: AppColors.borderDark),
+                  side: const BorderSide(color: AppColors.p1Purple),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadii.button),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   textStyle: const TextStyle(
                     fontSize: 14,
@@ -1800,11 +2111,6 @@ Future<DateTime?> _addContest(
                 child: const Text('＋ 공모전 추가'),
               ),
             ),
-            const SizedBox(height: 14),
-            const Text(
-              '공개 범위 선택 없이 바로 추가됩니다.',
-              style: TextStyle(fontSize: 11, color: AppColors.textPrimary),
-            ),
           ],
         ),
       ),
@@ -1813,10 +2119,11 @@ Future<DateTime?> _addContest(
     demo.addContestToCalendar(contest);
   }
   if (!context.mounted) return null;
+  // 15-C 공모전 추가 완료 (203:216).
   final showDate = await _showCalendarModal<bool>(
     context: context,
     builder: (sheetContext) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1829,42 +2136,52 @@ Future<DateTime?> _addContest(
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                    height: 30 / 20,
+                    color: AppColors.p1Text,
                   ),
                 ),
               ),
               _sheetCloseButton(sheetContext),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 22),
           Text(
             dateLabel,
-            style: const TextStyle(fontSize: 12, color: AppColors.textPrimary),
+            style: const TextStyle(
+              fontSize: 12,
+              height: 18 / 12,
+              color: AppColors.p1Text,
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
           Text(
             contest.title,
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+              height: 24 / 16,
+              color: AppColors.p1Text,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 20),
           const Text(
             '달력에서 공모전 색상과 추가 상태를 확인하세요.',
-            style: TextStyle(fontSize: 12, color: AppColors.textPrimary),
+            style: TextStyle(
+              fontSize: 12,
+              height: 18 / 12,
+              color: AppColors.p1Text,
+            ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 38),
           SizedBox(
             height: 50,
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: AppColors.p1Purple,
                 foregroundColor: Colors.white,
-                side: const BorderSide(color: AppColors.borderDark),
+                side: const BorderSide(color: AppColors.p1Purple),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.button),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 textStyle: const TextStyle(
                   fontSize: 14,
@@ -1894,7 +2211,10 @@ class ContestDetailScreen extends StatelessWidget {
   final ContestItem contest;
   final JoinContest? onJoinProjectWithContest;
 
-  void _join(BuildContext context) {
+  Future<void> _join(BuildContext context) async {
+    // 15-K6 공모전 매칭 · 자기소개 제한 (650:5890).
+    if (!await ensureBioForAction(context, demoState)) return;
+    if (!context.mounted) return;
     final callback = onJoinProjectWithContest;
     if (callback != null) {
       final navigator = Navigator.of(context);
@@ -1943,10 +2263,17 @@ class ContestDetailScreen extends StatelessWidget {
               child: SizedBox(
                 height: 53,
                 child: FilledButton(
-                  style: sectionSecondaryButton.copyWith(
-                    minimumSize: const WidgetStatePropertyAll(Size(0, 53)),
-                    textStyle: const WidgetStatePropertyAll(
-                      TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.p1Fill,
+                    foregroundColor: AppColors.p1Text,
+                    elevation: 0,
+                    minimumSize: const Size(0, 53),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   onPressed:
@@ -1972,11 +2299,12 @@ class ContestDetailScreen extends StatelessWidget {
                 height: 53,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: AppColors.p1Purple,
                     foregroundColor: Colors.white,
+                    elevation: 0,
                     minimumSize: const Size(0, 53),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadii.button),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     textStyle: const TextStyle(
                       fontSize: 15,
@@ -1991,14 +2319,20 @@ class ContestDetailScreen extends StatelessWidget {
           ],
         ),
         children: [
-          FigmaCard(
-            padding: EdgeInsets.zero,
-            child: Container(
-              height: 170,
-              alignment: Alignment.center,
-              child: const Text(
-                '포스터 이미지',
-                style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+          // Figma 325:604: #EBEBF0, h170, r8, #8E92A0 13pt.
+          Container(
+            height: 170,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEBEBF0),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Text(
+              '포스터 이미지',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.5,
+                color: Color(0xFF8E92A0),
               ),
             ),
           ),
@@ -2009,7 +2343,7 @@ class ContestDetailScreen extends StatelessWidget {
               fontSize: 20,
               fontWeight: FontWeight.w700,
               height: 1.5,
-              color: AppColors.textPrimary,
+              color: AppColors.p1Text,
             ),
           ),
           const SizedBox(height: 12),
@@ -2017,8 +2351,10 @@ class ContestDetailScreen extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (contest.category.isNotEmpty) _contestTag(contest.category),
-              if (date != null) _contestTag('마감 ${contestDate(date)}'),
+              if (contest.category.isNotEmpty)
+                _contestTag(contest.category, _contestColor(contest)),
+              if (date != null)
+                _contestTag('마감 ${contestDate(date)}', _contestColor(contest)),
             ],
           ),
           const SizedBox(height: 12),
@@ -2028,8 +2364,14 @@ class ContestDetailScreen extends StatelessWidget {
               child: _detailRow(entry.key, entry.value),
             ),
           if (detail != null) ...[
-            FigmaCard(
+            // Figma 325:633: #F7F7FA, r8, p14, gap6, body #3F4250.
+            Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.p1Fill,
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -2039,7 +2381,7 @@ class ContestDetailScreen extends StatelessWidget {
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                       height: 1.5,
-                      color: AppColors.textPrimary,
+                      color: AppColors.p1Text,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -2048,7 +2390,7 @@ class ContestDetailScreen extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 13,
                       height: 1.5,
-                      color: Color(0xFF595959),
+                      color: AppColors.p1TextBody,
                     ),
                   ),
                 ],
@@ -2056,13 +2398,25 @@ class ContestDetailScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          const Text(
-            '공고 원문에서 불러온 정보예요.  공고 원문 보기 →',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.5,
-              color: AppColors.accent,
-            ),
+          // Figma 534:3251: 12pt #5F6372 + chevron_right_muted 6×11.
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  '공고 원문에서 불러온 정보예요.  공고 원문 보기',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: AppColors.p1TextSub,
+                  ),
+                ),
+              ),
+              SvgPicture.asset(
+                'assets/icons/chevron_right_muted.svg',
+                width: 6,
+                height: 11,
+              ),
+            ],
           ),
         ],
       );
@@ -2070,32 +2424,36 @@ class ContestDetailScreen extends StatelessWidget {
   );
 }
 
-Widget _detailRow(String label, String value) => FigmaCard(
-  elevated: false,
-  radius: AppRadii.control,
-  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+Widget _detailRow(String label, String value) => Container(
+  padding: const EdgeInsets.symmetric(vertical: 9),
+  decoration: const BoxDecoration(
+    color: AppColors.surface,
+    border: Border.symmetric(
+      horizontal: BorderSide(color: AppColors.p1CardBorder),
+    ),
+  ),
   child: Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SizedBox(
-        width: 80,
+        width: 78,
         child: Text(
           label,
           style: const TextStyle(
             fontSize: 13,
             height: 1.5,
-            color: AppColors.textMuted,
+            color: Color(0xFF8E92A0),
           ),
         ),
       ),
-      const SizedBox(width: 12),
+      const SizedBox(width: 10),
       Expanded(
         child: Text(
           value.isEmpty ? '—' : value,
           style: const TextStyle(
             fontSize: 14,
             height: 1.5,
-            color: AppColors.textPrimary,
+            color: AppColors.p1Text,
           ),
         ),
       ),
@@ -2103,12 +2461,12 @@ Widget _detailRow(String label, String value) => FigmaCard(
   ),
 );
 
-Widget _contestTag(String label) => Container(
+Widget _contestTag(String label, Color borderColor) => Container(
   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
   decoration: BoxDecoration(
     color: AppColors.surface,
-    border: Border.all(color: const Color(0xFF3F72AC)),
-    borderRadius: BorderRadius.circular(AppRadii.pill),
+    border: Border.all(color: borderColor),
+    borderRadius: BorderRadius.circular(999),
   ),
   child: Text(
     label,
@@ -2116,7 +2474,7 @@ Widget _contestTag(String label) => Container(
       fontSize: 11,
       fontWeight: FontWeight.w700,
       height: 1.5,
-      color: AppColors.textPrimary,
+      color: AppColors.p1Text,
     ),
   ),
 );

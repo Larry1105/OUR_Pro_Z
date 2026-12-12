@@ -59,6 +59,7 @@ class User(Base):
     email_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     inactivity_penalty_applied: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    portfolio_links: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
 
 
 class PendingSignup(Base):
@@ -313,11 +314,24 @@ class ProposalRequest(Base):
 
 class Team(Base):
     __tablename__ = "teams"
+    __table_args__ = (
+        CheckConstraint("status IN ('ACTIVE', 'COMPLETED', 'DISBANDED')", name="team_status_valid"),
+        CheckConstraint("rematch_status IN ('NONE', 'SEARCHING')", name="team_rematch_status_valid"),
+        CheckConstraint("capacity >= 2 AND capacity <= 8", name="team_capacity_range"),
+    )
 
     team_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     proposal_id: Mapped[UUID] = mapped_column(ForeignKey("match_proposals.proposal_id"), unique=True)
     keywords: Mapped[list[str]] = mapped_column(JSONB)
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(24), default="ACTIVE", server_default="ACTIVE")
+    capacity: Mapped[int] = mapped_column(default=4, server_default=text("4"))
+    vacant_roles: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    rematch_status: Mapped[str] = mapped_column(String(24), default="NONE", server_default="NONE")
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    evaluation_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    disbanded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    disband_reason: Mapped[str | None] = mapped_column(String(500))
 
 
 class TeamMember(Base):
@@ -404,4 +418,79 @@ class Notification(Base):
     proposal_id: Mapped[UUID] = mapped_column(ForeignKey("match_proposals.proposal_id"))
     team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.team_id"))
     kind: Mapped[str] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TeamDeliverable(Base):
+    __tablename__ = "team_deliverables"
+    __table_args__ = (Index("ix_team_deliverables_team", "team_id", "submitted_at"),)
+
+    deliverable_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.team_id"), index=True)
+    submitted_by: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str | None] = mapped_column(String(2000))
+    file_name: Mapped[str | None] = mapped_column(String(255))
+    file_mime: Mapped[str | None] = mapped_column(String(100))
+    file_bytes: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    file_size: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TeamJoinRequest(Base):
+    __tablename__ = "team_join_requests"
+    __table_args__ = (
+        CheckConstraint("status IN ('PENDING', 'APPROVED', 'REJECTED')", name="team_join_request_status_valid"),
+        Index("ix_team_join_requests_team", "team_id", "created_at"),
+    )
+
+    request_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.team_id"), index=True)
+    applicant_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="PENDING", server_default="PENDING")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TeamJoinApproval(Base):
+    __tablename__ = "team_join_approvals"
+    __table_args__ = (
+        CheckConstraint("status IN ('PENDING', 'ACCEPTED', 'REJECTED')", name="team_join_approval_status_valid"),
+    )
+
+    request_id: Mapped[UUID] = mapped_column(ForeignKey("team_join_requests.request_id"), primary_key=True)
+    approver_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), default="PENDING", server_default="PENDING")
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TeamInvite(Base):
+    __tablename__ = "team_invites"
+    __table_args__ = (
+        CheckConstraint("status IN ('PENDING', 'ACCEPTED', 'REJECTED')", name="team_invite_status_valid"),
+        Index("ix_team_invites_invitee", "invitee_user_id", "created_at"),
+    )
+
+    invite_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.team_id"), index=True)
+    inviter_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    invitee_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="PENDING", server_default="PENDING")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TeamRecruitment(Base):
+    __tablename__ = "team_recruitments"
+    __table_args__ = (
+        CheckConstraint("method IN ('REMATCH', 'POST', 'INVITE_CODE')", name="team_recruitment_method_valid"),
+        Index("ix_team_recruitments_team", "team_id", "created_at"),
+    )
+
+    recruitment_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.team_id"), index=True)
+    requester_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    method: Mapped[str] = mapped_column(String(24))
+    roles: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    status: Mapped[str] = mapped_column(String(24), default="ACTIVE", server_default="ACTIVE")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

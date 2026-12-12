@@ -38,6 +38,25 @@ def _clean_idempotency_key(raw: str | None) -> str | None:
     return cleaned
 
 
+AI_ANALYSIS_POLICY_VERSION = "ai-analysis-v1"
+
+
+def is_ai_analysis_consented(user: User | None) -> bool:
+    if user is None or not isinstance(user.consents, dict):
+        return True
+    latest_ts = ""
+    latest_accepted: bool | None = None
+    for key, val in user.consents.items():
+        if not isinstance(key, str) or not isinstance(val, dict):
+            continue
+        if key == AI_ANALYSIS_POLICY_VERSION or key.startswith(f"{AI_ANALYSIS_POLICY_VERSION}/"):
+            ts = str(val.get("recorded_at") or "")
+            if latest_accepted is None or ts >= latest_ts:
+                latest_ts = ts
+                latest_accepted = bool(val.get("accepted"))
+    return True if latest_accepted is None else latest_accepted
+
+
 def refresh_keywords(db, user_id):
     items = db.scalars(
         select(PortfolioItem.normalized_text).where(
@@ -47,8 +66,13 @@ def refresh_keywords(db, user_id):
     summary = db.get(PortfolioSummary, user_id, populate_existing=True)
     if summary is None:
         return
+    owner = db.get(User, user_id, populate_existing=True)
     bio_keywords = []
-    if isinstance(summary.bio_analysis, dict) and isinstance(summary.bio_analysis.get("keywords"), list):
+    if (
+        is_ai_analysis_consented(owner)
+        and isinstance(summary.bio_analysis, dict)
+        and isinstance(summary.bio_analysis.get("keywords"), list)
+    ):
         bio_keywords = [word for word in summary.bio_analysis["keywords"] if isinstance(word, str)]
     summary.keywords = sorted({
         *(word for item in items for word in item["keywords"]),
