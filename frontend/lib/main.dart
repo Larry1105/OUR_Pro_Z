@@ -63,7 +63,7 @@ class _ProZAppState extends State<ProZApp> {
             final blocked = _appState.restriction;
             final warning = _appState.warning;
             return Stack(fit: StackFit.expand, children: [
-              if (navigator != null) navigator,
+              ?navigator,
               if (blocked != null || warning != null)
                 SanctionNotice(
                   key: ValueKey(blocked ?? warning?['sanction_id']),
