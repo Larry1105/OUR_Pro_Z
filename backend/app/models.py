@@ -406,6 +406,40 @@ class TeamReport(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class UserSanction(Base):
+    __tablename__ = "user_sanctions"
+    __table_args__ = (
+        CheckConstraint("sanction_type IN ('WARNING','TEMPORARY','PERMANENT')", name="sanction_type_valid"),
+        CheckConstraint("scope = 'ALL'", name="sanction_scope_valid"),
+        CheckConstraint("(sanction_type = 'TEMPORARY') = (ends_at IS NOT NULL)", name="sanction_duration"),
+        CheckConstraint("ends_at IS NULL OR ends_at > starts_at", name="sanction_period"),
+        CheckConstraint("user_id <> admin_id", name="sanction_distinct_users"),
+        Index("ix_sanctions_user_start", "user_id", "starts_at"),
+    )
+
+    sanction_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    admin_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"))
+    report_id: Mapped[UUID | None] = mapped_column(ForeignKey("team_reports.report_id"), unique=True)
+    sanction_type: Mapped[str] = mapped_column(String(16))
+    scope: Mapped[str] = mapped_column(String(16), default="ALL")
+    reason: Mapped[str] = mapped_column(String(500))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.user_id"))
+    revoke_reason: Mapped[str | None] = mapped_column(String(500))
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @classmethod
+    def active(cls, instant):
+        return (
+            (cls.sanction_type != "WARNING") & cls.revoked_at.is_(None)
+            & (cls.starts_at <= instant) & (cls.ends_at.is_(None) | (cls.ends_at > instant))
+        )
+
+
 class Notification(Base):
     __tablename__ = "notifications"
     __table_args__ = (

@@ -7,6 +7,8 @@ import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select
+from app.models import UserSanction
 
 from app.config import settings
 from app.db import DB, now
@@ -121,7 +123,25 @@ def current_user(db: DB, credentials: Annotated[HTTPAuthorizationCredentials | N
     return user
 
 
-CurrentUser = Annotated[User, Depends(current_user)]
+AuthenticatedUser = Annotated[User, Depends(current_user)]
+
+
+def restriction(db, user_id):
+    row = db.scalar(select(UserSanction).where(UserSanction.user_id == user_id, UserSanction.active(now())))
+    if row:
+        return {"code": "ACCOUNT_SUSPENDED", "reason": row.reason,
+                "ends_at": row.ends_at.isoformat() if row.ends_at else None}
+    return None
+
+
+def unrestricted(db: DB, user: AuthenticatedUser):
+    blocked = restriction(db, user.user_id)
+    if blocked:
+        raise HTTPException(403, blocked)
+    return user
+
+
+CurrentUser = Annotated[User, Depends(unrestricted)]
 
 
 def require_reviewer(user: CurrentUser) -> User:

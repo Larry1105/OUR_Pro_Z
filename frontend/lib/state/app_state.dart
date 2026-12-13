@@ -15,9 +15,32 @@ import '../services/api_client.dart';
 class AppState extends ChangeNotifier {
   AppState({ApiClient? apiClient}) : api = apiClient ?? ApiClient() {
     api.onUnauthorized = _handleUnauthorized;
+    api.onRestriction = (detail) {
+      logout();
+      restriction = detail;
+      notifyListeners();
+    };
+    api.onWarnings = (warnings) {
+      _warnings = warnings;
+      notifyListeners();
+    };
   }
 
   final ApiClient api;
+  Map<String, dynamic>? restriction;
+  List<Map<String, dynamic>> _warnings = const [];
+  Map<String, dynamic>? get warning =>
+      isAuthenticated && _warnings.isNotEmpty ? _warnings.first : null;
+
+  Future<void> confirmWarning() async {
+    final id = warning?['sanction_id'];
+    if (id is! String) return;
+    final generation = _sessionGeneration;
+    await api.acknowledgeWarning(id);
+    if (generation != _sessionGeneration) return;
+    _warnings.removeWhere((item) => item['sanction_id'] == id);
+    notifyListeners();
+  }
 
   int _sessionGeneration = 0;
   String? _accessToken;
@@ -157,6 +180,8 @@ class AppState extends ChangeNotifier {
   }
 
   void logout({String? notice}) {
+    restriction = null;
+    _warnings = const [];
     stopPolling();
     _sessionGeneration++;
     _accessToken = null;
@@ -755,6 +780,8 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    api.onRestriction = null;
+    api.onWarnings = null;
     stopPolling();
     api.dispose();
     super.dispose();

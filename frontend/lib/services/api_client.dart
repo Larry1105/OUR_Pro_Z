@@ -21,6 +21,22 @@ class ApiClient {
 
   String? _accessToken;
   void Function()? onUnauthorized;
+  void Function(Map<String, dynamic>)? onRestriction;
+  void Function(List<Map<String, dynamic>>)? onWarnings;
+
+  void _checkRestriction(dynamic data, String? token) {
+    if (token == null || token != _accessToken || data is! Map) return;
+    final detail = data['restriction'] ?? data['detail'];
+    if (detail is Map<String, dynamic> && detail['code'] == 'ACCOUNT_SUSPENDED') {
+      onRestriction?.call(detail);
+      throw ApiException(statusCode: 403, code: 'ACCOUNT_SUSPENDED',
+          message: '서비스 이용이 제한된 계정이에요.');
+    }
+  }
+
+  Future<void> acknowledgeWarning(String id) async {
+    await _requestJson('POST', '/v1/me/warnings/$id/acknowledge');
+  }
 
   void setAccessToken(String? token) {
     _accessToken = token;
@@ -46,6 +62,7 @@ class ApiClient {
     bool auth = true,
   }) async {
     final uri = _uriBuilder(path, query);
+    final token = auth ? _accessToken : null;
     final encodedBody = body != null ? jsonEncode(body) : null;
     final headers = _headers(auth: auth, jsonBody: body != null);
     if (extraHeaders != null) {
@@ -86,7 +103,13 @@ class ApiClient {
       }
     }
 
+    _checkRestriction(decoded, token);
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (path == '/v1/me' && token != null && token == _accessToken &&
+          decoded is Map && decoded['pending_warnings'] is List) {
+        onWarnings?.call((decoded['pending_warnings'] as List)
+            .whereType<Map<String, dynamic>>().toList());
+      }
       return decoded;
     }
 
@@ -307,6 +330,7 @@ class ApiClient {
   }
 
   Future<Uint8List> downloadSchoolEvidence(String verificationId) async {
+    final token = _accessToken;
     final uri =
         _uriBuilder('/v1/me/school-verifications/$verificationId/evidence');
     http.Response response;
@@ -330,6 +354,7 @@ class ApiClient {
         decoded = jsonDecode(utf8.decode(response.bodyBytes));
       } catch (_) {}
     }
+    _checkRestriction(decoded, token);
     final exc = ApiException.fromResponse(response.statusCode, decoded);
     if (response.statusCode == 401) {
       onUnauthorized?.call();
@@ -617,6 +642,7 @@ class ApiClient {
     String? fileName,
   }) async {
     final uri = _uriBuilder('/v1/teams/$teamId/deliverables');
+    final token = _accessToken;
     final request = http.MultipartRequest('POST', uri)
       ..headers.addAll(_headers(auth: true))
       ..fields['title'] = title;
@@ -658,6 +684,7 @@ class ApiClient {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return TeamDeliverable.fromJson(decoded as Map<String, dynamic>);
     }
+    _checkRestriction(decoded, token);
     final exc = ApiException.fromResponse(response.statusCode, decoded);
     if (response.statusCode == 401) {
       onUnauthorized?.call();

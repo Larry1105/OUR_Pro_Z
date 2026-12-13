@@ -24,6 +24,8 @@ from app import local_model, model_api
 from app.auth import CurrentUser, Reviewer, normalize_nickname, password_login, signup_email_account, unauthorized
 from app.config import settings
 from app.db import DB, now
+from app.auth import AuthenticatedUser, restriction
+from app.models import UserSanction
 from app.models import PendingSignup, PortfolioSummary, SchoolVerification, User, UserCertification
 from app.policy import CURRENT_POLICY_VERSIONS
 from app.portfolio import AI_ANALYSIS_POLICY_VERSION, is_ai_analysis_consented, refresh_keywords
@@ -413,7 +415,7 @@ def _analyze_and_save_bio(db, user_id: UUID, saved_bio: str) -> None:
 
 
 @router.get("/me", response_model=Profile)
-def profile(db: DB, user: CurrentUser):
+def profile(db: DB, user: AuthenticatedUser):
     summary = db.get(PortfolioSummary, user.user_id, populate_existing=True)
     latest = db.scalar(user_verifications(db, user.user_id).limit(1))
     breakdown = compute_user_score_breakdown(db, user)
@@ -426,6 +428,14 @@ def profile(db: DB, user: CurrentUser):
         else None
     )
     return Profile(
+        restriction=restriction(db, user.user_id),
+        pending_warnings=[
+            {"sanction_id": str(row.sanction_id), "reason": row.reason}
+            for row in db.scalars(select(UserSanction).where(
+                UserSanction.user_id == user.user_id, UserSanction.sanction_type == "WARNING",
+                UserSanction.acknowledged_at.is_(None),
+            ).order_by(UserSanction.starts_at))
+        ],
         user_id=user.user_id, name=user.name, email=user.email, school=user.school,
         department=user.department, grade=user.grade, friend_code=user.friend_code,
         is_reviewer=user.is_reviewer, consents=user.consents,

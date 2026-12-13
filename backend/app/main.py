@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app import accounts, admin, friends, messages, portfolio, proposals, ratings, reports, requests, teams_ext
 from app.db import DB
+from app import sanctions
 
 app = FastAPI(
     title="달리기 백엔드 MVP",
@@ -17,6 +18,7 @@ app = FastAPI(
 )
 for module in (accounts, portfolio, friends, requests, proposals, teams_ext, ratings, messages, reports, admin):
     app.include_router(module.router)
+app.include_router(sanctions.router)
 
 DEMO_DIR = Path(__file__).parent / "web"
 app.mount("/demo-assets", StaticFiles(directory=DEMO_DIR), name="demo-assets")

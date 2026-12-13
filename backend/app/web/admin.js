@@ -25,6 +25,11 @@ const labels = {
 };
 
 const errors = {
+  reviewer_protected: "관리자 계정은 제재할 수 없어요.",
+  already_suspended: "이미 이용 제한 중이에요. 기존 제재를 연장하거나 해제해 주세요.",
+  sanction_inactive: "이미 종료된 제재예요. 새로고침해 주세요.",
+  report_already_sanctioned: "이미 제재가 등록된 신고예요.",
+  report_closed: "이미 처리된 신고예요.",
   email_login_failed: "이메일과 비밀번호를 확인해 주세요.",
   reviewer_required: "관리자(검수자) 권한이 있는 계정만 접속할 수 있습니다.",
   invalid_access_token: "로그인 세션이 만료되었습니다. 다시 로그인해 주세요.",
@@ -427,6 +432,7 @@ function navigate(hash) {
 }
 
 const views = {
+  ...adminPageViews,
   dashboard: renderDashboard,
   users: id => (id ? renderUserDetail(id) : renderUsers()),
   schools: id => (id ? renderSchoolDetail(id) : renderSchools()),
@@ -445,7 +451,7 @@ function renderRoute() {
     return;
   }
   const route = parseRoute();
-  const view = views[route.base] ?? views.dashboard;
+  const view = Object.hasOwn(views, route.base) ? views[route.base] : views.dashboard;
   for (const item of document.querySelectorAll(".nav-item[data-route]")) {
     item.setAttribute("aria-current", item.dataset.route === route.base ? "page" : "false");
   }
@@ -455,6 +461,7 @@ function renderRoute() {
   }
   run(async () => {
     const nodes = await view(route.id);
+    $("view").classList.toggle("admin-page", Object.hasOwn(adminPageViews, route.base));
     $("view").replaceChildren(...[nodes].flat());
     $("view").querySelector("h1")?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -567,7 +574,7 @@ async function renderDashboard() {
       kpi("학교 인증 대기", `${ov.pending_school_verifications}건`, `24시간 초과 ${lateSchools}건`, "amb", () => navigate("#/schools")),
       kpi("자격증 심사 대기", NA, NA, "muted"),
       kpi("신고 처리 대기", `${ov.open_reports}건`, `전체 ${ov.total_reports}건`, "red", () => navigate("#/reports")),
-      kpi("이용 제한 중 회원", NA, NA, "muted"),
+      kpi("이용 제한 중 회원", [...users.values()].filter(u => u.restricted).length + "명", "제재 회원", "red", () => navigate("#/sanctions")),
     ),
     h("div", { class: "kpi-row" },
       kpi("오늘 신규 가입", NA, NA, "muted"),
@@ -602,7 +609,8 @@ async function renderUsers() {
   const build = () => {
     const byVerify = st.verify ? list.filter(u => (u.school_verification_status ?? "NONE") === st.verify) : list;
     const count = status => byVerify.filter(u => u.school_verification_status === status).length;
-    const rows = st.tab === "ALL" ? byVerify : byVerify.filter(u => u.school_verification_status === st.tab);
+    const limited = byVerify.filter(u => u.restricted);
+    const rows = st.tab === "ALL" ? byVerify : st.tab === "LIMITED" ? limited : byVerify.filter(u => u.school_verification_status === st.tab);
     const pageRows = pageSlice(rows, st);
     const rerender = rerenderInto(container, build);
     return [
@@ -611,7 +619,7 @@ async function renderUsers() {
         ["PENDING", `인증 대기 ${count("PENDING")}`],
         ["APPROVED", `인증 완료 ${count("APPROVED")}`],
         ["REJECTED", `반려·재제출 필요 ${count("REJECTED")}`],
-        ["LIMITED", `이용 제한 ${NA}`, false],
+        ["LIMITED", `이용 제한 ${limited.length}`],
         ["LEFT", `탈퇴 ${NA}`, false],
       ], st.tab, key => {
         st.tab = key;
@@ -635,7 +643,7 @@ async function renderUsers() {
           NA,
           { c: u.peer_rating == null ? NA : num(u.peer_rating), cls: "num" },
           { c: String(u.team_count), cls: "num" },
-          NA,
+          u.restricted ? badge("이용 제한", "red") : badge("정상", "grn"),
           NA,
           { c: h("button", { class: "btn btn-sm", type: "button", onclick: e => { e.stopPropagation(); navigate(`#/users/${u.user_id}`); } }, "상세"), cls: "actions-cell" },
         ],
@@ -741,6 +749,9 @@ async function renderUserDetail(userId) {
     loadUsersMap(),
   ]);
   setCrumb("회원", "회원 관리", user.name);
+  const current = user.sanctions.find(r => r.active);
+  const impose = kind => user.is_reviewer ? null : current ? sanctionActions(current)
+    : btn("이용 제한", kind, () => sanctionDialog({ user }));
   const verifications = schools.all
     .filter(s => s.user_id === user.user_id)
     .sort((a, b) => new Date(b.requested_at) - new Date(a.requested_at));
@@ -837,8 +848,8 @@ async function renderUserDetail(userId) {
     card("신고 · 제재", infoList([
       ["받은 신고", `${user.received_reports.length}건${openReceived ? ` · 미처리 ${openReceived}건` : ""}`],
       ["한 신고", NA],
-      ["제재 이력", NA],
-    ], true), [soonBtn("이용 제한", "danger-line")]),
+      ["제재 이력", sanctionHistory(user.sanctions)],
+    ], true), [impose("danger-line")]),
     card("동의 현황", infoList(consentRows(user.consents), true), [soonBtn("버전 관리", "sm")], { id: "sec-consent" }),
     card("관리자 메모", [
       h("textarea", { class: "textarea", rows: "4", disabled: true, placeholder: "관리자끼리만 보는 메모예요", title: SOON }),
@@ -850,12 +861,13 @@ async function renderUserDetail(userId) {
     pageHeader(user.name, `회원 ID ${user.user_id} · 가입 ${NA} · 최근 로그인 ${NA}`, [
       btn("← 목록", "secondary", () => navigate("#/users")),
       soonBtn("강제 탈퇴", "ghost"),
-      soonBtn("이용 제한", "danger"),
+      impose("danger"),
     ]),
     h("div", { class: "badge-row" },
       h("span", { class: `badge badge-${schoolTone[summary?.school_verification_status] ?? "gray"}`, text: `학교 인증 ${summary?.school_verification_status ? lbl(summary.school_verification_status) : "미신청"}` }),
       badge(user.bio ? "자기소개 작성" : "자기소개 미작성", user.bio ? "blu" : "gray"),
       user.is_reviewer ? badge("관리자", "dark") : null,
+      current ? badge(sanctionLabels[current.sanction_type], "red") : null,
       user.received_reports.length ? badge(`받은 신고 ${user.received_reports.length}건`, "red") : null,
     ),
     tabsEl([
@@ -1289,6 +1301,8 @@ async function renderReportDetail(reportId) {
   setCrumb("신고·게시물", "신고 처리", reportNo(report.report_id));
   const team = await api(`/admin/teams/${report.team_id}`).catch(() => null);
   const target = users.get(report.reported_user_id);
+  const history = await api("/admin/sanctions?user_id=" + report.reported_user_id);
+  const issued = history.find(row => row.report_id === reportId);
   const againstTarget = list.filter(r => r.reported_user_id === report.reported_user_id);
 
   const context = (team?.recent_messages ?? [])
@@ -1300,6 +1314,8 @@ async function renderReportDetail(reportId) {
     h("label", { class: "choice" }, h("input", { type: "radio", name: "resolve-status", value }), text);
   const choices = [
     radio("IN_REVIEW", "검토 중"),
+    ...(["RECEIVED", "IN_REVIEW"].includes(report.status)
+      ? Object.entries(sanctionLabels).map(([value, label]) => radio(value, label)) : []),
     radio("RESOLVED", "조치 완료"),
     radio("DISMISSED", "신고 기각"),
     radio("RECEIVED", "접수로 되돌리기"),
@@ -1320,6 +1336,10 @@ async function renderReportDetail(reportId) {
       event.preventDefault();
       const status = choices.map(c => c.querySelector("input")).find(i => i.checked)?.value;
       if (!status) return;
+      if (Object.hasOwn(sanctionLabels, status)) {
+        sanctionDialog({ report, memo: noteInput.value.trim(), type: status });
+        return;
+      }
       run(async () => {
         await api(`/admin/reports/${report.report_id}`, {
           method: "PUT",
@@ -1335,7 +1355,7 @@ async function renderReportDetail(reportId) {
     field("처리 사유 · 관리자만 봐요 (선택, 최대 500자)", noteInput),
     field("대상자에게 보낼 안내", h("textarea", { class: "textarea", disabled: true, placeholder: SOON, title: SOON })),
     h("label", { class: "check disabled", title: SOON }, h("input", { type: "checkbox", disabled: true }), "신고자에게 처리 결과 알림"),
-    note('처리 결과는 신고자와 대상자에게 알림으로 가요. "이용 제한"을 고르면 기간·범위 설정 창(AD-03M)이 열려요.'),
+    note("경고·이용 제한·영구 정지를 선택하면 회원에게 표시할 사유를 입력할 수 있어요."),
     h("button", { class: "btn btn-primary btn-block", type: "submit" }, "처리 완료"),
   );
 
@@ -1372,11 +1392,11 @@ async function renderReportDetail(reportId) {
       h("div", { class: "stack" },
         card("대상자 이력", infoList([
           ["받은 신고", `${againstTarget.length}건 (처리 완료 ${againstTarget.filter(r => r.status === "RESOLVED").length} · 기각 ${againstTarget.filter(r => r.status === "DISMISSED").length})`],
-          ["제재 이력", NA],
+          ["제재 이력", sanctionHistory(history)],
           ["진행 중 팀", target ? `${target.team_count}개` : NA],
           ["팀원 평가", target?.peer_rating == null ? NA : num(target.peer_rating)],
         ], true), [h("button", { class: "btn btn-sm", type: "button", onclick: () => navigate(`#/users/${report.reported_user_id}`) }, "회원 상세")]),
-        card("처리 결과 선택", resolveForm),
+        issued ? card("처리 결과", sanctionHistory([issued])) : card("처리 결과 선택", resolveForm),
       ),
     ),
   ];

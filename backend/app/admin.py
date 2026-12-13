@@ -8,7 +8,8 @@ from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.auth import Reviewer
-from app.db import DB
+from app.db import DB, now
+from app.sanctions import Decision, NamedSanction, history, issue
 from app.models import (
     MatchProposal,
     PortfolioItem,
@@ -21,6 +22,7 @@ from app.models import (
     TeamReport,
     User,
     UserCertification,
+    UserSanction,
 )
 from app.reports import ReportView
 
@@ -55,6 +57,7 @@ class ReportResolutionInput(BaseModel):
 
     status: ReportStatus
     resolution_note: ResolutionNote | None = Field(default=None)
+    sanction: Decision | None = None
 
 
 class AdminTeamMember(BaseModel):
@@ -121,6 +124,7 @@ class AdminUserTeamSummary(BaseModel):
 
 
 class AdminUserSummary(AdminTeamMember):
+    restricted: bool
     grade: int | None
     academic_status: str | None
     school_verification_status: str | None
@@ -156,6 +160,7 @@ class AdminCertification(BaseModel):
 
 
 class AdminUserDetail(AdminUserSummary):
+    sanctions: list[NamedSanction]
     bio: str | None
     friend_code: str
     is_reviewer: bool
@@ -251,6 +256,9 @@ def user_summary_query():
             portfolio_count.label("portfolio_count"),
             certification_count.label("certification_count"),
             report_count.label("report_count"),
+            select(UserSanction.sanction_id).where(
+                UserSanction.user_id == User.user_id, UserSanction.active(now())
+            ).exists().label("restricted"),
             team_count.label("team_count"),
         )
         .select_from(User)
@@ -376,10 +384,18 @@ def resolve_report(
     db: DB,
     reviewer: Reviewer,
 ):
-    report = db.get(TeamReport, report_id)
+    report = db.get(TeamReport, report_id, with_for_update=True)
     if report is None:
         raise HTTPException(404, "report_not_found")
 
+    if db.scalar(select(UserSanction.sanction_id).where(UserSanction.report_id == report_id)):
+        raise HTTPException(409, "report_already_sanctioned")
+    if body.sanction:
+        if body.status != "RESOLVED":
+            raise HTTPException(422, "sanction_requires_resolution")
+        if report.status not in OPEN_REPORT_STATUSES:
+            raise HTTPException(409, "report_closed")
+        issue(db, reviewer, report.reported_user_id, body.sanction, report_id)
     note = body.resolution_note if body.resolution_note else None
     report.status = body.status
     report.resolution_note = note
@@ -480,6 +496,7 @@ def user_detail(user_id: UUID, db: DB, reviewer: Reviewer):
         "portfolio_items": portfolio_items,
         "certifications": certifications,
         "received_reports": received_reports,
+        "sanctions": history(db, user_id),
     }
 
 

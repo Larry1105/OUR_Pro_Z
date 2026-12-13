@@ -9,6 +9,23 @@ import 'package:pro_z/services/api_client.dart';
 
 void main() {
   group('ApiClient', () {
+    test('suspension stops a signed-in session and exposes the reason', () async {
+      final client = ApiClient(
+        httpClient: MockClient((req) async => http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'detail': {'code': 'ACCOUNT_SUSPENDED', 'reason': '사유', 'ends_at': null},
+          })), 403,
+        )),
+        uriBuilder: (path, [q]) => Uri.http('localhost', path, q),
+      );
+      client.setAccessToken('session');
+      Map<String, dynamic>? restriction;
+      client.onRestriction = (value) => restriction = value;
+      await expectLater(client.getCertifications(), throwsA(isA<ApiException>()));
+      expect(restriction?['reason'], '사유');
+      client.dispose();
+    });
+
     test('handles 204 delete and binary evidence without JSON decoding', () async {
       final mock = MockClient((req) async {
         expect(req.headers['Authorization'], 'Bearer tok-123');

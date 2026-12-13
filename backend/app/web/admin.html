@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap">
   <link rel="stylesheet" href="/demo-assets/admin.css">
+  <script defer src="/demo-assets/admin-sanctions.js"></script>
+  <script defer src="/demo-assets/admin-pages.js"></script>
   <script defer src="/demo-assets/admin.js"></script>
 </head>
 <body>
@@ -58,32 +60,32 @@
 
       <p class="nav-group">회원</p>
       <button class="nav-item" type="button" data-route="users">회원 관리<span class="spacer"></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">제재 회원<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="sanctions">제재 회원<span class="spacer"></span></button>
 
       <p class="nav-group">심사</p>
       <button class="nav-item" type="button" data-route="schools">학교 인증 심사<span class="spacer"></span><span id="nav-count-schools" class="nav-count" hidden></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">자격증 심사<span class="spacer"></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">학교·학과 관리<span class="spacer"></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">자격증 종목 관리<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="certificates">자격증 심사<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="universities">학교·학과 관리<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="catalog">자격증 종목 관리<span class="spacer"></span></button>
 
       <p class="nav-group">신고·게시물</p>
       <button class="nav-item" type="button" data-route="reports">신고 처리<span class="spacer"></span><span id="nav-count-reports" class="nav-count" hidden></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">게시글·모집글<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="posts">게시글·모집글<span class="spacer"></span></button>
 
       <p class="nav-group">매칭·팀</p>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">매칭 모니터링<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="matching">매칭 모니터링<span class="spacer"></span></button>
       <button class="nav-item" type="button" data-route="teams">팀 관리<span class="spacer"></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">평가·경험치<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="evaluations">평가·경험치<span class="spacer"></span></button>
 
       <p class="nav-group">콘텐츠 운영</p>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">공모전 관리<span class="spacer"></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">공지·FAQ<span class="spacer"></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">약관·동의 버전<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="contests">공모전 관리<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="notices">공지·FAQ<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="terms">약관·동의 버전<span class="spacer"></span></button>
 
       <p class="nav-group">시스템</p>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">관리자 계정·권한<span class="spacer"></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">처리 이력<span class="spacer"></span></button>
-      <button class="nav-item" type="button" disabled title="준비 중인 메뉴예요">알림 템플릿<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="admins">관리자 계정·권한<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="history">처리 이력<span class="spacer"></span></button>
+      <button class="nav-item" type="button" data-route="templates">알림 템플릿<span class="spacer"></span></button>
 
       <div class="grow"></div>
       <div class="admin-info">

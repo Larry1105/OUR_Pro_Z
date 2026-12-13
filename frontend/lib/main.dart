@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/main_shell.dart';
+import 'screens/sanction_notice.dart';
 import 'screens/start_screen.dart';
 import 'state/app_state.dart';
 import 'state/demo_ui_state.dart';
@@ -54,8 +55,31 @@ class _ProZAppState extends State<ProZApp> {
       title: 'PRO Z',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
-      builder: (context, child) =>
-          MobileViewportFrame(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => MobileViewportFrame(
+        child: AnimatedBuilder(
+          animation: _appState,
+          child: child,
+          builder: (context, navigator) {
+            final blocked = _appState.restriction;
+            final warning = _appState.warning;
+            return Stack(fit: StackFit.expand, children: [
+              if (navigator != null) navigator,
+              if (blocked != null || warning != null)
+                SanctionNotice(
+                  key: ValueKey(blocked ?? warning?['sanction_id']),
+                  detail: blocked ?? warning!,
+                  blocked: blocked != null,
+                  onConfirm: () async {
+                    if (blocked == null) return _appState.confirmWarning();
+                    _navigator.currentState?.popUntil((route) => route.isFirst);
+                    _appState.logout();
+                  },
+                ),
+            ]);
+          },
+        ),
+      ),
+      navigatorKey: _navigator,
       home: AnimatedBuilder(
         animation: _appState,
         builder: (context, _) {
@@ -74,4 +98,6 @@ class _ProZAppState extends State<ProZApp> {
       ),
     );
   }
+
+  final _navigator = GlobalKey<NavigatorState>();
 }

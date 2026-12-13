@@ -22,6 +22,50 @@ import 'package:pro_z/state/app_state.dart';
 import 'package:pro_z/state/demo_ui_state.dart';
 
 void main() {
+  testWidgets('Account warning acknowledgement and suspension during use', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var acknowledged = false;
+    var blocked = false;
+    final app = await _signedIn((req) {
+      if (req.url.path == '/v1/me/warnings/w1/acknowledge' && req.method == 'POST') {
+        acknowledged = true;
+        return http.Response('', 204);
+      }
+      if (req.url.path == '/v1/me') {
+        return _json({
+          ..._profile,
+          'pending_warnings': [
+            if (!acknowledged) {'sanction_id': 'w1', 'reason': '경고 사유'},
+          ],
+          if (blocked)
+            'restriction': {'code': 'ACCOUNT_SUSPENDED', 'reason': '제한 사유', 'ends_at': null},
+        });
+      }
+      return null;
+    });
+    addTearDown(app.dispose);
+    await tester.pumpWidget(ProZApp(appState: app));
+    await tester.pumpAndSettle();
+    expect(find.text('경고 사유'), findsOneWidget);
+    await tester.tap(find.text('확인').last);
+    await tester.pumpAndSettle();
+    expect(acknowledged, isTrue);
+    await app.refreshMe();
+    await tester.pumpAndSettle();
+    expect(find.text('경고 사유'), findsNothing);
+    blocked = true;
+    await expectLater(app.refreshMe(), throwsException);
+    await tester.pumpAndSettle();
+    expect(app.isAuthenticated, isFalse);
+    expect(find.text('제한 사유'), findsOneWidget);
+    await tester.tap(find.text('로그인 화면으로'));
+    await tester.pumpAndSettle();
+    expect(find.text('제한 사유'), findsNothing);
+  });
+
   testWidgets('Start screen and two-step login preserve email when going back', (
     tester,
   ) async {

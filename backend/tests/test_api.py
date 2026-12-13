@@ -545,6 +545,73 @@ def test_remote_failure_preserves_raw_text_and_requeues(env, monkeypatch, respon
     assert (request["status"], request["failure_reason"], request["proposal_id"]) == ("QUEUED", reason, None)
 
 
+def test_sanctions_lifecycle(env):
+    from app.models import UserSanction
+    client, factory, (a, b, _, _, reviewer) = env
+    path = "/admin/sanctions"
+    body = {"user_id": str(a), "sanction_type": "WARNING", "reason": "경고 사유"}
+    call(client, b, "POST", path, 403, json=body)
+    call(client, reviewer, "POST", path, 403, json={**body, "user_id": str(reviewer)})
+    call(client, reviewer, "POST", path, 422, json={**body, "reason": " "})
+    warning = call(client, reviewer, "POST", path, 201, json=body)
+    assert call(client, a, "GET", "/me")["pending_warnings"][0]["reason"] == body["reason"]
+    ack = f"/me/warnings/{warning['sanction_id']}/acknowledge"
+    call(client, b, "POST", ack, 404)
+    call(client, a, "POST", ack, 204)
+    assert not call(client, a, "GET", "/me")["pending_warnings"]
+    body.update(sanction_type="TEMPORARY")
+    for days in [None, 0, 2, -1]:
+        call(client, reviewer, "POST", path, 422, json={**body, "days": days})
+    auth_headers = token(a)
+    temp = call(client, reviewer, "POST", path, 201, json={**body, "days": 7})
+    call(client, reviewer, "POST", path, 409, json={**body, "days": 7})
+    blocked = client.get("/v1/me/certifications", headers=auth_headers)
+    assert blocked.status_code == 403
+    assert blocked.json()["detail"]["code"] == "ACCOUNT_SUSPENDED"
+    assert call(client, a, "GET", "/me")["restriction"]["ends_at"]
+    assert call(client, reviewer, "GET", f"/admin/users/{a}")["restricted"]
+    item = f"{path}/{temp['sanction_id']}"
+    extended = call(client, reviewer, "PATCH", item, json={"days": 3})
+    assert extended["ends_at"] > temp["ends_at"]
+    with factory.begin() as db:
+        row = db.get(UserSanction, UUID(temp["sanction_id"]))
+        row.starts_at = now() - timedelta(days=11)
+        row.ends_at = now() - timedelta(days=1)
+    assert client.get("/v1/me/certifications", headers=auth_headers).status_code == 200
+    call(client, reviewer, "PATCH", item, 409, json={"days": 3})
+    body.update(sanction_type="PERMANENT")
+    permanent = call(client, reviewer, "POST", path, 201, json=body)
+    item = f"{path}/{permanent['sanction_id']}"
+    assert call(client, a, "GET", "/me")["restriction"]["ends_at"] is None
+    call(client, reviewer, "PATCH", item, 409, json={"days": 1})
+    call(client, reviewer, "POST", item + "/revoke", json={"reason": "해제"})
+    assert client.get("/v1/me/certifications", headers=auth_headers).status_code == 200
+    history = call(client, reviewer, "GET", path)
+    assert len(history) == 3 and not any(r["active"] for r in history)
+    assert history[0]["revoked_by"] == str(reviewer)
+
+
+def test_report_sanction_atomicity(env):
+    client, _, (a, b, c, d, reviewer) = env
+    queue_team(env)
+    prop = proposal_path(env)
+    for leader in (a, c, d):
+        res = vote(client, leader, prop)
+    report = call(client, a, "POST", f"/teams/{res['team_id']}/reports", 201, json={
+        "reported_user_id": str(b), "reason": "욕설", "description": "팀 채팅 욕설",
+    })
+    path = f"/admin/reports/{report['report_id']}"
+    decision = {"sanction_type": "TEMPORARY", "days": 1, "reason": "욕설"}
+    body = {"status": "RESOLVED", "sanction": decision}
+    call(client, reviewer, "PUT", path, 422, json={**body, "status": "DISMISSED"})
+    assert call(client, reviewer, "GET", "/admin/reports")[0]["status"] == "RECEIVED"
+    call(client, reviewer, "PUT", path, json=body)
+    call(client, reviewer, "PUT", path, 409, json=body)
+    assert call(client, reviewer, "GET", "/admin/reports")[0]["status"] == "RESOLVED"
+    assert call(client, reviewer, "GET", "/admin/sanctions")[0]["report_id"] == report["report_id"]
+    call(client, b, "GET", "/me/certifications", 403)
+
+
 def test_admin_console_endpoints_and_report_resolution(env):
     client, _, (a, b, c, d, reviewer) = env
     # HTML page loads cleanly with PRO Z admin login gate

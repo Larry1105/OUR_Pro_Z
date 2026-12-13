@@ -102,6 +102,8 @@ class ScoreBreakdown(Output):
 
 
 class Profile(Output):
+    restriction: dict | None = None
+    pending_warnings: list[dict] = []
     user_id: UUID
     name: str
     email: str

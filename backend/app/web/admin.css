@@ -363,3 +363,66 @@ details p { margin-top: 6px; }
   .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .login-gate { flex-direction: column; gap: 40px; }
 }
+
+/* 관리자 신규 화면. 기존 페이지의 공통 컴포넌트에는 영향을 주지 않는다. */
+.sanction-dialog {
+  width: min(520px, 95vw); max-height: 94vh; padding: 30px; border: 0;
+  border-radius: 24px; color: var(--text); background: white; box-shadow: var(--shadow);
+}
+.sanction-dialog::backdrop { background: rgb(37 40 51 / 42%); }
+.sanction-dialog form { display: flex; flex-direction: column; gap: 16px; }
+.sanction-dialog h2 { font-size: 18px; }
+.sanction-dialog textarea { min-height: 80px; }
+.admin-page { --panel-tint: #f4f1ff; line-height: 16px; }
+.console:has(.admin-page) .nav-item { line-height: 16px; }
+.console:has(.admin-page) :is(.nav-group,.console-label,.nav-count) { line-height: 13px; }
+.console:has(.admin-page) .brand-mark { line-height: 29px; }
+.console:has(.admin-page) .global-search input { width: 225px; line-height: 16px; }
+.admin-page .page-header { min-height: 53px; }
+.admin-page .field .tool-row { min-height: 24px; }
+.admin-page .split { grid-template-columns: minmax(0, 1fr) var(--right); }
+.admin-page .school-list { display: grid; gap: 12px; min-width: 0; }
+.admin-page .page-header h1 { line-height: 31px; }
+.admin-page .card-header { min-height: 19px; line-height: 19px; }
+.admin-page .card-header h2 { white-space: pre-wrap; }
+.admin-page .tabs { min-height: 40px; }
+.admin-page .tab { line-height: 17px; margin: 0; }
+.admin-page .field > span:first-child, .admin-page th { line-height: 14px; }
+.admin-page :is(.input,.select) { height: 40px; }
+.admin-page .field-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 12px; }
+.admin-page .field small { color: var(--red); font-size: 12px; line-height: 14px; }
+.admin-page .field .source-hint { color: var(--green); }
+.admin-page [aria-invalid=true] { border-color: var(--red); }
+.admin-page .kpi .value { line-height: 34px; }
+.admin-page .kpi .sub { line-height: 14px; }
+.admin-page .info-list dt { flex-basis: 100px; }
+.admin-page table { table-layout: fixed; overflow-wrap: anywhere; }
+.admin-page th, .admin-page .note:not([class*="note-"]), .admin-page .choice:has(:checked) { background: var(--panel-tint); }
+.admin-page .choice { min-height: 41px; }
+.admin-page .btn { line-height: 17px; }
+.admin-page .btn-secondary:disabled { color: var(--text); background: white; border-color: var(--border); }
+.admin-page .btn-primary { color: white; background: var(--primary); border-width: 0; }
+.admin-page .btn-danger:disabled { color: white; background: var(--red); }
+.admin-page .btn-ghost:disabled { color: var(--primary); }
+.admin-page .btn-sm { color: var(--primary-dark); background: white; border-color: var(--border-strong); line-height: 14px; }
+.admin-page .message-preview { padding: 16px; gap: 4px; min-height: 110px; overflow-wrap: anywhere; }
+.admin-page .message-preview h2 { font-size: 14px; }
+.admin-page .message-preview p { color: var(--text-sub); }
+.admin-page .media-slot {
+  display: grid; place-items: center; background: var(--panel-tint); color: var(--text-muted);
+  border: 1px solid var(--border); border-radius: 14px; overflow: hidden; max-width: 100%; overflow-wrap: anywhere;
+}
+.admin-page .poster { width: 320px; height: 180px; font-size: 13px; font-weight: 400; cursor: pointer; }
+.admin-page input:focus-visible + .poster { outline: 2px solid var(--primary); }
+.admin-page .poster img { width: 100%; height: 178px; object-fit: contain; }
+.admin-page .contest-preview { width: 370px; height: 260px; }
+.admin-page .proof { width: 600px; height: 440px; }
+.admin-page .proof img { max-width: 100%; max-height: 438px; }
+@media (max-width: 1200px) {
+  .admin-page .split { grid-template-columns: minmax(0,1fr); }
+  .admin-page table { table-layout: auto; }
+}
+@media (max-width: 900px) {
+  .admin-page .field-row { grid-auto-flow: row; }
+  .admin-page .page-header .actions, .admin-page .tool-row { flex-wrap: wrap; }
+}
