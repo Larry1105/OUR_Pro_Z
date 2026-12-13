@@ -395,14 +395,15 @@ async function verifyAndEnter(accessToken) {
 }
 
 /* ==================== 데이터 로더 ==================== */
+function setNavCount(id, n) {
+  $(id).textContent = String(n);
+  $(id).hidden = !(n > 0);
+}
+
 async function loadOverview() {
   overview = await api("/admin/overview");
-  const setCount = (id, n) => {
-    $(id).textContent = String(n);
-    $(id).hidden = !(n > 0);
-  };
-  setCount("nav-count-schools", overview.pending_school_verifications);
-  setCount("nav-count-reports", overview.open_reports);
+  setNavCount("nav-count-schools", overview.pending_school_verifications);
+  setNavCount("nav-count-reports", overview.open_reports);
   return overview;
 }
 
@@ -415,6 +416,7 @@ async function loadSchoolsAll() {
   const [pending, approved, rejected] = await Promise.all(
     ["PENDING", "APPROVED", "REJECTED"].map(status => api(queryUrl("/admin/school-verifications", { status }))),
   );
+  setNavCount("nav-count-schools", pending.length);
   return { PENDING: pending, APPROVED: approved, REJECTED: rejected, all: [...pending, ...approved, ...rejected] };
 }
 
@@ -485,6 +487,8 @@ async function renderDashboard() {
     loadSchoolsAll(),
     loadUsersMap(),
   ]);
+  // Keep the badge and dashboard on the same snapshot if the two requests finish out of order.
+  setNavCount("nav-count-schools", schools.PENDING.length);
   const nameOf = id => users.get(id)?.name ?? NA;
 
   const openReports = reports.filter(r => r.status === "RECEIVED");
@@ -492,7 +496,7 @@ async function renderDashboard() {
     ...schools.PENDING.map(s => ({ kind: "school", at: s.requested_at, item: s })),
     ...openReports.map(r => ({ kind: "report", at: r.created_at, item: r })),
   ].sort((a, b) => new Date(a.at) - new Date(b.at));
-  const waiting = ov.open_reports + ov.pending_school_verifications;
+  const waiting = ov.open_reports + schools.PENDING.length;
   const oldest = queue.length ? hoursSince(queue[0].at) : 0;
   const lateSchools = schools.PENDING.filter(s => hoursSince(s.requested_at) >= 24).length;
   const lateReports = openReports.filter(r => hoursSince(r.created_at) >= 24).length;
@@ -571,7 +575,10 @@ async function renderDashboard() {
       btn("대기 목록 보기", "secondary", () => navigate(lateSchools || !openReports.length ? "#/schools" : "#/reports")),
     ),
     h("div", { class: "kpi-row" },
-      kpi("학교 인증 대기", `${ov.pending_school_verifications}건`, `24시간 초과 ${lateSchools}건`, "amb", () => navigate("#/schools")),
+      kpi("학교 인증 대기", `${schools.PENDING.length}건`, `24시간 초과 ${lateSchools}건`, "amb", () => {
+        Object.assign(ui.schools, { tab: "PENDING", q: "", school: "", page: 1 });
+        navigate("#/schools");
+      }),
       kpi("자격증 심사 대기", NA, NA, "muted"),
       kpi("신고 처리 대기", `${ov.open_reports}건`, `전체 ${ov.total_reports}건`, "red", () => navigate("#/reports")),
       kpi("이용 제한 중 회원", [...users.values()].filter(u => u.restricted).length + "명", "제재 회원", "red", () => navigate("#/sanctions")),

@@ -114,6 +114,28 @@ def vote(client, uid, path, status=200, decision="ACCEPTED"):
     return call(client, uid, "PUT", path + "/response", status, json={"status": decision})
 
 
+def test_school_review_count_matches_queue_after_email_confirmation(env):
+    from app.models import SchoolVerification
+    client, factory, (a, _, _, _, reviewer) = env
+    with factory.begin() as db:
+        db.get(User, a).email_confirmed_at = None
+        db.add(SchoolVerification(user_id=a, school="hanbit", evidence=b"proof"))
+
+    def check(expected):
+        queue = call(client, reviewer, "GET", "/admin/school-verifications?status=PENDING")
+        overview = call(client, reviewer, "GET", "/admin/overview")
+        assert overview["pending_school_verifications"] == len(queue) == expected
+        return queue
+
+    check(0)
+    with factory.begin() as db:
+        db.get(User, a).email_confirmed_at = now()
+    item = check(1)[0]
+    call(client, reviewer, "PUT", f"/admin/school-verifications/{item['verification_id']}/response",
+         json={"status": "APPROVED"})
+    check(0)
+
+
 def test_profile_consent_and_private_school_review(env):
     client, _, (a, b, _, _, reviewer) = env
     assert client.get("/v1/me").status_code == 401

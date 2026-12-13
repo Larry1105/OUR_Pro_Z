@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.orm import aliased
 
+from app.accounts import school_review_query
 from app.auth import Reviewer
 from app.db import DB, now
 from app.sanctions import Decision, NamedSanction, history, issue
@@ -326,13 +327,8 @@ def overview(db: DB, reviewer: Reviewer):
         or 0
     )
     total_teams = db.scalar(select(func.count(Team.team_id))) or 0
-    pending_schools = (
-        db.scalar(
-            select(func.count(SchoolVerification.verification_id)).where(
-                SchoolVerification.status == "PENDING"
-            )
-        )
-        or 0
+    pending_schools = db.scalar(
+        school_review_query("PENDING").with_only_columns(func.count(SchoolVerification.verification_id))
     )
     return AdminOverview(
         total_users=int(total_users),

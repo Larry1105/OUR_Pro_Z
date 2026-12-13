@@ -681,17 +681,22 @@ def read_evidence(verification_id: UUID, db: DB, user: CurrentUser):
     )
 
 
-@router.get("/admin/school-verifications", response_model=list[SchoolReview])
-def review_queue(db: DB, reviewer: Reviewer, status: str = "PENDING"):
-    return db.scalars(
+def school_review_query(status: str):
+    return (
         select(SchoolVerification)
         .join(User, User.user_id == SchoolVerification.user_id)
         .where(
             SchoolVerification.status == status,
             User.email_confirmed_at.is_not(None),
         )
-        .order_by(SchoolVerification.requested_at, SchoolVerification.verification_id)
-    ).all()
+    )
+
+
+@router.get("/admin/school-verifications", response_model=list[SchoolReview])
+def review_queue(db: DB, reviewer: Reviewer, status: str = "PENDING"):
+    return db.scalars(school_review_query(status).order_by(
+        SchoolVerification.requested_at, SchoolVerification.verification_id
+    )).all()
 
 
 @router.put("/admin/school-verifications/{verification_id}/response", response_model=SchoolReview)
