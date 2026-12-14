@@ -555,7 +555,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('나의 경험치  20 / 100'), findsOneWidget);
+      expect(find.text('경험치 20 / 100 · D0'), findsOneWidget);
+      await tester.tap(find.text('경험치 20 / 100 · D0'));
+      await tester.pumpAndSettle();
+      expect(find.text('/ 100 · D0'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(ExperienceScoreScreen))).pop();
+      await tester.pumpAndSettle();
       expect(find.text('자기소개서 분석'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('mypage-edit-profile-tile')));
@@ -573,7 +578,7 @@ void main() {
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
 
-      expect(find.text('나의 경험치  27 / 100'), findsOneWidget);
+      expect(find.text('경험치 27 / 100 · D0'), findsOneWidget);
 
       // Verify Settings (16-S) opens and uses PRO Z branding
       await tester.pumpWidget(
@@ -1203,6 +1208,11 @@ void main() {
 
       expect(selectedTab, isNull);
       expect(find.text('공모전 상세'), findsOneWidget);
+      expect(
+        find.image(const AssetImage('assets/images/service_idea_contest.png')),
+        findsOneWidget,
+      );
+      expect(find.text('포스터 이미지'), findsNothing);
       expect(find.text('대학생 창업 지원 협회 (예시)'), findsOneWidget);
       expect(find.text('프로젝트 참여하기'), findsOneWidget);
 

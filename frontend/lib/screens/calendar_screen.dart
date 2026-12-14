@@ -2272,6 +2272,7 @@ class ContestDetailScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     textStyle: const TextStyle(
+                      fontFamily: 'Noto Sans KR',
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -2307,6 +2308,7 @@ class ContestDetailScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     textStyle: const TextStyle(
+                      fontFamily: 'Noto Sans KR',
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
@@ -2319,23 +2321,40 @@ class ContestDetailScreen extends StatelessWidget {
           ],
         ),
         children: [
-          // Figma 325:604: #EBEBF0, h170, r8, #8E92A0 13pt.
-          Container(
-            height: 170,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFFEBEBF0),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Text(
-              '포스터 이미지',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.5,
-                color: Color(0xFF8E92A0),
+          if (contest.number == -1)
+            Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 170),
+                  child: AspectRatio(
+                    aspectRatio: 1817 / 866,
+                    child: Image.asset(
+                      'assets/images/service_idea_contest.png',
+                      fit: BoxFit.contain,
+                      semanticLabel: '${contest.title} 포스터',
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            Container(
+              height: 170,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEBEBF0),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                '포스터 이미지',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: Color(0xFF8E92A0),
+                ),
               ),
             ),
-          ),
           const SizedBox(height: 12),
           Text(
             contest.title,

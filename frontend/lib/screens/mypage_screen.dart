@@ -11,6 +11,7 @@ import '../core/file_helper.dart';
 import '../core/formatters.dart';
 import '../models/api_models.dart';
 import '../models/demo_models.dart';
+import '../core/experience_grade.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
@@ -216,6 +217,7 @@ class MyPageScreen extends StatelessWidget {
       if (me == null) {
         return const Center(child: Text('로그인 후 마이페이지를 확인할 수 있어요.'));
       }
+      final experience = experienceGrade(me.personalScore);
       final team = appState.teams.firstOrNull;
       final current = demoState.localProjectProgress
           .where((project) => !project.isCompleted)
@@ -389,7 +391,7 @@ class MyPageScreen extends StatelessWidget {
                           children: [
                             Expanded(
                               child: _profileAction(
-                                '나의 경험치  ${me.personalScore.toStringAsFixed(0)} / 100',
+                                '경험치 ${experience.points} / 100 · ${experience.grade}',
                                 () => go(
                                   ExperienceScoreScreen(
                                     appState: appState,
@@ -869,6 +871,7 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
       final breakdown = me.scoreBreakdown;
       final isV2 = breakdown?.scoreVersion == 2;
       final score = me.personalScore.clamp(0, 100);
+      final experience = experienceGrade(me.personalScore);
       final bio = (me.bio ?? '').trim().runes.length;
       final certificatePoints = breakdown != null
           ? breakdown.certificationBonus
@@ -906,7 +909,7 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
-                        score.toStringAsFixed(0),
+                        experience.points.toString(),
                         style: const TextStyle(
                           fontSize: 40,
                           fontWeight: FontWeight.w700,
@@ -915,9 +918,9 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Text(
-                        '/ 100',
-                        style: TextStyle(
+                      Text(
+                        '/ 100 · ${experience.grade}',
+                        style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
                           height: 1.5,
