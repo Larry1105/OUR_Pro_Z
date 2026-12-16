@@ -107,6 +107,12 @@ jobs:
             if [ -f ~/pro-z/start.sh ] && grep -q "up -d --force-recreate" ~/pro-z/start.sh; then
               sed -i "s|docker compose -f compose.oci.yaml up -d --force-recreate|docker compose -f compose.oci.yaml down --remove-orphans; docker compose -f compose.oci.yaml up -d --remove-orphans|" ~/pro-z/start.sh
             fi
+            # Demo accounts use a password published in this repository, so never seed them in production.
+            sed -i -e "s|python3* -m app\.seed|true|g" -e "s|시드 계정 확인 및 준비 (app\.seed)|시드 계정 생성 생략|" ~/pro-z/start.sh
+            if grep -v "^ *#" ~/pro-z/start.sh | grep -q "app\.seed"; then
+              echo "::error::start.sh still runs app.seed. Remove it before deploying."
+              exit 1
+            fi
             bash ~/pro-z/start.sh
             SITE_ADDRESS=$(grep -E "^SITE_ADDRESS=" ~/pro-z/.env | tail -n 1 | cut -d "=" -f 2- | tr -d "\r" | xargs || true)
             if [ -n "$SITE_ADDRESS" ]; then
