@@ -786,16 +786,15 @@ class _MatchingScreenState extends State<MatchingScreen> {
                           ),
                         ),
                       ] else ...[
-                        // 매칭 전송 아이콘 (322:729): 112 box, rocket 110×102.
+                        // 매칭 대기 로켓 로딩 애니메이션 (matching_loading.gif).
                         Center(
                           child: SizedBox.square(
-                            dimension: 112,
-                            child: Center(
-                              child: SvgPicture.asset(
-                                'assets/icons/logo_rocket_matching.svg',
-                                width: 110,
-                                height: 102,
-                              ),
+                            dimension: 152,
+                            child: Image.asset(
+                              'assets/images/matching_loading.gif',
+                              width: 152,
+                              height: 152,
+                              fit: BoxFit.contain,
                             ),
                           ),
                         ),
