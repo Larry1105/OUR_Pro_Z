@@ -256,6 +256,15 @@ def test_team_leave_complete_evaluations_and_disband(env):
     client, factory, (u1, u2, _), team_id = env
     h1, h2 = _token(u1), _token(u2)
 
+    # Rating on ACTIVE team is blocked until completed
+    active_rating = client.post(
+        f"/v1/teams/{team_id}/ratings",
+        headers=h1,
+        json={"ratee_user_id": str(u2), "score": 1, "comment": "아직 진행 중"},
+    )
+    assert active_rating.status_code == 409
+    assert active_rating.json()["detail"] == "team_not_completed"
+
     # Team has 2/3 members -> leave is allowed (let's test complete + evaluation status first, then disband on a 2nd team)
     completed = client.post(f"/v1/teams/{team_id}/complete", headers=h1)
     assert completed.status_code == 200
@@ -268,18 +277,26 @@ def test_team_leave_complete_evaluations_and_disband(env):
     assert ev1["is_closed"] is False
     assert all(not m["submitted"] for m in ev1["members"])
 
-    # u1 submits rating for u2 -> u1 shows submitted=True
+    before_u2 = client.get("/v1/me", headers=h2).json()
+
+    # u1 submits rating for u2 -> u1 shows submitted=True, but u2's score & peer_rating stay blind
     assert client.post(
         f"/v1/teams/{team_id}/ratings",
         headers=h1,
-        json={"ratee_user_id": str(u2), "score": 5, "comment": "좋았어요"},
+        json={"ratee_user_id": str(u2), "score": 1, "comment": "연락이 잘 안 됐어요"},
     ).status_code == 201
     ev2 = client.get(f"/v1/teams/{team_id}/evaluations/status", headers=h1).json()
     by_id = {m["user_id"]: m["submitted"] for m in ev2["members"]}
     assert by_id[str(u1)] is True
     assert by_id[str(u2)] is False
+    assert ev2["is_closed"] is False
 
-    # Move deadline into the past -> closed & rating blocked with 409
+    blind_u2 = client.get("/v1/me", headers=h2).json()
+    assert blind_u2["personal_score"] == before_u2["personal_score"]
+    assert blind_u2["peer_rating"] == before_u2["peer_rating"]
+    assert blind_u2["score_breakdown"]["peer_delta"] == 0.0
+
+    # Move deadline into the past -> closed, late rating blocked, and /v1/me settles with n=1 conservative penalty (-1.0)
     with factory.begin() as db:
         team = db.get(Team, team_id)
         team.evaluation_deadline = now() - timedelta(minutes=5)
@@ -293,6 +310,11 @@ def test_team_leave_complete_evaluations_and_disband(env):
     )
     assert late_rating.status_code == 409
     assert late_rating.json()["detail"] == "evaluation_deadline_passed"
+
+    settled_u2 = client.get("/v1/me", headers=h2).json()
+    assert settled_u2["peer_rating"] == 1.0
+    assert settled_u2["score_breakdown"]["peer_delta"] == -1.0
+    assert settled_u2["personal_score"] == 49.0
 
     # Create a second active team (2/3 capacity) to test leave + disband
     ts = now()
@@ -321,3 +343,105 @@ def test_team_leave_complete_evaluations_and_disband(env):
     assert disbanded.json()["status"] == "DISBANDED"
     notifs = client.get("/v1/notifications", headers=h1).json()
     assert any(n["kind"] == "TEAM_DISBANDED" and n["team_id"] == str(t2_id) for n in notifs)
+
+
+def test_blind_ratings_settle_immediately_when_all_members_finish(env):
+    from app.scoring import settle_expired_team_evaluations
+
+    client, factory, (u1, u2, u3), team_id = env
+    h1, h2, h3 = _token(u1), _token(u2), _token(u3)
+
+    # Add u3 so the team has 3 members (each member must rate 2 teammates; 6 ratings total)
+    with factory.begin() as db:
+        db.add(TeamMember(team_id=team_id, user_id=u3, joined_at=now()))
+        for uid in (u1, u2, u3):
+            summary = db.get(PortfolioSummary, uid)
+            summary.peer_rating = None
+            summary.personal_score = 50.0
+
+    assert client.post(f"/v1/teams/{team_id}/complete", headers=h1).status_code == 200
+
+    # u1 rates only u2 -> u1 is not finished yet (submitted=False) and scores stay blind
+    assert client.post(
+        f"/v1/teams/{team_id}/ratings", headers=h1, json={"ratee_user_id": str(u2), "score": 1}
+    ).status_code == 201
+    ev_partial = client.get(f"/v1/teams/{team_id}/evaluations/status", headers=h1).json()
+    assert {m["user_id"]: m["submitted"] for m in ev_partial["members"]}[str(u1)] is False
+    assert ev_partial["is_closed"] is False
+
+    # Submit 4 more ratings (5/6 total) -> still blind for everyone
+    for hdr, ratee, score in (
+        (h1, u3, 5),
+        (h2, u1, 4),
+        (h2, u3, 5),
+        (h3, u1, 5),
+    ):
+        assert client.post(
+            f"/v1/teams/{team_id}/ratings", headers=hdr, json={"ratee_user_id": str(ratee), "score": score}
+        ).status_code == 201
+
+    ev_five = client.get(f"/v1/teams/{team_id}/evaluations/status", headers=h1).json()
+    submitted_map = {m["user_id"]: m["submitted"] for m in ev_five["members"]}
+    assert submitted_map == {str(u1): True, str(u2): True, str(u3): False}
+    assert ev_five["is_closed"] is False
+    assert client.get("/v1/me", headers=h2).json()["peer_rating"] is None
+    assert client.get("/v1/me", headers=h3).json()["personal_score"] == 50.0
+
+    # Final 6th rating (u3 rates u2 with 1) -> settles immediately before deadline!
+    # u2 received [1, 1] (n=2 -> conservative -2.0 instead of -4.0), u3 received [5, 5] (+3.0), u1 received [4, 5] (+3.0)
+    assert client.post(
+        f"/v1/teams/{team_id}/ratings", headers=h3, json={"ratee_user_id": str(u2), "score": 1}
+    ).status_code == 201
+
+    ev_done = client.get(f"/v1/teams/{team_id}/evaluations/status", headers=h1).json()
+    assert ev_done["is_closed"] is True
+    assert ev_done["days_remaining"] == 0
+    assert all(m["submitted"] for m in ev_done["members"])
+
+    me_u1 = client.get("/v1/me", headers=h1).json()
+    me_u2 = client.get("/v1/me", headers=h2).json()
+    me_u3 = client.get("/v1/me", headers=h3).json()
+    assert me_u1["peer_rating"] == 4.5
+    assert me_u1["personal_score"] == 53.0
+    assert me_u2["peer_rating"] == 1.0
+    assert me_u2["score_breakdown"]["peer_delta"] == -2.0
+    assert me_u2["personal_score"] == 48.0
+    assert me_u3["peer_rating"] == 5.0
+    assert me_u3["personal_score"] == 53.0
+
+    # Also verify worker helper settles an expired completed team in the background
+    ts = now()
+    with factory.begin() as db:
+        p3 = MatchProposal(
+            proposal_id=uuid4(), status="CONFIRMED", proposed_at=ts,
+            expires_at=ts + timedelta(hours=24), reason="expired eval team",
+        )
+        db.add(p3)
+        db.flush()
+        t3 = Team(
+            team_id=uuid4(), proposal_id=p3.proposal_id, keywords=["ai"],
+            confirmed_at=ts, status="COMPLETED", completed_at=ts,
+            evaluation_deadline=ts + timedelta(days=7), capacity=2,
+        )
+        db.add(t3)
+        db.flush()
+        db.add_all([
+            TeamMember(team_id=t3.team_id, user_id=u1, joined_at=ts),
+            TeamMember(team_id=t3.team_id, user_id=u2, joined_at=ts),
+        ])
+        t3_id = t3.team_id
+
+    assert client.post(
+        f"/v1/teams/{t3_id}/ratings", headers=h1, json={"ratee_user_id": str(u2), "score": 2}
+    ).status_code == 201
+
+    with factory.begin() as db:
+        t3_row = db.get(Team, t3_id)
+        t3_row.evaluation_deadline = now() - timedelta(minutes=1)
+
+    with factory.begin() as db:
+        assert settle_expired_team_evaluations(db) == 1
+        summary_u2 = db.get(PortfolioSummary, u2)
+        # Previous team: [1, 1] (-2.0), this team: [2] (n=1 -> -0.5) => total peer_delta -2.5 => 47.5
+        assert summary_u2.personal_score == 47.5
+        assert summary_u2.peer_rating == 1.33

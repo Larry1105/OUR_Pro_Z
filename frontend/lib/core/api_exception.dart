@@ -140,6 +140,16 @@ class ApiException implements Exception {
         return '해당 매칭 제안을 찾을 수 없거나 열람 권한이 없습니다.';
       case 'team_not_found':
         return '해당 확정 팀을 찾을 수 없거나 열람 권한이 없습니다.';
+      case 'team_not_completed':
+        return '완료된 팀에서만 팀원 평가를 등록할 수 있습니다.';
+      case 'evaluation_deadline_passed':
+        return '팀원 평가 마감 기한이 지나 평가를 등록할 수 없습니다.';
+      case 'rating_already_submitted':
+        return '이미 해당 팀원에 대한 평가를 제출했습니다.';
+      case 'self_rating_forbidden':
+        return '본인에게는 평가를 남길 수 없습니다.';
+      case 'ratee_not_team_member':
+        return '해당 사용자는 이 팀의 멤버가 아닙니다.';
       case 'portfolio_item_not_found':
         return '해당 포트폴리오 항목을 찾을 수 없습니다.';
       case 'name_required':

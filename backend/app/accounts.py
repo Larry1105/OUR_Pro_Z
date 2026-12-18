@@ -32,7 +32,7 @@ from app.portfolio import AI_ANALYSIS_POLICY_VERSION, is_ai_analysis_consented, 
 from app.schemas import AccessToken, BioAnalysis, CertificationInput, CertificationView, Credentials
 from app.schemas import PortfolioLinksInput, PortfolioLinksView, Profile, ProfilePatch
 from app.schemas import SchoolApplication, SchoolDecision, SchoolReview, ScoreBreakdown, SignupRegistration, SignupResponse
-from app.scoring import compute_user_score_breakdown, recalculate_user_scores
+from app.scoring import compute_user_score_breakdown, recalculate_user_scores, settle_expired_team_evaluations
 
 router = APIRouter(prefix="/v1", tags=["Account and school verification"])
 logger = logging.getLogger(__name__)
@@ -416,6 +416,8 @@ def _analyze_and_save_bio(db, user_id: UUID, saved_bio: str) -> None:
 
 @router.get("/me", response_model=Profile)
 def profile(db: DB, user: AuthenticatedUser):
+    if settle_expired_team_evaluations(db, user_id=user.user_id):
+        db.commit()
     summary = db.get(PortfolioSummary, user.user_id, populate_existing=True)
     latest = db.scalar(user_verifications(db, user.user_id).limit(1))
     breakdown = compute_user_score_breakdown(db, user)

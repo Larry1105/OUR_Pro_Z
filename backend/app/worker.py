@@ -16,6 +16,7 @@ from app.models import MatchProposal, MatchRequest, PortfolioSummary, ProposalRe
 from app.policy import ROLE_WEIGHTS
 from app.proposals import expire_locked, notify, participants_by_request, projects_by_user, proposal_parties
 from app.requests import release_reservations, reservations_for
+from app.scoring import settle_expired_team_evaluations
 
 LOGGER = logging.getLogger(__name__)
 LEASE = timedelta(seconds=max(30, 2 * settings.matching_model.timeout + 10) if settings.matching_model else 30)
@@ -245,6 +246,7 @@ def run_once(session_factory=SessionLocal, model=None):
         expire_proposals(db)
         recover_leases(db)
         cleanup_expired_pending_signups(db)
+        settle_expired_team_evaluations(db)
     claim = claim_request(session_factory)
     if claim is None:
         return None

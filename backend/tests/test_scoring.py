@@ -24,25 +24,66 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(calculate_scores(None, 0, [2.5, 3.125], []), (55.62, None))
         self.assertEqual(calculate_scores(None, 0, [5, 4, 3], []), (60.0, None))
 
-    def test_team_rating_mapping(self):
-        for score, expected in ((1, 46.0), (2, 48.0), (3, 50.0), (4, 52.0), (5, 53.0)):
+    def test_team_rating_mapping_for_single_rater_applies_conservative_penalty(self):
+        for score, expected in ((1, 49.0), (2, 49.5), (3, 50.0), (4, 52.0), (5, 53.0)):
             with self.subTest(score=score):
                 self.assertEqual(calculate_scores(None, 0, [], [(uuid4(), score)]), (expected, score))
 
-    def test_peer_rating_averages_individual_votes_and_team_delta_rounds_half_up(self):
+    def test_two_raters_halve_negative_deltas_and_preserve_positive_deltas(self):
+        cases = (
+            ((4, 5), 53.0, 4.5),
+            ((4, 1), 50.0, 2.5),
+            ((2, 3), 50.0, 2.5),
+            ((3, 1), 49.0, 2.0),
+            ((2, 1), 49.0, 1.5),
+            ((1, 1), 48.0, 1.0),
+        )
+        for scores, expected_score, expected_peer in cases:
+            with self.subTest(scores=scores):
+                team = uuid4()
+                ratings = [(team, s) for s in scores]
+                self.assertEqual(calculate_scores(None, 0, [], ratings), (expected_score, expected_peer))
+
+    def test_three_or_more_raters_use_median_with_full_deltas(self):
+        cases = (
+            ((5, 4, 1), 52.0, 3.33),
+            ((4, 1, 1), 46.0, 2.0),
+            ((3, 3, 1), 50.0, 2.33),
+            ((5, 3, 2, 1), 50.0, 2.75),
+            ((4, 2, 1, 1), 48.0, 2.0),
+            ((4, 1, 1, 1), 46.0, 1.75),
+        )
+        for scores, expected_score, expected_peer in cases:
+            with self.subTest(scores=scores):
+                team = uuid4()
+                ratings = [(team, s) for s in scores]
+                self.assertEqual(calculate_scores(None, 0, [], ratings), (expected_score, expected_peer))
+
+    def test_peer_rating_averages_individual_votes_across_teams(self):
         team = uuid4()
         ratings = [(team, 4), (team, 5), (uuid4(), 1)]
-        self.assertEqual(calculate_scores(None, 0, [], ratings), (49.0, 3.33))
-        self.assertEqual(calculate_scores(None, 0, [], [(team, 2), (team, 3)]), (50.0, 2.5))
+        self.assertEqual(calculate_scores(None, 0, [], ratings), (52.0, 3.33))
 
     def test_peer_delta_caps_the_net_positive_total_only(self):
         high_ratings = [(uuid4(), 5) for _ in range(4)]
         self.assertEqual(calculate_scores(None, 0, [], high_ratings), (60.0, 5.0))
-        self.assertEqual(calculate_scores(None, 0, [], [*high_ratings, (uuid4(), 1)]), (58.0, 4.2))
-        self.assertEqual(calculate_scores(None, 0, [], [(uuid4(), 1) for _ in range(3)]), (38.0, 1.0))
+        low_team = uuid4()
+        consensus_low = [(low_team, 1), (low_team, 1), (low_team, 1)]
+        self.assertEqual(calculate_scores(None, 0, [], [*high_ratings, *consensus_low]), (58.0, 3.29))
+        three_low_teams = [
+            (team_id, 1)
+            for team_id in (uuid4(), uuid4(), uuid4())
+            for _ in range(3)
+        ]
+        self.assertEqual(calculate_scores(None, 0, [], three_low_teams), (38.0, 1.0))
 
     def test_total_clamps_to_zero_and_one_hundred(self):
-        self.assertEqual(calculate_scores(None, 0, [], [(uuid4(), 1) for _ in range(13)]), (0.0, 1.0))
+        many_low_teams = [
+            (team_id, 1)
+            for team_id in (uuid4() for _ in range(13))
+            for _ in range(3)
+        ]
+        self.assertEqual(calculate_scores(None, 0, [], many_low_teams), (0.0, 1.0))
         high_ratings = [(uuid4(), 5) for _ in range(4)]
         self.assertEqual(calculate_scores("a" * 500, 10, [5, 5], high_ratings), (95.0, 5.0))
         # The current weights max out at 95, so a higher base exercises the upper clamp.
@@ -176,7 +217,7 @@ class ScoringV2Tests(unittest.TestCase):
             post_project_count=0,
             portfolio_update_count=0,
             certification_scores=[],
-            ratings=[(uuid4(), 1) for _ in range(15)],
+            ratings=[(team_id, 1) for team_id in (uuid4() for _ in range(15)) for _ in range(3)],
             inactivity_penalty_applied=True,
         )
         self.assertEqual(floored.total_score, 0.0)

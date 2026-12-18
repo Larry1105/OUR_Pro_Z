@@ -593,6 +593,20 @@ void main() {
     await client.leaveTeam('team-1');
     expect((await client.disbandTeam('team-1')).status, 'DISBANDED');
   });
+
+  test('maps team rating business errors to user-facing messages', () {
+    final notCompleted = ApiException.fromResponse(409, {'detail': 'team_not_completed'});
+    expect(notCompleted.code, 'team_not_completed');
+    expect(notCompleted.message, contains('완료된 팀'));
+
+    final deadlinePassed = ApiException.fromResponse(409, {'detail': 'evaluation_deadline_passed'});
+    expect(deadlinePassed.code, 'evaluation_deadline_passed');
+    expect(deadlinePassed.message, contains('마감 기한'));
+
+    final duplicate = ApiException.fromResponse(409, {'detail': 'rating_already_submitted'});
+    expect(duplicate.code, 'rating_already_submitted');
+    expect(duplicate.message, contains('이미'));
+  });
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';

@@ -330,6 +330,7 @@ class Team(Base):
     rematch_status: Mapped[str] = mapped_column(String(24), default="NONE", server_default="NONE")
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     evaluation_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    evaluations_settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     disbanded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     disband_reason: Mapped[str | None] = mapped_column(String(500))
 

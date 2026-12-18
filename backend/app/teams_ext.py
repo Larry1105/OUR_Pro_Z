@@ -232,16 +232,33 @@ def evaluation_status(team_id: UUID, db: DB, user: CurrentUser):
         .where(TeamMember.team_id == team_id)
         .order_by(User.user_id)
     ).all()
-    rated_raters = set(
-        db.scalars(select(TeamRating.rater_user_id).where(TeamRating.team_id == team_id).distinct()).all()
+    member_ids = [uid for uid, _ in members]
+    expected_per_rater = max(1, len(member_ids) - 1)
+    rater_counts = (
+        dict(
+            db.execute(
+                select(TeamRating.rater_user_id, func.count())
+                .where(
+                    TeamRating.team_id == team_id,
+                    TeamRating.rater_user_id.in_(member_ids),
+                    TeamRating.ratee_user_id.in_(member_ids),
+                )
+                .group_by(TeamRating.rater_user_id)
+            ).all()
+        )
+        if len(member_ids) >= 2
+        else {}
     )
+    rated_raters = {uid for uid, count in rater_counts.items() if int(count) >= expected_per_rater}
     current = now()
     deadline = team.evaluation_deadline
     days_remaining: int | None = None
-    is_closed = False
+    is_closed = team.evaluations_settled_at is not None or (
+        len(member_ids) >= 2 and len(rated_raters) == len(member_ids)
+    )
     if deadline is not None:
         seconds_left = (deadline - current).total_seconds()
-        if seconds_left <= 0:
+        if seconds_left <= 0 or is_closed:
             days_remaining = 0
             is_closed = True
         else:

@@ -3969,25 +3969,12 @@ class _ProjectProgressScreenState extends State<ProjectProgressScreen> {
                   ),
                 ),
               ),
-            // App-only: confirmed server teams (active) can submit deliverables or be rated.
+            // Confirmed active teams can submit deliverables; ratings unlock after completion.
             for (final team in teams.where((t) => t.status == 'ACTIVE'))
               _progressCard(
                 teamDisplayTitle(team),
                 '현재 ${team.members.length}명 참여 중 · 팀 확정',
-                rated: rated.contains(team.teamId),
-                openRating: rated.contains(team.teamId)
-                    ? null
-                    : () async {
-                        await openSection<void>(
-                          context,
-                          TeamEvaluationScreen(
-                            appState: appState,
-                            demoState: demoState,
-                            team: team,
-                          ),
-                        );
-                        if (mounted) setState(() {});
-                      },
+                note: '팀원 평가는 프로젝트가 끝나면 열려요.',
                 openTeam: () => openSection<void>(
                   context,
                   _DeliverableSubmitScreen(
@@ -4533,7 +4520,7 @@ class _TeamEvaluationScreenState extends State<TeamEvaluationScreen> {
             ),
           ),
           const Text(
-            '평가는 익명으로 반영되고, 팀원 모두 제출한 뒤 한꺼번에 공개돼요.',
+            '평가는 익명으로 진행되며, 팀원 모두 제출하거나 평가 마감 후 한꺼번에 반영돼요.',
             style: TextStyle(
               fontSize: 12,
               height: 1.5,
@@ -5264,7 +5251,7 @@ class _EvaluationDeadlineScreenState extends State<_EvaluationDeadlineScreen> {
         ),
         const P1Label('팀원 평가 현황'),
         ...memberCards,
-        const P1Note('평가 기한과 미제출 처리 기준은 운영 정책 확인이 필요해요.'),
+        const P1Note('평가는 팀원 전원 제출 시 즉시, 미제출 시 마감 후 일괄 반영돼요.'),
       ],
     );
   }

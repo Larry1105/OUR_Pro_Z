@@ -651,6 +651,11 @@ def test_admin_console_endpoints_and_report_resolution(env):
     assert team_id is not None
 
     call(client, a, "POST", f"/teams/{team_id}/messages", 201, json={"content": "첫 회의 시간 정해요"})
+    blocked = call(client, a, "POST", f"/teams/{team_id}/ratings", 409, json={
+        "ratee_user_id": str(b), "score": 5, "comment": "협업이 빨라요",
+    })
+    assert blocked["detail"] == "team_not_completed"
+    call(client, a, "POST", f"/teams/{team_id}/complete", 200)
     call(client, a, "POST", f"/teams/{team_id}/ratings", 201, json={
         "ratee_user_id": str(b), "score": 5, "comment": "협업이 빨라요",
     })

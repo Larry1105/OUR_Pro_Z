@@ -938,8 +938,9 @@ class _TeamChatMenuScreenState extends State<TeamChatMenuScreen> {
                   ],
                 ),
                 ...team.members.map(_memberRow),
-                // Ratings / friends entries are app-only (no Page 1 frame).
+                // Ratings are only available after the team is completed.
                 if (me != null &&
+                    team.status == 'COMPLETED' &&
                     team.members.any((member) => member.userId != me))
                   _SecondaryCardButton(
                     label: '팀원 별점 평가 →',
@@ -2283,7 +2284,7 @@ class _TeamRatingsState extends State<_TeamRatings> {
       showAppSnackBar(context, '팀원 별점을 등록했습니다.');
     } on ApiException catch (e) {
       if (!mounted) return;
-      if (e.isConflict) {
+      if (e.code == 'rating_already_submitted') {
         setState(() => _alreadyRated.add(ratee));
         _comment.clear();
         await _loadRatings();
@@ -2313,6 +2314,11 @@ class _TeamRatingsState extends State<_TeamRatings> {
             ErrorBanner(message: error, onRetry: _loadRatings),
             const SizedBox(height: 12),
           ],
+          const Text(
+            '평가는 익명으로 진행되며, 팀원 전원 제출 시 즉시 또는 마감 후 일괄 반영됩니다.',
+            style: _cardBody,
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               _SquircleAvatar(
