@@ -66,6 +66,73 @@ void main() {
     expect(find.text('제한 사유'), findsNothing);
   });
 
+  testWidgets('School re-verification offers the profile school and the full catalog', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final app = await _signedIn((req) {
+      if (req.url.path == '/v1/me' && req.method == 'GET') {
+        return _json({
+          ..._profile,
+          'school': '한양대학교||서울특별시',
+          'school_verification_status': 'REJECTED',
+        });
+      }
+      return null;
+    });
+    addTearDown(app.dispose);
+    final demoState = DemoUiState()
+      ..loadFromParsed(
+        universities: const [
+          UniversityCampus(
+            key: '한양대학교||서울특별시',
+            universityName: '한양대학교',
+            campus: '',
+            sido: '서울특별시',
+            sigungu: '성동구',
+            departments: ['컴퓨터소프트웨어학부'],
+          ),
+          UniversityCampus(
+            key: '가천대학교||경기도',
+            universityName: '가천대학교',
+            campus: '',
+            sido: '경기도',
+            sigungu: '성남시',
+            departments: ['경영학과'],
+          ),
+        ],
+        contests: const [],
+        certifications: const [],
+      );
+    addTearDown(demoState.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SchoolVerificationScreen(appState: app, demoState: demoState),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('school-verify-school-field'));
+    expect(
+      find.descendant(of: field, matching: find.text('한양대학교 (서울특별시)')),
+      findsOneWidget,
+    );
+
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '가천');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('가천대학교 (경기도)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('이 정보로 계속'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: field, matching: find.text('가천대학교 (경기도)')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Start screen and two-step login preserve email when going back', (
     tester,
   ) async {

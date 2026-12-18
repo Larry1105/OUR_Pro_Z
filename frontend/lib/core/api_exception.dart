@@ -128,6 +128,8 @@ class ApiException implements Exception {
         return '초안(DRAFT) 또는 대기(QUEUED) 상태에서만 취소할 수 있습니다.';
       case 'party_profiles_incomplete':
         return '파티원 중 학교 또는 학년이 미등록된 멤버가 있어 제출할 수 없습니다. 마이페이지에서 학교·학년을 먼저 보완해 주세요.';
+      case 'party_school_unverified':
+        return '학교 인증이 승인되지 않은 파티원이 있어 제출할 수 없습니다. 마이페이지의 학교 인증 관리에서 인증을 먼저 받아 주세요.';
       case 'active_request_exists':
         return '파티원 중 이미 진행 중인 활성 매칭 신청에 속한 사용자가 있습니다. 기존 신청을 확인해 주세요.';
       case 'proposal_expired':

@@ -7,7 +7,9 @@ from sqlalchemy.dialects.postgresql import insert
 from app.auth import CurrentUser
 from app.db import DB, now
 from app.friends import friend_pair
-from app.models import ActiveReservation, Friendship, MatchInvite, MatchMember, MatchRequest, ProposalRequest, User
+from app.models import (
+    ActiveReservation, Friendship, MatchInvite, MatchMember, MatchRequest, ProposalRequest, SchoolVerification, User,
+)
 from app.policy import SCHOOL_REGIONS
 from app.schemas import InviteView, RequestInput, RequestView, Target, Vote
 
@@ -170,6 +172,14 @@ def submit(request_id: UUID, db: DB, user: CurrentUser):
     ).all()
     if any(member.school not in SCHOOL_REGIONS or member.grade is None for member in participants):
         raise HTTPException(422, "party_profiles_incomplete")
+    # Only a school approved by a reviewer counts; a school typed into the profile is not proof.
+    verified = set(db.execute(
+        select(SchoolVerification.user_id, SchoolVerification.school).where(
+            SchoolVerification.user_id.in_(member_ids), SchoolVerification.status == "APPROVED",
+        )
+    ).tuples())
+    if any((member.user_id, member.school) not in verified for member in participants):
+        raise HTTPException(422, "party_school_unverified")
     # Insert in user ID order so overlapping submissions acquire unique keys in the same order.
     reserved_ids = db.scalars(
         insert(ActiveReservation)

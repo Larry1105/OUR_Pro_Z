@@ -19,7 +19,7 @@ from app.config import OPENAI_CHAT_URL, OPENAI_DECISIONS_URL, ModelEndpoint, Set
 from app.db import Base, SCHEMA, engine, now, session
 from app.main import app
 from app.models import ActiveReservation, MatchProposal, MatchRequest, Notification, PortfolioItem
-from app.models import PortfolioSummary, Team, TeamMember, User
+from app.models import PortfolioSummary, SchoolVerification, Team, TeamMember, User
 from app.portfolio import save_normalized
 from app.worker import MAX_FAILURES, recover_leases, run_once
 
@@ -87,13 +87,22 @@ def submit(client, uid, path, expected=202):
     return call(client, uid, "POST", path + "/submit", expected)
 
 
+def approve_schools(factory, *uids):
+    with factory.begin() as db:
+        for uid in uids:
+            db.add(SchoolVerification(
+                user_id=uid, school=db.get(User, uid).school, evidence=b"proof", status="APPROVED", reviewed_at=now(),
+            ))
+
+
 def friends(client, first, second):
     call(client, first, "POST", "/friendships", json={"user_id": str(second)})
     return call(client, second, "PUT", f"/friendships/{first}/response", json={"status": "ACCEPTED"})
 
 
 def queue_team(env):
-    client, _, (a, b, c, d, _) = env
+    client, factory, (a, b, c, d, _) = env
+    approve_schools(factory, a, b, c, d)
     friends(client, a, b)
     paths = [create(client, uid) for uid in (a, c, d)]
     call(client, a, "POST", paths[0] + "/invites", 201, json={"user_id": str(b)})
@@ -112,6 +121,31 @@ def proposal_path(env):
 
 def vote(client, uid, path, status=200, decision="ACCEPTED"):
     return call(client, uid, "PUT", path + "/response", status, json={"status": decision})
+
+
+def test_submit_requires_approved_school_for_every_member(env):
+    client, factory, (a, b, c, _, reviewer) = env
+    friends(client, a, b)
+    request = create(client, a)
+    call(client, a, "POST", request + "/invites", 201, json={"user_id": str(b)})
+    call(client, b, "PUT", request + "/invites/response", json={"status": "ACCEPTED"})
+    # A school saved on the profile is not enough: the leader has no approved verification yet.
+    assert submit(client, a, request, 422)["detail"] == "party_school_unverified"
+    approve_schools(factory, a)
+    # The invited member's verification was rejected, so the party still cannot apply.
+    with factory.begin() as db:
+        db.add(SchoolVerification(
+            user_id=b, school="hanbit", evidence=b"proof", status="REJECTED", reviewed_at=now(), reviewer_id=reviewer,
+        ))
+    assert submit(client, a, request, 422)["detail"] == "party_school_unverified"
+    # Approval for another school does not count for the school on the profile.
+    with factory.begin() as db:
+        db.add(SchoolVerification(user_id=b, school="saebom", evidence=b"proof", status="APPROVED", reviewed_at=now()))
+    assert submit(client, a, request, 422)["detail"] == "party_school_unverified"
+    approve_schools(factory, b)
+    assert submit(client, a, request)["status"] == "QUEUED"
+    solo = create(client, c)
+    assert submit(client, c, solo, 422)["detail"] == "party_school_unverified"
 
 
 def test_school_review_count_matches_queue_after_email_confirmation(env):
@@ -225,6 +259,7 @@ def test_concurrent_final_acceptance_creates_one_four_member_team(env):
 
 def test_invite_rejection_queue_freeze_and_active_reservation(env):
     client, factory, (a, b, c, _, _) = env
+    approve_schools(factory, a)
     friends(client, a, b)
     friends(client, a, c)
     request = create(client, a)
@@ -244,6 +279,7 @@ def test_invite_rejection_queue_freeze_and_active_reservation(env):
 
 def test_partial_team_waits_for_fill_window_then_matches(env):
     client, factory, (a, _, c, d, _) = env
+    approve_schools(factory, a, c, d)
     paths = [create(client, uid, min_team_size=3, max_team_size=6) for uid in (a, c, d)]
     for uid, path in zip((a, c, d), paths, strict=True):
         submit(client, uid, path)
@@ -350,7 +386,9 @@ def test_final_save_rechecks_current_filters(env):
     paths = queue_team(env)
 
     def changed(payload):
-        call(client, d, "PATCH", "/me", json={"school": "badagil"})
+        # An approved member cannot change school through PATCH /me, so move them directly.
+        with factory.begin() as db:
+            db.get(User, d).school = "badagil"
         return local_model.choose_parties(payload)
 
     assert run_once(factory, model=changed) is None

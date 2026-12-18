@@ -2760,11 +2760,7 @@ class SchoolVerificationScreen extends StatefulWidget {
 }
 
 class _SchoolVerificationScreenState extends State<SchoolVerificationScreen> {
-  late String _school =
-      widget.initialSchool ??
-      (AppConfig.serverSchools.contains(widget.appState.me?.school)
-          ? widget.appState.me!.school!
-          : AppConfig.serverSchools.first);
+  late String _school = widget.initialSchool ?? _profileSchool();
   PickedFileData? _file;
   bool _busy = false;
   String? _error;
@@ -2774,6 +2770,33 @@ class _SchoolVerificationScreenState extends State<SchoolVerificationScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  String _profileSchool() {
+    final school = widget.appState.me?.school;
+    return school == null || school.isEmpty
+        ? AppConfig.serverSchools.first
+        : school;
+  }
+
+  Future<void> _chooseSchool() async {
+    await widget.demoState?.ensureAssetsLoaded();
+    if (!mounted) return;
+    final next = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        fullscreenDialog: true,
+        builder: (_) => _SchoolPicker(
+          current: _school,
+          catalogSchools: [
+            for (final u
+                in widget.demoState?.universities ?? const <UniversityCampus>[])
+              u.key,
+          ],
+        ),
+      ),
+    );
+    if (!mounted || next == null) return;
+    setState(() => _school = next);
   }
 
   Future<void> _load() async {
@@ -2856,30 +2879,25 @@ class _SchoolVerificationScreenState extends State<SchoolVerificationScreen> {
       // App-only (not in Figma 16-A2..A4): school dropdown, notices and the
       // request history of the standalone 학교 인증 관리 entry.
       final appOnly = <Widget>[
-        DropdownButtonFormField<String>(
-          initialValue: _school,
-          decoration: InputDecoration(
-            labelText: '학교',
-            filled: true,
-            fillColor: AppColors.p1Fill,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-          ),
-          items: [
-            ...{...AppConfig.serverSchools, _school}.map(
-              (school) => DropdownMenuItem(
-                value: school,
-                child: Text(_schoolLabel(school)),
+        InkWell(
+          key: const Key('school-verify-school-field'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: widget.affiliationChange || _busy ? null : _chooseSchool,
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: '학교',
+              filled: true,
+              fillColor: AppColors.p1Fill,
+              suffixIcon: widget.affiliationChange
+                  ? null
+                  : const Icon(Icons.chevron_right),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
               ),
             ),
-          ],
-          onChanged: widget.affiliationChange || _busy
-              ? null
-              : (value) {
-                  if (value != null) setState(() => _school = value);
-                },
+            child: Text(_schoolLabel(_school)),
+          ),
         ),
         if (_error case final error?) ErrorBanner(message: error),
         if (_notice case final notice?)
