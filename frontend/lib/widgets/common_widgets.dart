@@ -1,10 +1,13 @@
 import 'dart:ui';
+import 'dart:math' as math;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/formatters.dart';
 import '../theme/app_theme.dart';
+import 'kinetic.dart';
+import '../preview/preview_backend.dart';
 
 /// Shared layout constants matching the Figma Page 1 iPhone 17 (402×874) frames.
 class IosChromeMetrics {
@@ -49,6 +52,7 @@ class MobileViewportFrame extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
+              const AuroraBackdrop(),
               child,
               const Positioned(
                 top: 0,
@@ -105,10 +109,7 @@ class MobileViewportFrame extends StatelessWidget {
                     borderRadius: BorderRadius.circular(
                       AppRadii.viewport - bezelWidth,
                     ),
-                    child: ColoredBox(
-                      color: AppColors.background,
-                      child: buildFramedContent(phoneMediaQuery),
-                    ),
+                    child: buildFramedContent(phoneMediaQuery),
                   ),
                 ),
               ),
@@ -126,15 +127,16 @@ class MobileViewportFrame extends StatelessWidget {
 /// Wi-Fi 17.142×12.328 / battery 27.328×13 (`gap-[7px]`) centered on the
 /// right — plus the 126×37 Dynamic Island at top 11.
 class IosStatusBarOverlay extends StatelessWidget {
-  const IosStatusBarOverlay({super.key, this.foregroundColor = Colors.black});
+  const IosStatusBarOverlay({
+    super.key,
+    this.foregroundColor = const Color(0xFF17161D),
+  });
 
   final Color foregroundColor;
 
   @override
   Widget build(BuildContext context) {
-    final iconColor = foregroundColor == Colors.black
-        ? null
-        : ColorFilter.mode(foregroundColor, BlendMode.srcIn);
+    final iconColor = ColorFilter.mode(foregroundColor, BlendMode.srcIn);
     return SizedBox(
       height: IosChromeMetrics.statusBarHeight,
       width: double.infinity,
@@ -223,7 +225,10 @@ class IosStatusBarOverlay extends StatelessWidget {
 
 /// iOS bottom home indicator bar (`34px` height, centered `134×5` black pill).
 class IosHomeIndicatorOverlay extends StatelessWidget {
-  const IosHomeIndicatorOverlay({super.key, this.color = Colors.black});
+  const IosHomeIndicatorOverlay({
+    super.key,
+    this.color = const Color(0xFF17161D),
+  });
 
   final Color color;
 
@@ -298,49 +303,93 @@ class IosGlassTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final radius = BorderRadius.circular(AppRadii.glassBar);
+    // 애플식 투명 글래스 탭 바: 떠 있는 캡슐, 강한 블러 + 얇은 반투명 흰 면,
+    // 위쪽 하이라이트 테두리. 선택 탭 뒤에 유리 렌즈 알약이 미끄러진다.
+    final radius = BorderRadius.circular(34);
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        22,
+        14,
         0,
-        22,
+        14,
         bottomInset + IosChromeMetrics.glassTabBarBottomGap,
       ),
-      child: Container(
-        height: IosChromeMetrics.glassTabBarHeight,
+      child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
-          boxShadow: AppShadows.p1TabBar,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x1F1B1338),
+              blurRadius: 28,
+              offset: Offset(0, 10),
+            ),
+          ],
         ),
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: DecoratedBox(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Container(
+              height: IosChromeMetrics.glassTabBarHeight + 6,
+              padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
-                color: AppColors.p1TabBarBg,
                 borderRadius: radius,
-                border: Border.all(color: AppColors.p1TabBarBorder),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x8CFFFFFF), Color(0x59FFFFFF)],
+                ),
+                border: Border.all(color: const Color(0x99FFFFFF), width: 1),
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Row(
-                  spacing: 2,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (index, item) in _items.indexed)
-                      Expanded(
-                        child: _GlassTabButton(
-                          key: item.$1,
-                          activeAsset: item.$2,
-                          inactiveAsset: item.$3,
-                          label: item.$4,
-                          selected: selectedIndex == index,
-                          onTap: () => onSelectTab(index),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final w = box.maxWidth / _items.length;
+                  return Stack(
+                    children: [
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 420),
+                        curve: Curves.easeOutBack,
+                        left: w * selectedIndex,
+                        top: 0,
+                        bottom: 0,
+                        width: w,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(28),
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xD9FFFFFF), Color(0xA6FFFFFF)],
+                            ),
+                            border: Border.all(color: const Color(0xE6FFFFFF)),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x146B50C4),
+                                blurRadius: 10,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                  ],
-                ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (index, item) in _items.indexed)
+                            Expanded(
+                              child: _GlassTabButton(
+                                key: item.$1,
+                                activeAsset: item.$2,
+                                inactiveAsset: item.$3,
+                                label: item.$4,
+                                selected: selectedIndex == index,
+                                onTap: () => onSelectTab(index),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -368,43 +417,45 @@ class _GlassTabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppRadii.glassTab);
     return Semantics(
       button: true,
       selected: selected,
-      child: Material(
-        color: selected ? AppColors.p1PurpleTint : Colors.transparent,
-        borderRadius: radius,
-        child: InkWell(
+      child: PressableScale(
+        child: GestureDetector(
           onTap: onTap,
-          borderRadius: radius,
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SvgPicture.asset(
-                  selected ? activeAsset : inactiveAsset,
-                  width: 24,
-                  height: 24,
+          behavior: HitTestBehavior.opaque,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SvgPicture.asset(
+                selected ? activeAsset : inactiveAsset,
+                width: 22,
+                height: 22,
+                colorFilter: ColorFilter.mode(
+                  selected ? AppColors.p1Purple : AppColors.textMuted,
+                  BlendMode.srcIn,
                 ),
-                const SizedBox(height: 4),
-                Flexible(
+              ),
+              const SizedBox(height: 4),
+              Flexible(
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 300),
+                  style: TextStyle(
+                    color: selected ? AppColors.p1Purple : AppColors.textMuted,
+                    fontSize: 10.5,
+                    height: 1.4,
+                    letterSpacing: -0.2,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: selected ? AppColors.p1Purple : AppColors.p1TextSub,
-                      fontSize: 10,
-                      height: 1.5,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                    ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -415,6 +466,14 @@ class _GlassTabButton extends StatelessWidget {
 /// Page 1 tab header `헤더` (45:437): `pt-[6px] pb-[10px] px-[24px]`, row
 /// height 44, title 23px bold `leading-[35px]` `#191a23`, white fill covering
 /// the 62px status bar.
+/// 메인 탭 제목은 영문 익스팬디드 서체로 표기한다.
+const _displayTitles = {
+  '매칭': 'MATCHING',
+  '커뮤니티': 'COMMUNITY',
+  '캘린더': 'CALENDAR',
+  '마이페이지': 'MY PAGE',
+};
+
 class FigmaTabHeader extends StatelessWidget {
   const FigmaTabHeader({
     super.key,
@@ -422,7 +481,7 @@ class FigmaTabHeader extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.titleStyle,
-    this.backgroundColor = AppColors.surface,
+    this.backgroundColor = Colors.transparent,
     this.includeStatusBarInset = true,
   });
 
@@ -448,13 +507,23 @@ class FigmaTabHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: _FigmaHeaderText(
-                  title: title,
-                  subtitle: subtitle,
-                  titleSize: 23,
-                  titleHeight: 35 / 23,
-                  titleStyle: titleStyle,
-                ),
+                child: _displayTitles.containsKey(title)
+                    ? Semantics(
+                        label: title,
+                        child: ExcludeSemantics(
+                          child: Text(
+                            _displayTitles[title]!,
+                            style: displayTitleStyle.copyWith(fontSize: 22),
+                          ),
+                        ),
+                      )
+                    : _FigmaHeaderText(
+                        title: title,
+                        subtitle: subtitle,
+                        titleSize: 26,
+                        titleHeight: 1.25,
+                        titleStyle: titleStyle,
+                      ),
               ),
               ?trailing,
             ],
@@ -473,43 +542,27 @@ class IosBackButton extends StatelessWidget {
 
   final VoidCallback? onPressed;
 
+  /// 흰 원형 버튼 + 왼쪽 화살표. 누르면 살짝 작아진다.
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(18);
     return Semantics(
       button: true,
       label: MaterialLocalizations.of(context).backButtonTooltip,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: AppShadows.p1BackButton,
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: Material(
-              color: AppColors.p1BackButtonBg,
-              shape: RoundedRectangleBorder(
-                borderRadius: radius,
-                side: const BorderSide(color: AppColors.p1BackButtonBorder),
-              ),
-              child: InkWell(
-                onTap: onPressed ?? () => Navigator.maybePop(context),
-                child: SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 2),
-                    child: Center(
-                      child: SvgPicture.asset(
-                        'assets/icons/back_chevron_left.svg',
-                        width: 11,
-                        height: 18,
-                      ),
-                    ),
-                  ),
-                ),
+      child: PressableScale(
+        scale: 0.9,
+        child: Material(
+          color: AppColors.surface,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed ?? () => Navigator.maybePop(context),
+            child: const SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(
+                Icons.arrow_back_rounded,
+                size: 21,
+                color: AppColors.p1Text,
               ),
             ),
           ),
@@ -531,7 +584,7 @@ class FigmaSubPageHeader extends StatelessWidget {
     this.trailing,
     this.onBack,
     this.backLabel,
-    this.backgroundColor = AppColors.surface,
+    this.backgroundColor = Colors.transparent,
     this.includeStatusBarInset = true,
   });
 
@@ -561,20 +614,7 @@ class FigmaSubPageHeader extends StatelessWidget {
             Row(
               children: [
                 IosBackButton(onPressed: onBack),
-                if (backLabel case final label?) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        height: 18 / 12,
-                        color: AppColors.p1TextSub,
-                      ),
-                    ),
-                  ),
-                ] else
-                  const Spacer(),
+                const Spacer(),
                 ?trailing,
               ],
             ),
@@ -582,8 +622,8 @@ class FigmaSubPageHeader extends StatelessWidget {
             _FigmaHeaderText(
               title: title,
               subtitle: subtitle,
-              titleSize: 27,
-              titleHeight: 1.5,
+              titleSize: 29,
+              titleHeight: 1.22,
             ),
           ],
         ),
@@ -619,18 +659,19 @@ class _FigmaHeaderText extends StatelessWidget {
               titleStyle ??
               TextStyle(
                 fontSize: titleSize,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 height: titleHeight,
+                letterSpacing: -0.8,
                 color: AppColors.p1Text,
               ),
         ),
         if (subtitle case final text?) ...[
-          const SizedBox(height: 3),
+          const SizedBox(height: 6),
           Text(
             text,
             style: const TextStyle(
-              fontSize: 12,
-              height: 18 / 12,
+              fontSize: 13,
+              height: 1.45,
               color: AppColors.p1TextSub,
             ),
           ),
@@ -665,23 +706,28 @@ class FigmaCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = Padding(padding: padding, child: child);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: elevated ? AppShadows.card : null,
+    final r = BorderRadius.circular(math.min(radius, AppRadii.card));
+    // 기본 흰 카드는 애플 라이트 글래스로. 색을 따로 지정한 카드는 그 색 그대로.
+    if (color == AppColors.surface) {
+      return AppleGlassBox(
+        radius: math.min(radius, 20),
+        onTap: onTap,
+        padding: padding,
+        child: child,
+      );
+    }
+    final card = Material(
+      color: color,
+      shape: RoundedRectangleBorder(
+        borderRadius: r,
+        side: borderColor == Colors.transparent
+            ? BorderSide.none
+            : BorderSide(color: borderColor),
       ),
-      child: Material(
-        color: color,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius),
-          side: borderColor == Colors.transparent
-              ? BorderSide.none
-              : BorderSide(color: borderColor),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: onTap == null ? content : InkWell(onTap: onTap, child: content),
-      ),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );
+    return onTap == null ? card : PressableScale(scale: 0.975, child: card);
   }
 }
 
@@ -743,59 +789,62 @@ class FigmaTagPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final usePurpleFill = filledPrimary && selected;
-    final Color bg;
-    final Color? border;
     final Color fg;
     if (usePurpleFill) {
-      bg = AppColors.p1Purple;
-      border = null;
       fg = Colors.white;
     } else if (selected) {
-      bg = AppColors.p1ChipSelectedBg;
-      border = AppColors.p1Ink;
-      fg = AppColors.p1Ink;
+      fg = AppColors.p1Purple;
     } else {
-      bg = AppColors.p1Fill;
-      border = null;
-      fg = AppColors.p1TextSub;
+      fg = AppColors.p1Text;
     }
     final textStyle = TextStyle(
       color: fg,
-      fontSize: selected ? 12 : 11,
-      height: selected ? 1.5 : 17 / 11,
-      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+      fontSize: 12.5,
+      height: 1.5,
+      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
     );
-    final padding = selected
-        ? const EdgeInsets.symmetric(horizontal: 10, vertical: 5)
-        : const EdgeInsets.symmetric(horizontal: 8, vertical: 3);
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadii.pill),
-      side: border == null ? BorderSide.none : BorderSide(color: border),
-    );
+    const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 6);
+    // 선택 = 투명 보라 글래스(빛 번짐), 미선택 = iOS 회색 채움.
+    final decoration = usePurpleFill
+        ? BoxDecoration(
+            color: AppColors.p1Purple,
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+          )
+        : selected
+        ? appleGlass(AppRadii.pill, selected: true)
+        : BoxDecoration(
+            color: AppColors.iosFill,
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+          );
     return Semantics(
       selected: selected,
-      child: Material(
-        color: bg,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap ?? onRemove,
-          child: Padding(
-            padding: padding,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(label, style: textStyle),
-                if (onRemove != null)
-                  Tooltip(
-                    message: '$label 삭제',
-                    child: GestureDetector(
-                      onTap: onRemove,
-                      behavior: HitTestBehavior.opaque,
-                      child: Text('  ✕', style: textStyle),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        decoration: decoration,
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap ?? onRemove,
+            child: Padding(
+              padding: padding,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label, style: textStyle),
+                  if (onRemove != null)
+                    Tooltip(
+                      message: '$label 삭제',
+                      child: GestureDetector(
+                        onTap: onRemove,
+                        behavior: HitTestBehavior.opaque,
+                        child: Text('  ✕', style: textStyle),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -825,22 +874,19 @@ class FigmaIconTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedRadius =
-        radius ?? (size >= 30 ? 9.0 : (size <= 24 ? 7.0 : 8.0));
-    final resolvedIconSize =
-        iconSize ?? (size >= 30 ? 17.0 : (size <= 24 ? 13.0 : 15.0));
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(resolvedRadius),
-      ),
-      alignment: Alignment.center,
+    // 아이콘 체계: 모든 리스트 아이콘은 투명 보라 글래스 + 보라 선 아이콘.
+    // 원래 크기보다 한 단계 키워 한눈에 알아보게 한다.
+    final glass = math.max(size + 8, 36.0);
+    return GlassIcon(
+      size: glass,
       child: SvgPicture.asset(
         assetPath,
-        width: resolvedIconSize,
-        height: resolvedIconSize,
+        width: (iconSize ?? glass * 0.48),
+        height: (iconSize ?? glass * 0.48),
+        colorFilter: const ColorFilter.mode(
+          AppColors.p1Purple,
+          BlendMode.srcIn,
+        ),
       ),
     );
   }
@@ -916,6 +962,10 @@ class FigmaDropdownField extends StatelessWidget {
             'assets/icons/dropdown_chevron.svg',
             width: 16,
             height: 16,
+            colorFilter: const ColorFilter.mode(
+              AppColors.p1TextSub,
+              BlendMode.srcIn,
+            ),
           ),
         ],
       ),
@@ -943,17 +993,41 @@ class FigmaStepProgressBar extends StatelessWidget {
       label: '진행 단계',
       value: '$step / $totalSteps',
       child: SizedBox(
-        height: 3,
+        height: 4,
         child: Row(
-          spacing: 4,
+          spacing: 5,
           children: [
             for (var index = 0; index < totalSteps; index++)
               Expanded(
-                child: ColoredBox(
-                  color: index < step
-                      ? AppColors.progressFilled
-                      : AppColors.progressTrack,
-                  child: const SizedBox.expand(),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: Stack(
+                    children: [
+                      const Positioned.fill(
+                        child: ColoredBox(color: AppColors.progressTrack),
+                      ),
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(end: index < step ? 1 : 0),
+                        duration: const Duration(milliseconds: 620),
+                        curve: Curves.easeOutQuart,
+                        builder: (context, v, _) => FractionallySizedBox(
+                          widthFactor: v,
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: AppGradients.primary,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Color(0xAA9B7DFF),
+                                  blurRadius: 8,
+                                ),
+                              ],
+                            ),
+                            child: SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -1008,7 +1082,7 @@ class FigmaPickerPage extends StatelessWidget {
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.background,
       body: Padding(
         padding: EdgeInsets.only(
           top: topInset + 15,
@@ -1025,9 +1099,10 @@ class FigmaPickerPage extends StatelessWidget {
                     child: Text(
                       title,
                       style: const TextStyle(
-                        fontSize: 22,
-                        height: 1.5,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 26,
+                        height: 1.3,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.7,
                         color: AppColors.p1Text,
                       ),
                     ),
@@ -1045,7 +1120,7 @@ class FigmaPickerPage extends StatelessWidget {
                         child: Padding(
                           padding: EdgeInsets.symmetric(horizontal: 12),
                           child: Align(
-                            alignment: Alignment.centerLeft,
+                            alignment: Alignment.center,
                             child: Text(
                               '닫기',
                               style: TextStyle(
@@ -1117,11 +1192,7 @@ class WireframeTabHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FigmaTabHeader(
-      title: title,
-      subtitle: subtitle,
-      trailing: trailing,
-    );
+    return FigmaTabHeader(title: title, subtitle: subtitle, trailing: trailing);
   }
 }
 
@@ -1142,21 +1213,16 @@ class StatusPill extends StatelessWidget {
   final IconData? icon;
 
   factory StatusPill.fromStatus(String status) {
-    final isSolid = status == 'CONFIRMED' ||
-        status == 'ACCEPTED' ||
-        status == 'APPROVED';
-    return StatusPill(
-      label: statusLabel(status),
-      filled: isSolid,
-    );
+    final isSolid =
+        status == 'CONFIRMED' || status == 'ACCEPTED' || status == 'APPROVED';
+    return StatusPill(label: statusLabel(status), filled: isSolid);
   }
 
   @override
   Widget build(BuildContext context) {
-    final bg = background ??
-        (filled ? AppColors.primary : AppColors.lavenderTag);
-    final fg = foreground ??
-        (filled ? Colors.white : AppColors.accent);
+    final bg =
+        background ?? (filled ? AppColors.primary : AppColors.lavenderTag);
+    final fg = foreground ?? (filled ? Colors.white : AppColors.accent);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1201,6 +1267,7 @@ class CollapsibleDemoInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (PreviewBackend.finalPrototype) return const SizedBox.shrink();
     return Material(
       color: AppColors.surface,
       shape: RoundedRectangleBorder(
@@ -1304,10 +1371,7 @@ class ErrorBanner extends StatelessWidget {
             ),
           ),
           if (onRetry != null)
-            TextButton(
-              onPressed: onRetry,
-              child: const Text('재시도'),
-            ),
+            TextButton(onPressed: onRetry, child: const Text('재시도')),
           if (onDismiss != null)
             IconButton(
               icon: const Icon(Icons.close, size: 16, color: AppColors.primary),
@@ -1370,11 +1434,7 @@ class SectionHeader extends StatelessWidget {
 }
 
 class InfoKeyValueRow extends StatelessWidget {
-  const InfoKeyValueRow({
-    super.key,
-    required this.label,
-    required this.value,
-  });
+  const InfoKeyValueRow({super.key, required this.label, required this.value});
 
   final String label;
   final String value;
@@ -1423,7 +1483,9 @@ void showAppSnackBar(
     ..showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? AppColors.primaryDark : AppColors.textPrimary,
+        backgroundColor: isError
+            ? AppColors.primaryDark
+            : AppColors.textPrimary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.banner),
@@ -1431,4 +1493,457 @@ void showAppSnackBar(
         duration: const Duration(seconds: 3),
       ),
     );
+}
+
+/// 홈·마이페이지 공용 레이아웃: 접히는 보라 메쉬 헤더 + 그 위로 겹쳐 올라오는 시트.
+/// 스크롤하면 헤더가 위로 줄어 고정되고, 시트가 그 자리를 채운다.
+/// 하단 탭 전환 정보: 헤더(보라)는 제자리에서 글자만 교차로 바뀌고,
+/// 흰 시트 안의 내용만 이동 방향으로 스와이프된다.
+class TabSwitchMotion extends InheritedWidget {
+  const TabSwitchMotion({
+    super.key,
+    required this.animation,
+    required this.direction,
+    required this.incoming,
+    required super.child,
+  });
+
+  /// 들어오는 화면: 0→1, 나가는 화면: 1→0.
+  final Animation<double> animation;
+  final double direction;
+  final bool incoming;
+
+  static TabSwitchMotion? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TabSwitchMotion>();
+
+  @override
+  bool updateShouldNotify(TabSwitchMotion old) =>
+      old.animation != animation ||
+      old.direction != direction ||
+      old.incoming != incoming;
+}
+
+/// 시트 내용 한 줄을 탭 전환 방향으로 밀어 넣는다(페인트 단계 이동만).
+class _TabSwipe extends StatelessWidget {
+  const _TabSwipe({required this.motion, required this.child});
+  final TabSwitchMotion motion;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: motion.animation,
+    child: child,
+    builder: (context, child) {
+      final t = motion.animation.value;
+      final w = MediaQuery.sizeOf(context).width;
+      final dx = (motion.incoming ? motion.direction : -motion.direction) *
+          w *
+          (1 - t);
+      return Transform.translate(offset: Offset(dx, 0), child: child);
+    },
+  );
+}
+
+/// 튜토리얼 미리보기에서 BrandSheetScaffold를 원하는 위치까지 내려 보여 주기 위한 값.
+class BrandSheetPreviewOffset extends InheritedWidget {
+  const BrandSheetPreviewOffset({
+    super.key,
+    required this.offset,
+    required super.child,
+  });
+
+  final double offset;
+
+  static double? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<BrandSheetPreviewOffset>()
+      ?.offset;
+
+  @override
+  bool updateShouldNotify(BrandSheetPreviewOffset old) => old.offset != offset;
+}
+
+class BrandSheetScaffold extends StatefulWidget {
+  const BrandSheetScaffold({
+    super.key,
+    required this.displayTitle,
+    required this.children,
+    this.semanticsTitle,
+    this.subtitle,
+    this.action,
+    this.onRefresh,
+    this.bottomBar,
+    this.bottomBarHeight = 0,
+  });
+
+  /// 하단 탭 바 바로 위에 상시 고정되는 행동 버튼.
+  final Widget? bottomBar;
+  final double bottomBarHeight;
+
+  /// 영문 익스팬디드 제목(ProZ, MY PAGE 등).
+  final String displayTitle;
+  final String? semanticsTitle;
+  final String? subtitle;
+  final Widget? action;
+  final List<Widget> children;
+  final Future<void> Function()? onRefresh;
+
+  @override
+  State<BrandSheetScaffold> createState() => _BrandSheetScaffoldState();
+}
+
+class _BrandSheetScaffoldState extends State<BrandSheetScaffold> {
+  ScrollController? _previewController;
+  double? _lastPreviewOffset;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final previewOffset = BrandSheetPreviewOffset.maybeOf(context);
+    if (previewOffset == null) {
+      _previewController?.dispose();
+      _previewController = null;
+      _lastPreviewOffset = null;
+      return;
+    }
+    if (_previewController == null) {
+      _previewController = ScrollController(initialScrollOffset: previewOffset);
+      _lastPreviewOffset = previewOffset;
+    } else if (_lastPreviewOffset != previewOffset) {
+      _lastPreviewOffset = previewOffset;
+      if (_previewController!.hasClients) {
+        _previewController!.jumpTo(previewOffset);
+      } else {
+        _previewController!.dispose();
+        _previewController = ScrollController(
+          initialScrollOffset: previewOffset,
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _previewController?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final motion = TabSwitchMotion.maybeOf(context);
+    final tabClearance =
+        MediaQuery.paddingOf(context).bottom +
+        IosChromeMetrics.glassTabBarClearance;
+    // 고정 버튼이 있으면 그 높이만큼 더 띄워, 마지막 항목이 버튼 바로 위에 보이게 한다.
+    final bottomPad =
+        tabClearance +
+        16 +
+        (widget.bottomBar == null ? 0 : widget.bottomBarHeight + 12);
+    final scroll = CustomScrollView(
+      controller: _previewController,
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      slivers: [
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _BrandHeaderDelegate(
+            topInset: topInset,
+            title: widget.displayTitle,
+            semanticsTitle: widget.semanticsTitle,
+            subtitle: widget.subtitle,
+            action: widget.action,
+            motion: motion,
+          ),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
+          sliver: SliverList.list(
+            children: motion == null
+                ? widget.children
+                : [
+                    for (final child in widget.children)
+                      _TabSwipe(motion: motion, child: child),
+                  ],
+          ),
+        ),
+      ],
+    );
+    final body = widget.onRefresh == null
+        ? scroll
+        : RefreshIndicator(
+            onRefresh: widget.onRefresh!,
+            color: AppColors.p1Purple,
+            backgroundColor: AppColors.sheet,
+            edgeOffset: topInset + 64,
+            child: scroll,
+          );
+    // Material: 안쪽 ListTile·InkWell의 물결 효과가 이 바탕 위에 그려지도록.
+    // 들어오는 화면은 전환 중에 바탕을 비워, 나가는 화면의 내용이 옆으로
+    // 밀려나는 모습이 같은 흰 시트 위에서 이어져 보이게 한다.
+    return Material(
+      type: motion != null && motion.incoming
+          ? MaterialType.transparency
+          : MaterialType.canvas,
+      color: motion != null && motion.incoming ? null : AppColors.canvas,
+      child: widget.bottomBar == null
+          ? body
+          : Stack(
+              children: [
+                Positioned.fill(child: body),
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: tabClearance - 6,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x336B50C4),
+                          blurRadius: 18,
+                          offset: Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: motion == null
+                        ? widget.bottomBar
+                        : _TabSwipe(motion: motion, child: widget.bottomBar!),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _BrandHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _BrandHeaderDelegate({
+    required this.topInset,
+    required this.title,
+    required this.semanticsTitle,
+    required this.subtitle,
+    required this.action,
+    this.motion,
+  });
+
+  final double topInset;
+  final String title;
+  final String? semanticsTitle;
+  final String? subtitle;
+  final Widget? action;
+  final TabSwitchMotion? motion;
+
+  static const _sheetLip = 22.0;
+
+  @override
+  double get maxExtent => topInset + (subtitle == null ? 118 : 150);
+
+  @override
+  double get minExtent => topInset + 66 + _sheetLip - 8;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
+    final range = maxExtent - minExtent;
+    final t = range <= 0 ? 1.0 : (shrinkOffset / range).clamp(0.0, 1.0);
+    final eased = Curves.easeOutCubic.transform(t);
+    final stack = _headerStack(t, eased);
+    final m = motion;
+    if (m == null) return stack;
+    return AnimatedBuilder(
+      animation: m.animation,
+      builder: (context, _) {
+        final v = m.animation.value;
+        // 들어오는 헤더: 보라 바탕은 그대로 겹치며, 글자만 살짝 떠오르며 나타남.
+        // 나가는 헤더: 바탕은 유지, 글자만 빠르게 사라짐.
+        final textOpacity = m.incoming
+            ? Curves.easeOut.transform(((v - 0.25) / 0.75).clamp(0.0, 1.0))
+            : ((v - 0.45) / 0.55).clamp(0.0, 1.0);
+        final lift = m.incoming ? 8 * (1 - v) : 0.0;
+        return _headerStack(
+          t,
+          eased,
+          meshOpacity: m.incoming ? v.clamp(0.0, 1.0) : 1,
+          titleOpacity: textOpacity,
+          subOpacity: textOpacity,
+          lift: lift,
+        );
+      },
+    );
+  }
+
+  Widget _headerStack(
+    double t,
+    double eased, {
+    double meshOpacity = 1,
+    double titleOpacity = 1,
+    double titleDx = 0,
+    double subOpacity = 1,
+    double subDx = 0,
+    double lift = 0,
+  }) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // 메쉬는 시트 아랫단까지 내려가지 않게 해서, 화면 배율이 소수일 때
+        // 시트 경계에 보라 실선이 비치는 문제를 막는다.
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 8,
+          child: Opacity(opacity: meshOpacity, child: const MeshGradientBackdrop()),
+        ),
+        Positioned(
+          left: 22,
+          right: 16,
+          top: topInset + 14 - 6 * eased + lift,
+          child: Opacity(
+            opacity: titleOpacity,
+            child: Row(
+            children: [
+              Transform.translate(
+                offset: Offset(titleDx, 0),
+                child: Semantics(
+                header: true,
+                label: semanticsTitle ?? title,
+                child: ExcludeSemantics(
+                  child: Text(
+                    title,
+                    style: displayTitleStyle.copyWith(
+                      fontSize:
+                          (title.length > 6 ? 25 : 32) -
+                          (title.length > 6 ? 5 : 10) * eased,
+                      color: Colors.white,
+                      letterSpacing: -0.6,
+                    ),
+                  ),
+                ),
+              ),
+              ),
+              const Spacer(),
+              ?action,
+            ],
+          ),
+          ),
+        ),
+        if (subtitle != null)
+          Positioned(
+            left: 22,
+            right: 22,
+            top: topInset + 70 - 22 * eased + lift,
+            child: Transform.translate(
+              offset: Offset(subDx, 0),
+              child: Opacity(
+              opacity: (1 - t * 1.7).clamp(0.0, 1.0) * subOpacity,
+              child: Text(
+                subtitle!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
+                  letterSpacing: -0.3,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            ),
+          ),
+        const Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: _sheetLip,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.canvas,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _BrandHeaderDelegate old) =>
+      old.topInset != topInset ||
+      old.title != title ||
+      old.subtitle != subtitle ||
+      old.action != action ||
+      old.motion != motion;
+}
+
+/// 보라 헤더 위의 반투명 사각 아이콘 버튼.
+class BrandHeaderIconButton extends StatelessWidget {
+  const BrandHeaderIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.dot = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool dot;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: PressableScale(
+      scale: 0.9,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              // iOS 26 원형 리퀴드 글라스 버튼.
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0x47FFFFFF), Color(0x1FFFFFFF)],
+                  ),
+                  border: Border.all(color: const Color(0x66FFFFFF), width: 0.8),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x1A1E1240), blurRadius: 12, offset: Offset(0, 4)),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 22, color: Colors.white),
+              ),
+              if (dot)
+                // iOS 알림 배지: 시스템 레드, 흰 테두리, 버튼 모서리에 걸침.
+                Positioned(
+                  top: 1,
+                  right: 1,
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF3B30),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

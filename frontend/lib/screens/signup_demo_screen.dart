@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -13,7 +14,9 @@ import '../models/demo_models.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/kinetic.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/university_logo.dart';
 import 'login_screen.dart';
 import 'onboarding_screen.dart';
 
@@ -128,7 +131,7 @@ enum _EvidenceSource { gallery, camera, file }
 class _SignupDemoScreenState extends State<SignupDemoScreen> {
   static const _titles = [
     '어떤 이메일로\n가입할까요?',
-    '사용할 비밀번호를\n정해 주세요',
+    '사용할 비밀번호를\n설정해 주세요',
     '학교 인증을\n진행해 주세요',
     '어느 학교에\n다니고 있나요?',
     '학과 검색',
@@ -184,10 +187,48 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.demoState.ensureAssetsLoaded();
     });
+    _schoolSearch.addListener(_onSearchEdited);
+    _departmentSearch.addListener(_onSearchEdited);
+  }
+
+  // 검색어를 입력하는 도중(한글 조합 중 포함)에는 '검색 결과 없음' 화면으로
+  // 바꾸지 않는다. 입력이 잠시 멈춘 뒤 확정된 검색어로만 판단해 화면이
+  // 결과 목록과 '결과 없음' 사이를 오가며 깜빡이지 않게 한다.
+  Timer? _searchSettle;
+  bool _schoolShowEmpty = false;
+  bool _departmentShowEmpty = false;
+
+  void _onSearchEdited() {
+    _searchSettle?.cancel();
+    _searchSettle = Timer(const Duration(milliseconds: 600), _settleSearch);
+  }
+
+  void _settleSearch() {
+    if (!mounted) return;
+    final composing = [_schoolSearch, _departmentSearch].any(
+      (c) => c.value.composing.isValid && !c.value.composing.isCollapsed,
+    );
+    if (composing) {
+      _onSearchEdited();
+      return;
+    }
+    final schoolEmpty =
+        _schoolSearch.text.trim().isNotEmpty && _schoolResults().isEmpty;
+    final departmentEmpty =
+        _departmentSearch.text.trim().isNotEmpty &&
+        _departmentMatches().isEmpty;
+    if (schoolEmpty != _schoolShowEmpty ||
+        departmentEmpty != _departmentShowEmpty) {
+      setState(() {
+        _schoolShowEmpty = schoolEmpty;
+        _departmentShowEmpty = departmentEmpty;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _searchSettle?.cancel();
     _clearSensitiveInputs();
     for (final controller in [
       _email,
@@ -402,14 +443,14 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
   Future<void> _pickEvidence() async {
     const optionStyle = TextStyle(
       fontSize: 15,
-      fontWeight: FontWeight.w400,
+      fontWeight: FontWeight.w500,
       height: 1.5,
       color: AppColors.p1Text,
     );
     final choice = await showModalBottomSheet<_EvidenceSource>(
       context: context,
       barrierColor: const Color(0x9912141A),
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.sheet,
       elevation: 0,
       constraints: const BoxConstraints(
         maxWidth: MobileViewportFrame.canvasWidth,
@@ -439,7 +480,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
                     '학생증이나 합격증 사진을 가져올 방법을 골라 주세요.',
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w400,
+                      fontWeight: FontWeight.w500,
                       height: 1.5,
                       color: AppColors.p1TextSub,
                     ),
@@ -451,17 +492,24 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
                   ]) ...[
                     const SizedBox(height: 4),
                     Material(
-                      color: AppColors.surface,
+                      color: AppColors.iosFill,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
-                        side: const BorderSide(color: AppColors.p1CardBorder),
+                        side: BorderSide.none,
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () => Navigator.pop(sheetContext, source),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 15),
-                          child: Text(label, style: optionStyle),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 15,
+                          ),
+                          child: Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: optionStyle,
+                          ),
                         ),
                       ),
                     ),
@@ -553,7 +601,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
   );
   static const _body13 = TextStyle(
     fontSize: 13,
-    fontWeight: FontWeight.w400,
+    fontWeight: FontWeight.w500,
     height: 1.5,
     color: AppColors.p1Text,
   );
@@ -569,7 +617,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
   /// are taller, so the line height is pinned explicitly.
   static TextStyle _normal(
     double size, {
-    FontWeight weight = FontWeight.w400,
+    FontWeight weight = FontWeight.w500,
     Color color = AppColors.p1Text,
   }) => TextStyle(
     fontSize: size,
@@ -579,7 +627,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
   );
 
   /// Selected search-result text (`288:556` / `288:557`), not in AppColors.
-  static const _selectedResultText = Color(0xFF5A3EAE);
+  static const _selectedResultText = Color(0xFF5B43A6);
 
   /// Disabled next button (`학교를 선택해 주세요` 45:200), not in AppColors.
   static const _disabledButtonBg = Color(0xFFEBEBF0);
@@ -594,7 +642,6 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
   static const _roleBoxBorder = Color(0xFFCCCCCC);
 
   /// Nickname status dot (`45:368`), not in AppColors.
-  static const _availableGreen = Color(0xFF34C759);
 
   /// Figma per-screen step numbers (section 02). The app keeps its own flow
   /// order (email, password, evidence, school, …) while each screen shows the
@@ -683,12 +730,12 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
         final schoolEmpty =
             _step == 3 &&
             !widget.demoState.assetsLoading &&
-            _schoolSearch.text.trim().isNotEmpty &&
-            _schoolResults().isEmpty;
+            _schoolShowEmpty &&
+            _schoolSearch.text.trim().isNotEmpty;
         final departmentEmpty =
             _step == 4 &&
-            _departmentSearch.text.trim().isNotEmpty &&
-            _departmentMatches().isEmpty;
+            _departmentShowEmpty &&
+            _departmentSearch.text.trim().isNotEmpty;
         final nicknameTaken = _step == 8 && _nicknameUnavailable;
         final isCorrection =
             _rejection ||
@@ -724,6 +771,8 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
           action = FilledButton(
             key: const Key('signup-next-button'),
             style: p1PrimaryButtonStyle.copyWith(
+              backgroundBuilder: (context, states, child) =>
+                  child ?? const SizedBox.shrink(),
               backgroundColor: const WidgetStatePropertyAll(_disabledButtonBg),
               foregroundColor: const WidgetStatePropertyAll(
                 _disabledButtonText,
@@ -789,7 +838,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
           labelStyle: _step == 4 && !isCorrection
               ? const TextStyle(
                   fontSize: 12,
-                  fontWeight: FontWeight.w400,
+                  fontWeight: FontWeight.w500,
                   height: 1.5,
                   color: AppColors.p1Text,
                 )
@@ -866,7 +915,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       textAlign: TextAlign.center,
       style: TextStyle(
         fontSize: 14,
-        fontWeight: FontWeight.w400,
+        fontWeight: FontWeight.w500,
         height: 1.5,
         color: AppColors.p1TextSub,
       ),
@@ -887,7 +936,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
             '학생증의 이름과 학교명이 잘 보이지 않아요.\n· 빛 반사 없이 정면에서 찍어 주세요.\n· 주민번호 등 민감한 정보만 가려 주세요.',
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w400,
+              fontWeight: FontWeight.w500,
               height: 1.5,
               color: AppColors.p1TextBody,
             ),
@@ -909,7 +958,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w500,
             height: 1.5,
             color: AppColors.p1Text,
           ),
@@ -962,10 +1011,17 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       const SizedBox(height: 12),
       const Text('영문·숫자·특수문자를 포함해 8자 이상 입력해 주세요.', style: authHelperStyle),
       const SizedBox(height: 12),
-      Text(
-        '${_longEnough ? '✓' : '○'}  8자 이상     '
-        '${_hasPasswordTypes ? '✓' : '○'}  영문·숫자·특수문자',
-        style: authHelperStyle,
+      // 조건을 만족하면 초록 원형 체크, 아니면 회색 원.
+      Row(
+        children: [
+          AppleCheck(checked: _longEnough, size: 16),
+          const SizedBox(width: 6),
+          const Text('8자 이상', style: authHelperStyle),
+          const SizedBox(width: 16),
+          AppleCheck(checked: _hasPasswordTypes, size: 16),
+          const SizedBox(width: 6),
+          const Text('영문·숫자·특수문자', style: authHelperStyle),
+        ],
       ),
       const SizedBox(height: 12),
       const Text('비밀번호 확인', style: _sectionLabel),
@@ -990,14 +1046,21 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => _update(() => _showPassword = !_showPassword),
-          child: Text(
-            '비밀번호 표시  ${_showPassword ? '■' : '□'}',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w400,
-              height: 20 / 13,
-              color: AppColors.p1TextSub,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppleCheck(checked: _showPassword, size: 18),
+              const SizedBox(width: 8),
+              const Text(
+                '비밀번호 표시',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  height: 20 / 13,
+                  color: AppColors.p1TextSub,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1118,60 +1181,69 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
     double searchTop = 17,
     double searchWidth = 32,
   }) => Container(
-    height: 52,
+    height: 50,
+    padding: const EdgeInsets.only(left: 12, right: 6),
     decoration: BoxDecoration(
-      color: AppColors.p1Fill,
-      borderRadius: BorderRadius.circular(5),
+      color: AppColors.iosFill,
+      borderRadius: BorderRadius.circular(14),
     ),
-    child: Stack(
+    child: Row(
       children: [
-        Positioned(
-          left: 14,
-          top: 0,
-          bottom: 0,
-          width: fieldWidth,
-          child: Center(
-            child: KeyedSubtree(
-              key: fieldKey,
-              child: TextField(
-                key: key,
-                controller: controller,
-                style: const TextStyle(
+        const Icon(Icons.search_rounded, size: 21, color: Color(0xFF8E8E93)),
+        const SizedBox(width: 6),
+        Expanded(
+          child: KeyedSubtree(
+            key: fieldKey,
+            child: TextField(
+              key: key,
+              controller: controller,
+              textInputAction: TextInputAction.search,
+              style: const TextStyle(
+                fontSize: 16,
+                height: 24 / 16,
+                color: AppColors.p1Text,
+              ),
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle: const TextStyle(
                   fontSize: 16,
                   height: 24 / 16,
-                  color: AppColors.p1Text,
+                  color: AppColors.p1Placeholder,
                 ),
-                decoration: InputDecoration(
-                  hintText: hint,
-                  hintStyle: const TextStyle(
-                    fontSize: 16,
-                    height: 24 / 16,
-                    color: AppColors.p1Placeholder,
-                  ),
-                  filled: false,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                ),
-                onChanged: (_) => _update(() {}),
+                filled: false,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
               ),
+              onChanged: (_) => _update(() {}),
             ),
           ),
         ),
         if (searchLeft != null)
-          Positioned(
-            left: searchLeft,
-            top: searchTop,
-            width: searchWidth,
-            child: const Text(
-              '검색',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                height: 18 / 12,
-                color: AppColors.p1Text,
+          // 애플식 검색 버튼: 로고색 캡슐(입력 즉시 검색되며, 누르면 키보드를 닫는다).
+          PressableScale(
+            scale: 0.94,
+            child: GestureDetector(
+              onTap: () => FocusScope.of(context).unfocus(),
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.p1Purple,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Text(
+                  '검색',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    height: 18 / 13,
+                    color: Colors.white,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1192,13 +1264,6 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
         .where((value) => value.toLowerCase().contains(query))
         .toList();
   }
-
-  static const _note11 = TextStyle(
-    fontSize: 11,
-    fontWeight: FontWeight.w400,
-    height: 16.5 / 11,
-    color: AppColors.p1Text,
-  );
 
   /// `06 소속 학교` (45:180 / 288:541 / 288:582 / 45:3156).
   List<Widget> _schoolFields() {
@@ -1227,7 +1292,9 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
         const Center(child: CircularProgressIndicator())
       else ...[
         Text(
-          '검색 결과 ${results.length}개 · 학교명과 지역을 확인하세요.',
+          _schoolSearch.text.trim().isEmpty
+              ? '학교명과 지역을 확인하세요.'
+              : '검색 결과 ${results.length}개 · 학교명과 지역을 확인하세요.',
           style: const TextStyle(
             fontSize: 12,
             height: 18 / 12,
@@ -1262,9 +1329,6 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        const Text('학교를 선택하면 해당 학교의 학과 검색으로 이동해요.', style: _note11),
-        const SizedBox(height: 12),
-        const Text('제공 목록 기준 · 과거·변경 명칭이 포함될 수 있어요.', style: _note11),
       ],
     ];
   }
@@ -1325,42 +1389,94 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       height: 18 / 12,
       color: AppColors.p1Text,
     );
+    // 로고색으로 살짝 물든 유리 카드. 로고가 없으면 앱 기본 보라.
+    final tint =
+        universityLogoFor(school.universityName)?.tint ??
+        const Color(0xFF6C53BD);
 
     return [
-      Text(
-        school.universityName,
-        style: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          height: 24 / 16,
-          color: AppColors.p1Text,
+      // 선택한 학교: 로고색 유리 카드. 왼쪽 로고 자리, 가운데 학교 정보,
+      // 오른쪽 가운데 '학교 변경' 유리 버튼.
+      Container(
+        padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.lerp(Colors.white, tint, 0.07)!,
+              Color.lerp(Colors.white, tint, 0.15)!,
+            ],
+          ),
+          border: Border.all(color: const Color(0xCCFFFFFF), width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: tint.withValues(alpha: 0.12),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
-      ),
-      if (campusLine.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        Text(campusLine, style: text12),
-      ],
-      const SizedBox(height: 12),
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _update(() => _step = 3),
         child: Row(
           children: [
-            const Expanded(
-              child: Text(
-                '학교 변경',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  height: 18 / 12,
-                  color: AppColors.p1Text,
-                ),
+            // 학교 로고(캠퍼스가 달라도 같은 로고). 없는 학교는 기본 아이콘.
+            UniversityLogo(
+              universityName: school.universityName,
+              fallback: const GlassIcon(
+                icon: Icons.account_balance_rounded,
+                size: 44,
               ),
             ),
-            SvgPicture.asset(
-              'assets/icons/chevron_right_dark.svg',
-              width: 6,
-              height: 11,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    school.universityName,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      height: 24 / 16,
+                      color: AppColors.p1Text,
+                    ),
+                  ),
+                  if (campusLine.isNotEmpty)
+                    Text(
+                      campusLine,
+                      style: text12.copyWith(color: AppColors.p1TextSub),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            PressableScale(
+              scale: 0.94,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _update(() => _step = 3),
+                child: Container(
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: const Color(0xB3FFFFFF),
+                    borderRadius: BorderRadius.circular(17),
+                    border: Border.all(color: Colors.white, width: 1),
+                  ),
+                  child: const Text(
+                    '학교 변경',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      height: 18 / 12,
+                      color: AppColors.p1Purple,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -1410,11 +1526,6 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
           subtitle: school.universityName,
         ),
         const SizedBox(height: 12),
-      ],
-      const Text('선택한 학교에 속한 결과만 표시해요.', style: text12),
-      if (school.campus.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        const Text('제공 목록 기준 · 과거 명칭이 포함될 수 있어요.', style: _note11),
       ],
     ];
   }
@@ -1572,18 +1683,20 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       Container(
         width: double.infinity,
         height: 64,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: _roleBoxBg,
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(color: _roleBoxBorder),
         ),
         child: Text(
           _role ?? '서비스 / 비즈니스 기획자',
+          textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: 16,
             fontWeight: FontWeight.w700,
-            height: 19.5 / 13,
+            height: 1.4,
             color: _role != null ? AppColors.p1Ink : AppColors.p1Placeholder,
           ),
         ),
@@ -1668,26 +1781,24 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       const Text('2~12자 이내로 입력해 주세요.', style: authHelperStyle),
       if (name.isNotEmpty) ...[
         const SizedBox(height: 12),
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: _validName ? '●' : '✕',
-                style: TextStyle(
-                  color: _validName ? _availableGreen : AppColors.p1Text,
-                ),
-              ),
-              TextSpan(
-                text: _validName ? ' 사용할 수 있는 닉네임이에요.' : ' 2~12자 이내로 입력해 주세요.',
-              ),
-            ],
+        if (_validName)
+          const AppleCheckLine(
+            '사용할 수 있는 닉네임이에요.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 20 / 13,
+              color: AppColors.p1Gray,
+            ),
+          )
+        else
+          const Text(
+            '✕ 2~12자 이내로 입력해 주세요.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 20 / 13,
+              color: AppColors.p1Text,
+            ),
           ),
-          style: TextStyle(
-            fontSize: 13,
-            height: 20 / 13,
-            color: _validName ? AppColors.p1Gray : AppColors.p1Text,
-          ),
-        ),
         const SizedBox(height: 12),
         Container(
           width: double.infinity,
@@ -1746,7 +1857,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
       ),
     ),
     const SizedBox(height: 14),
-    const Text('✕ 사용할 수 없는 닉네임이에요', style: _body13),
+    const Text('사용할 수 없는 닉네임이에요', style: _body13),
     const SizedBox(height: 14),
     _infoCard('프로필 미리보기', '$_collapsedNickname\n$_profileLine'),
   ];
@@ -1772,19 +1883,9 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
         child: Stack(
           children: [
             Positioned(
-              left: 12.17,
-              top: 16.29,
-              child: SvgPicture.asset(
-                'assets/icons/check_consent_row.svg',
-                width: 14.54,
-                height: 11.28,
-                colorFilter: checked
-                    ? null
-                    : const ColorFilter.mode(
-                        AppColors.p1ProgressTrack,
-                        BlendMode.srcIn,
-                      ),
-              ),
+              left: 10,
+              top: 12,
+              child: AppleCheck(checked: checked, size: 20),
             ),
             Padding(
               padding: const EdgeInsets.all(12),
@@ -1793,7 +1894,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
                 children: [
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(left: 20),
+                      padding: const EdgeInsets.only(left: 30),
                       child: Text(
                         label,
                         style: const TextStyle(
@@ -1851,17 +1952,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
           ),
           child: Row(
             children: [
-              SvgPicture.asset(
-                'assets/icons/check_all_consent.svg',
-                width: 24,
-                height: 24,
-                colorFilter: _allConsented
-                    ? null
-                    : const ColorFilter.mode(
-                        AppColors.p1ProgressTrack,
-                        BlendMode.srcIn,
-                      ),
-              ),
+              AppleCheck(checked: _allConsented, size: 24),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
@@ -1897,12 +1988,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
         '[필수] AI 분석을 위한 정보 활용',
         _aiConsent,
         () => _update(() => _aiConsent = !_aiConsent),
-        null,
-      ),
-      const SizedBox(height: 12),
-      Text(
-        '자기소개서·활동 이력·자격증·팀원 평가를 AI가 분석해 팀원 추천에 사용해요.',
-        style: _normal(11, color: AppColors.p1TextSub),
+        () => _openTerms(3),
       ),
       const SizedBox(height: 12),
       row(
@@ -1944,19 +2030,25 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () {
-                        _update(() => _consents[consent] = !_consents[consent]);
+                        // consent -1: AI 분석 동의(별도 상태).
+                        _update(() {
+                          if (consent < 0) {
+                            _aiConsent = !_aiConsent;
+                          } else {
+                            _consents[consent] = !_consents[consent];
+                          }
+                        });
                         setPageState(() {});
                       },
                       child: Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Row(
                           children: [
-                            SvgPicture.asset(
-                              _consents[consent]
-                                  ? 'assets/icons/checkbox_checked_purple.svg'
-                                  : 'assets/icons/checkbox_unchecked.svg',
-                              width: 20,
-                              height: 20,
+                            AppleCheck(
+                              checked: consent < 0
+                                  ? _aiConsent
+                                  : _consents[consent],
+                              size: 22,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -2002,6 +2094,19 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
                     '계정 관리와 팀원 매칭을 위해 아래 정보를 수집해요.\n\n· 수집 항목: 이메일, 학교, 학과, 학년, 학적 상태, 프로필 정보\n· 이용 목적: 학교 인증, 팀원 매칭, 서비스 알림\n· 보유 기간: 회원 탈퇴 시까지\n\n동의하지 않을 수 있지만, 동의하지 않으면 가입할 수 없어요.',
                     consent: 1,
                     consentLabel: '[필수] 개인정보 수집·이용에 동의해요',
+                  ),
+                ],
+              ),
+              3 => (
+                'AI 분석을 위한 정보 활용',
+                24.0,
+                12.0,
+                <Widget>[
+                  card(
+                    'AI 분석을 위한 정보 활용',
+                    '자기소개서·활동 이력·자격증·팀원 평가를 AI가 분석해 팀원 추천에 사용해요.',
+                    consent: -1,
+                    consentLabel: '[필수] AI 분석을 위한 정보 활용에 동의해요',
                   ),
                 ],
               ),
@@ -2074,11 +2179,11 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
             padding: const EdgeInsets.all(15),
             child: SizedBox(
               width: double.infinity,
-              child: Text(
+              child: AppleRadioText(
                 '${selected ? '●' : '○'}   $label',
                 style: _normal(
                   16,
-                  weight: selected ? FontWeight.w700 : FontWeight.w400,
+                  weight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: AppColors.p1Ink,
                 ),
               ),
@@ -2121,10 +2226,7 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
               left: 12,
               top: markTop,
               width: 20,
-              child: Text(
-                selected ? '●' : '○',
-                style: TextStyle(fontSize: 16, height: 24 / 16, color: accent),
-              ),
+              child: AppleCheck(checked: selected, size: 20),
             ),
             Positioned(
               left: 40,
@@ -2170,7 +2272,7 @@ class SchoolReviewPendingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.surface,
+    backgroundColor: AppColors.background,
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

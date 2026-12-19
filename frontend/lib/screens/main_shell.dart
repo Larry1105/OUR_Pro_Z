@@ -24,6 +24,8 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _tabIndex = 0;
+  // 1: 오른쪽 탭으로 이동(새 화면이 오른쪽에서 들어옴), -1: 왼쪽.
+  int _slideDir = 1;
   String? _onboardingPromptedUserId;
   bool _onboardingCheckScheduled = false;
 
@@ -74,10 +76,12 @@ class _MainShellState extends State<MainShell> {
     if (route != null && !route.isCurrent) {
       return;
     }
-    if (me.needsFirstLoginOnboarding && _onboardingPromptedUserId != me.userId) {
+    if (me.needsFirstLoginOnboarding &&
+        _onboardingPromptedUserId != me.userId) {
       _onboardingPromptedUserId = me.userId;
       _openOnboarding(isReplay: false);
-    } else if (!me.needsFirstLoginOnboarding && widget.demoState.needsOnboarding) {
+    } else if (!me.needsFirstLoginOnboarding &&
+        widget.demoState.needsOnboarding) {
       widget.demoState.completeOnboarding();
       _openOnboarding(isReplay: true);
     }
@@ -87,7 +91,11 @@ class _MainShellState extends State<MainShell> {
     if (_tabIndex == 1 && idx != 1) {
       widget.appState.stopPolling();
     }
-    setState(() => _tabIndex = idx);
+    if (idx == _tabIndex) return;
+    setState(() {
+      _slideDir = idx > _tabIndex ? 1 : -1;
+      _tabIndex = idx;
+    });
   }
 
   void _openOnboarding({bool isReplay = true}) {
@@ -167,7 +175,29 @@ class _MainShellState extends State<MainShell> {
           backgroundColor: AppColors.background,
           body: Stack(
             children: [
-              Positioned.fill(child: body),
+              Positioned.fill(
+                child: ClipRect(
+                  child: AnimatedSwitcher(
+                  // 탭 전환: 보라 헤더는 제자리(제목·부제만 교차 전환),
+                  // 흰 시트 속 내용만 이동 방향으로 함께 스와이프된다.
+                  duration: const Duration(milliseconds: 460),
+                  reverseDuration: const Duration(milliseconds: 460),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeOutCubic.flipped,
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [...previous, ?current],
+                  ),
+                  transitionBuilder: (child, anim) => TabSwitchMotion(
+                    animation: anim,
+                    direction: _slideDir.toDouble(),
+                    incoming: child.key == ValueKey(_tabIndex),
+                    child: child,
+                  ),
+                  child: KeyedSubtree(key: ValueKey(_tabIndex), child: body),
+                ),
+                ),
+              ),
               Positioned(
                 left: 0,
                 right: 0,

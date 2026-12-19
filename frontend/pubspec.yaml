@@ -27,6 +27,7 @@ flutter:
     - assets/data/univs.csv
     - assets/data/nationalCerti.csv
     - assets/images/
+    - assets/images/univ/
     - assets/icons/
   fonts:
     - family: Noto Sans KR
@@ -35,3 +36,8 @@ flutter:
     - family: Noto Sans Symbols 2
       fonts:
         - asset: assets/fonts/NotoSansSymbols2-Regular.ttf
+    # Archivo (OFL) wdth 125 / wght 800 정적 인스턴스: 영문 디스플레이용 익스팬디드 서체
+    - family: ProZ Display
+      fonts:
+        - asset: assets/fonts/ProzDisplay-ExtraBold.ttf
+          weight: 800

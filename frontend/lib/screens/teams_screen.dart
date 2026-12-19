@@ -12,6 +12,7 @@ import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/kinetic.dart';
 import '../widgets/conversation.dart';
 import 'friends_screen.dart';
 import 'home_screen.dart';
@@ -209,7 +210,7 @@ class _ContactCard extends StatelessWidget {
     this.highlighted = false,
   });
 
-  static const _waitingTitle = Color(0xFF5A3EAE); // 325:1038
+  static const _waitingTitle = Color(0xFF5B43A6); // 325:1038
 
   final String title;
   final String body;
@@ -302,7 +303,7 @@ class _ContactCard extends StatelessWidget {
 }
 
 const _starOff = Color(0xFFA0A0A0); // 별표=꺼짐 281:540
-const _avatarTint = Color(0xFFE4E0F2); // 프로필 사진 272:904
+const _avatarTint = Color(0xFFE0DCEF); // 프로필 사진 272:904
 const _hint = Color(0xFF8E92A0); // › / 안내 문구 272:909
 
 class TeamDetailScreen extends StatefulWidget {
@@ -943,16 +944,16 @@ class _TeamChatMenuScreenState extends State<TeamChatMenuScreen> {
                     team.status == 'COMPLETED' &&
                     team.members.any((member) => member.userId != me))
                   _SecondaryCardButton(
-                    label: '팀원 별점 평가 →',
+                    label: '팀원 별점 평가',
                     onTap: () => _openRatings(me),
                   ),
                 _SecondaryCardButton(
-                  label: '친구 관리 · 파티 초대 →',
+                  label: '친구 관리 · 파티 초대',
                   onTap: _openFriends,
                 ),
                 // Section 15 entries wired to backend MVP APIs.
                 _SecondaryCardButton(
-                  label: '팀 관리 →',
+                  label: '팀 관리',
                   onTap: () => Navigator.push<void>(
                     context,
                     MaterialPageRoute(
@@ -964,7 +965,7 @@ class _TeamChatMenuScreenState extends State<TeamChatMenuScreen> {
                   ),
                 ),
                 _SecondaryCardButton(
-                  label: '빈자리 다시 모집 →',
+                  label: '빈자리 다시 모집',
                   onTap: () => Navigator.push<void>(
                     context,
                     MaterialPageRoute(
@@ -976,7 +977,7 @@ class _TeamChatMenuScreenState extends State<TeamChatMenuScreen> {
                   ),
                 ),
                 _SecondaryCardButton(
-                  label: '합류 요청 →',
+                  label: '합류 요청',
                   onTap: () => Navigator.push<void>(
                     context,
                     MaterialPageRoute(
@@ -1482,11 +1483,11 @@ class _ReportReasonTile extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-          child: Text(
+          child: AppleRadioText(
             selected ? '●   $label' : '○   $label',
             style: TextStyle(
               fontSize: 14,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               height: 1.5,
               color: AppColors.p1Ink,
             ),
@@ -1637,7 +1638,7 @@ class _LocalContactScreenState extends State<LocalContactScreen> {
                   // App-only: open the project post this room came from.
                   if (post != null && widget.appState != null)
                     _SecondaryCardButton(
-                      label: '프로젝트 상세 보기 →',
+                      label: '프로젝트 상세 보기',
                       onTap: () => _openProject(post),
                     ),
                 ]),
@@ -1709,7 +1710,7 @@ class _LocalContactScreenState extends State<LocalContactScreen> {
         // App-only: open the project post this room came from.
         if (post != null && app != null)
           _SecondaryCardButton(
-            label: '프로젝트 상세 보기 →',
+            label: '프로젝트 상세 보기',
             onTap: () => _openProject(post),
           ),
       ],
@@ -1734,9 +1735,7 @@ class _LocalContactScreenState extends State<LocalContactScreen> {
             children: [
               P1InlineHeader(
                 title: room.title,
-                subtitle: confirmed
-                    ? room.subtitle
-                    : '⏱ 수락까지 23:12 남음 · 참여 의사 확인',
+                subtitle: confirmed ? room.subtitle : null,
                 teamStyle: confirmed,
                 // 19-D `≡`: no team menu for a local room, shown disabled.
                 showMenu: confirmed,
@@ -2005,10 +2004,10 @@ class _OutlinedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: AppColors.surface,
+    color: AppColors.iosFill,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: AppColors.p1CardBorder),
+      side: BorderSide.none,
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -2667,6 +2666,11 @@ class TeamConfirmedScreen extends StatelessWidget {
     final roles = missing.map(_role).where((role) => role.isNotEmpty).toSet();
     return P1FlowPage(
       title: '팀이 확정됐어요',
+      backdrop: const FloatingIconField(
+        count: 20,
+        speed: 0.9,
+        tint: AppColors.p1MintText,
+      ),
       bottom: P1PrimaryButton(
         label: '팀 채팅 시작하기',
         onTap: () => Navigator.pushReplacement(
@@ -2681,6 +2685,32 @@ class TeamConfirmedScreen extends StatelessWidget {
         ),
       ),
       children: [
+        Center(
+          child: PulseBurst(
+            size: 230,
+            child: Container(
+              width: 112,
+              height: 112,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0x995EF2D6), Color(0x669B7DFF)],
+                ),
+                border: Border.all(color: const Color(0x66FFFFFF)),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x995EF2D6), blurRadius: 46),
+                ],
+              ),
+              child: const Icon(
+                Icons.check_rounded,
+                size: 58,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
         P1InfoCard(
           title: title,
           body: '수락한 팀원 ${accepted.length}명으로 팀이 만들어졌어요.',
@@ -3017,14 +3047,11 @@ class _TeamManageScreenState extends State<_TeamManageScreen> {
       ]);
       if (!mounted) return;
       _teamDemoRequests[widget.team.teamId] = action;
-      showAppSnackBar(
-        context,
-        switch (action) {
-          '방 나가기' => '팀에서 나갔어요.',
-          '팀 종료하기' => '팀을 종료했어요. 7일 안에 팀원 평가를 진행해 주세요.',
-          _ => '팀을 해산했어요.',
-        },
-      );
+      showAppSnackBar(context, switch (action) {
+        '방 나가기' => '팀에서 나갔어요.',
+        '팀 종료하기' => '팀을 종료했어요. 7일 안에 팀원 평가를 진행해 주세요.',
+        _ => '팀을 해산했어요.',
+      });
       Navigator.pop(context);
     } on ApiException catch (e) {
       if (!mounted) return;

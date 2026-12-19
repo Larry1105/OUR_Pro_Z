@@ -12,6 +12,7 @@ import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/kinetic.dart';
 import 'login_screen.dart';
 import 'home_screen.dart';
 import 'onboarding_screen.dart';
@@ -467,123 +468,95 @@ class _MatchingScreenState extends State<MatchingScreen> {
         );
       }
 
-      return ColoredBox(
-        color: AppColors.background,
-        child: Column(
+      return BrandSheetScaffold(
+        displayTitle: 'MATCHING',
+        semanticsTitle: '매칭',
+        subtitle: _appliedIdea != null
+            ? '추천 프로젝트 · ${_appliedIdea!.title}'
+            : 'AI가 꼭 맞는 팀원을 찾아드려요',
+        action: _appliedIdea != null
+            ? BrandHeaderIconButton(
+                icon: Icons.close_rounded,
+                tooltip: '추천 프로젝트 제거',
+                onTap: () => _demo.setPendingMatchingIdea(null),
+              )
+            : null,
+        // 매칭하기 (45:1177): 하단 탭 바 바로 위에 상시 고정.
+        bottomBarHeight: _error == null ? 52 : 120,
+        bottomBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 헤더 (45:502): 23pt title only.
-            FigmaTabHeader(
-              title: '매칭',
-              subtitle: _appliedIdea != null
-                  ? '추천 프로젝트 · ${_appliedIdea!.title}'
-                  : null,
-              trailing: _appliedIdea != null
-                  ? IconButton(
-                      tooltip: '추천 프로젝트 제거',
-                      onPressed: () => _demo.setPendingMatchingIdea(null),
-                      icon: SvgPicture.asset(
-                        'assets/icons/search_clear_x.svg',
-                        width: 20,
-                        height: 20,
-                      ),
-                    )
-                  : null,
-            ),
-            Expanded(
-              child: ListView(
-                key: const ValueKey(false),
-                padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
-                children: [
-                  ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _ModeTabPill(
-                            title: '프로젝트 매칭',
-                            selected: true,
-                            onTap: () {},
-                          ),
-                        ),
-                        if (current != null) ...[
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: _ModeTabPill(
-                              title: proposalId == null ? '진행 현황' : '받은 제안',
-                              selected: false,
-                              onTap: () => setState(() => _showStatus = true),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  const Text(
-                    '어떤 팀원과 함께할까요?',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      height: 1.5,
-                      color: AppColors.p1Text,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  ..._form(),
-                  const SizedBox(height: 16),
-                  CollapsibleDemoInfo(
-                    title: '개발용',
-                    children: [
-                      if (request != null) ...[
-                        SelectableText('request_id: ${request.requestId}'),
-                        Text('status: ${request.status}'),
-                        if (request.proposalId != null)
-                          SelectableText('proposal_id: ${request.proposalId}'),
-                        if (request.failureReason != null)
-                          Text('failure_reason: ${request.failureReason}'),
-                      ],
-                      if (_app.me case final me?)
-                        SelectableText('user_id: ${me.userId}'),
-                      TextButton(
-                        onPressed: _refresh,
-                        child: const Text('새로고침'),
-                      ),
-                    ],
-                  ),
-                ],
+            if (_error case final error?) ...[
+              ErrorBanner(
+                message: error,
+                onDismiss: () => setState(() => _error = null),
               ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                8,
-                20,
-                MediaQuery.paddingOf(context).bottom +
-                    IosChromeMetrics.glassTabBarHeight +
-                    IosChromeMetrics.glassTabBarBottomGap +
-                    12,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_error case final error?) ...[
-                    ErrorBanner(
-                      message: error,
-                      onDismiss: () => setState(() => _error = null),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  // 매칭하기 (45:1177): px14 py15, r14, 15pt bold.
-                  FilledButton(
-                    key: const Key('matching-create-draft-button'),
-                    style: p1PrimaryButtonStyle,
-                    onPressed: _busy ? null : () => _match(),
-                    child: Text(_busy ? '매칭 요청 중…' : '매칭하기'),
-                  ),
-                ],
-              ),
+              const SizedBox(height: 8),
+            ],
+            FilledButton(
+              key: const Key('matching-create-draft-button'),
+              style: p1PrimaryButtonStyle,
+              onPressed: _busy ? null : () => _match(),
+              child: Text(_busy ? '매칭 요청 중…' : '매칭하기'),
             ),
           ],
         ),
+        children: [
+          const SizedBox(height: 6),
+          ...[
+            Row(
+              children: [
+                Expanded(
+                  child: _ModeTabPill(
+                    title: '프로젝트 매칭',
+                    selected: true,
+                    onTap: () {},
+                  ),
+                ),
+                if (current != null) ...[
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: _ModeTabPill(
+                      title: proposalId == null ? '진행 현황' : '받은 제안',
+                      selected: false,
+                      onTap: () => setState(() => _showStatus = true),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          const Text(
+            '어떤 팀원과 함께할까요?',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              height: 1.5,
+              color: AppColors.p1Text,
+            ),
+          ),
+          const SizedBox(height: 18),
+          ..._form(),
+          const SizedBox(height: 16),
+          CollapsibleDemoInfo(
+            title: '개발용',
+            children: [
+              if (request != null) ...[
+                SelectableText('request_id: ${request.requestId}'),
+                Text('status: ${request.status}'),
+                if (request.proposalId != null)
+                  SelectableText('proposal_id: ${request.proposalId}'),
+                if (request.failureReason != null)
+                  Text('failure_reason: ${request.failureReason}'),
+              ],
+              if (_app.me case final me?)
+                SelectableText('user_id: ${me.userId}'),
+              TextButton(onPressed: _refresh, child: const Text('새로고침')),
+            ],
+          ),
+        ],
       );
     },
   );
@@ -604,368 +577,366 @@ class _MatchingScreenState extends State<MatchingScreen> {
         ? '진행 현황'
         : null;
 
-    return ColoredBox(
-      color: AppColors.background,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _MatchingStatusHeader(
-            title: headerTitle,
-            onBack: () => setState(() {
-              _showStatus = false;
-              if (noCandidates) _dismissedResultId = request.requestId;
-            }),
+    return Stack(
+      children: [
+        // 매칭 상태 화면 전체: 유체형 보라 배경(오디오 재생 화면 스타일).
+        const Positioned.fill(child: FluidAuraBackdrop()),
+        if (isWaiting)
+          const Align(
+            alignment: Alignment(0, -0.38),
+            child: IgnorePointer(child: ProzLogo(size: 168)),
           ),
-          // 본문 (45:1475 / 350:902): vertically centered, gap 14.
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                key: const ValueKey(true),
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: math.max(0, constraints.maxHeight - 24),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (noCandidates) ...[
-                        Center(
-                          child: Container(
-                            width: 104,
-                            height: 104,
-                            decoration: const BoxDecoration(
-                              color: AppColors.p1Fill,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: SvgPicture.asset(
-                              'assets/icons/matching_no_candidates.svg',
-                              width: 46,
-                              height: 46,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          '추천할 팀원을\n아직 찾지 못했어요',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            height: 1.5,
-                            color: AppColors.p1Text,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          '지금 추천할 팀원이 부족해요.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.5,
-                            color: AppColors.p1TextSub,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        // 조건 넓히기 제안 (350:925): #F7F7FA, r8, p14, gap 4.
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppColors.p1Fill,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Column(
-                            children: [
-                              // Figma shows a candidate count ('후보 12명'); the API
-                              // returns no count, so the app keeps its own sentence.
-                              Text(
-                                request.regionFilter == 'SAME_SCHOOL'
-                                    ? '‘다른 대학’까지 넓혀서 다시 찾을 수 있어요'
-                                    : '같은 지역의 대학까지 찾고 있어요',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.5,
-                                  color: AppColors.p1Text,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                request.regionFilter == 'SAME_SCHOOL'
-                                    ? '지역 · 학년 조건은 그대로 유지돼요.'
-                                    : '프로젝트 키워드나 필요한 역할을 바꿔 볼 수 있어요.',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  height: 1.5,
-                                  color: AppColors.p1TextSub,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ] else if (proposalId != null) ...[
-                        Center(
-                          child: Container(
-                            width: 112,
-                            height: 112,
-                            // App-only state: 104 #F7F7FA circle as in 350:919.
-                            decoration: const BoxDecoration(
-                              color: AppColors.p1Fill,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: SvgPicture.asset(
-                              'assets/icons/icon_users.svg',
-                              width: 46,
-                              height: 46,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          '팀 추천이 도착했어요',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            height: 1.5,
-                            color: AppColors.p1Text,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          '팀원 프로필을 확인하고 참여를 정해 주세요.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.5,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ] else if (request.status == 'DRAFT') ...[
-                        Center(
-                          child: Container(
-                            width: 112,
-                            height: 112,
-                            // App-only state: 104 #F7F7FA circle as in 350:919.
-                            decoration: const BoxDecoration(
-                              color: AppColors.p1Fill,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: SvgPicture.asset(
-                              'assets/icons/clock_expired.svg',
-                              width: 46,
-                              height: 46,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          '매칭 요청을 제출해 주세요',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            height: 1.5,
-                            color: AppColors.p1Text,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          '저장된 요청을 이어서 제출할 수 있어요.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.5,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ] else ...[
-                        // 매칭 대기 로켓 로딩 애니메이션 (matching_loading.gif).
-                        Center(
-                          child: SizedBox.square(
-                            dimension: 152,
-                            child: Image.asset(
-                              'assets/images/matching_loading.gif',
-                              width: 152,
-                              height: 152,
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'AI가 팀 구성을 분석하고 있어요',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            height: 1.5,
-                            color: AppColors.p1Text,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          '추천 팀이 준비되면 알림을 보내드려요',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.5,
-                            color: AppColors.p1TextSub,
-                          ),
-                        ),
-                      ],
-                      if (_error != null) ...[
-                        const SizedBox(height: 14),
-                        ErrorBanner(
-                          message: _error!,
-                          onDismiss: () => setState(() => _error = null),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
-                      CollapsibleDemoInfo(
-                        title: '개발용',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ImmersiveStatusHeader(
+              title: headerTitle,
+              onBack: () => setState(() {
+                _showStatus = false;
+                if (noCandidates) _dismissedResultId = request.requestId;
+              }),
+            ),
+            // 본문 (45:1475 / 350:902): vertically centered, gap 14.
+            Expanded(
+              // 아래쪽만 자른다: 위로는 로켓 배기가 헤더 영역까지 자연스럽게 퍼진다.
+              child: ClipRect(
+                clipper: const _OpenTopClipper(),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    key: const ValueKey(true),
+                    // 로켓 배기가 스크롤 영역 경계에서 잘리지 않게.
+                    clipBehavior: Clip.none,
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: math.max(0, constraints.maxHeight - 24),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          SelectableText('request_id: ${request.requestId}'),
-                          Text('status: ${request.status}'),
-                          if (request.proposalId != null)
-                            SelectableText(
-                              'proposal_id: ${request.proposalId}',
+                          if (noCandidates) ...[
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Container(
+                                width: 104,
+                                height: 104,
+                                decoration: const BoxDecoration(
+                                  color: Color(0x2EFFFFFF),
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: SvgPicture.asset(
+                                  'assets/icons/matching_no_candidates.svg',
+                                  width: 46,
+                                  height: 46,
+                                ),
+                              ),
                             ),
-                          if (request.failureReason != null)
-                            Text('failure_reason: ${request.failureReason}'),
-                          if (_app.me case final me?)
-                            SelectableText('user_id: ${me.userId}'),
-                          TextButton(
-                            onPressed: _refresh,
-                            child: const Text('새로고침'),
-                          ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              '추천할 팀원을\n아직 찾지 못했어요',
+                              textAlign: TextAlign.start,
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                height: 1.5,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              '지금 추천할 팀원이 부족해요.',
+                              textAlign: TextAlign.start,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.5,
+                                color: Color(0xC7FFFFFF),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            // 조건 넓히기 제안 (350:925): #F7F7FA, r8, p14, gap 4.
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Color(0x2EFFFFFF),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Column(
+                                children: [
+                                  // Figma shows a candidate count ('후보 12명'); the API
+                                  // returns no count, so the app keeps its own sentence.
+                                  Text(
+                                    request.regionFilter == 'SAME_SCHOOL'
+                                        ? '‘다른 대학’까지 넓혀서 다시 찾을 수 있어요'
+                                        : '같은 지역의 대학까지 찾고 있어요',
+                                    textAlign: TextAlign.start,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.5,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    request.regionFilter == 'SAME_SCHOOL'
+                                        ? '지역 · 학년 조건은 그대로 유지돼요.'
+                                        : '프로젝트 키워드나 필요한 역할을 바꿔 볼 수 있어요.',
+                                    textAlign: TextAlign.start,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      height: 1.5,
+                                      color: Color(0xC7FFFFFF),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else if (proposalId != null) ...[
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: PulseBurst(
+                                size: 240,
+                                child: Container(
+                                  width: 104,
+                                  height: 104,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        Color(0x995EF2D6),
+                                        Color(0x665468FF),
+                                      ],
+                                    ),
+                                    border: Border.all(
+                                      color: const Color(0x66FFFFFF),
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x995EF2D6),
+                                        blurRadius: 40,
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Icon(
+                                    Icons.groups_rounded,
+                                    size: 52,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              '팀 추천이\n도착했어요',
+                              textAlign: TextAlign.start,
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                height: 1.25,
+                                letterSpacing: -0.8,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              '팀원 프로필을 확인하고 참여를 정해 주세요.',
+                              textAlign: TextAlign.start,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.5,
+                                color: Color(0xD9FFFFFF),
+                              ),
+                            ),
+                          ] else if (request.status == 'DRAFT') ...[
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Container(
+                                width: 112,
+                                height: 112,
+                                // App-only state: 104 #F7F7FA circle as in 350:919.
+                                decoration: const BoxDecoration(
+                                  color: Color(0x2EFFFFFF),
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: SvgPicture.asset(
+                                  'assets/icons/clock_expired.svg',
+                                  width: 46,
+                                  height: 46,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              '매칭 요청을 제출해 주세요',
+                              textAlign: TextAlign.start,
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                height: 1.5,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              '저장된 요청을 이어서 제출할 수 있어요.',
+                              textAlign: TextAlign.start,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.5,
+                                color: Color(0xC7FFFFFF),
+                              ),
+                            ),
+                          ] else ...[
+                            // 매칭 중: 로고는 화면 위쪽 정중앙에 고정(아래 Stack 레이어).
+                            const Text(
+                              'AI가 팀 구성을\n분석하고 있어요',
+                              textAlign: TextAlign.start,
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                height: 1.25,
+                                letterSpacing: -0.8,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              '추천 팀이 준비되면 알림을 보내드려요',
+                              textAlign: TextAlign.start,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.5,
+                                color: Color(0xD9FFFFFF),
+                              ),
+                            ),
+                          ],
+                          if (_error != null) ...[
+                            const SizedBox(height: 14),
+                            ErrorBanner(
+                              message: _error!,
+                              onDismiss: () => setState(() => _error = null),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
                         ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              24,
-              12,
-              24,
-              MediaQuery.paddingOf(context).bottom +
-                  IosChromeMetrics.glassTabBarHeight +
-                  IosChromeMetrics.glassTabBarBottomGap +
-                  12,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (noCandidates) ...[
-                  FilledButton(
-                    style: p1PrimaryButtonStyle,
-                    onPressed: _busy || (request.isActive && !canCancel)
-                        ? null
-                        : () async {
-                            if (request.regionFilter == 'SAME_SCHOOL') {
-                              await _match(previous: request);
-                            } else if (request.isActive) {
-                              await _cancel(request);
-                            } else {
-                              setState(
-                                () => _dismissedResultId = request.requestId,
-                              );
-                            }
-                          },
-                    child: const Text('조건 넓혀서 다시 찾기'),
-                  ),
-                  const SizedBox(height: 8),
-                  // 구인글 올리기 (350:931): #F7F7FA, r12, p14, 15pt bold.
-                  FilledButton(
-                    style: p1PrimaryButtonStyle.copyWith(
-                      backgroundColor: const WidgetStatePropertyAll(
-                        AppColors.p1Fill,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                12,
+                24,
+                MediaQuery.paddingOf(context).bottom +
+                    IosChromeMetrics.glassTabBarHeight +
+                    IosChromeMetrics.glassTabBarBottomGap +
+                    12,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (noCandidates) ...[
+                    FilledButton(
+                      style: _onDarkPrimary,
+                      onPressed: _busy || (request.isActive && !canCancel)
+                          ? null
+                          : () async {
+                              if (request.regionFilter == 'SAME_SCHOOL') {
+                                await _match(previous: request);
+                              } else if (request.isActive) {
+                                await _cancel(request);
+                              } else {
+                                setState(
+                                  () => _dismissedResultId = request.requestId,
+                                );
+                              }
+                            },
+                      child: const Text('조건 넓혀서 다시 찾기'),
+                    ),
+                    const SizedBox(height: 8),
+                    // 구인글 올리기 (350:931): #F7F7FA, r12, p14, 15pt bold.
+                    FilledButton(
+                      style: _onDarkOutlined,
+                      onPressed: _selectTab == null
+                          ? null
+                          : () => _selectTab!(2),
+                      child: const Text('구인글 올리기'),
+                    ),
+                    if (canCancel) ...[
+                      const SizedBox(height: 6),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: _busy ? null : () => _cancel(request),
+                        child: const Text('대기 취소'),
                       ),
-                      foregroundColor: const WidgetStatePropertyAll(
-                        AppColors.p1Text,
-                      ),
-                      shape: WidgetStatePropertyAll(
-                        RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                    ],
+                  ] else if (proposalId != null) ...[
+                    FilledButton(
+                      key: const Key('matching-open-proposal-button'),
+                      style: _onDarkPrimary,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ProposalScreen(
+                            appState: _app,
+                            proposalId: proposalId,
+                            demoState: _demo,
+                            onSelectTab: _selectTab,
+                          ),
                         ),
                       ),
+                      child: const Text('확정 전 연락 열기'),
                     ),
-                    onPressed: _selectTab == null ? null : () => _selectTab!(2),
-                    child: const Text('구인글 올리기'),
-                  ),
-                  if (canCancel) ...[
-                    const SizedBox(height: 6),
-                    TextButton(
-                      onPressed: _busy ? null : () => _cancel(request),
-                      child: const Text('대기 취소'),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      style: _onDarkOutlined,
+                      onPressed: _goHome,
+                      child: const Text('홈으로'),
                     ),
-                  ],
-                ] else if (proposalId != null) ...[
-                  FilledButton(
-                    key: const Key('matching-open-proposal-button'),
-                    style: p1PrimaryButtonStyle,
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ProposalScreen(
-                          appState: _app,
-                          proposalId: proposalId,
-                          demoState: _demo,
-                          onSelectTab: _selectTab,
-                        ),
+                  ] else if (request.status == 'DRAFT') ...[
+                    FilledButton(
+                      style: _onDarkPrimary,
+                      onPressed: _busy ? null : () => _match(),
+                      child: const Text('매칭하기'),
+                    ),
+                    if (canCancel) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        style: _onDarkOutlined,
+                        onPressed: _busy ? null : () => _cancel(request),
+                        child: const Text('대기 취소'),
                       ),
+                    ],
+                  ] else if (isWaiting) ...[
+                    FilledButton(
+                      style: _onDarkPrimary,
+                      onPressed: _goHome,
+                      child: const Text('홈으로'),
                     ),
-                    child: const Text('확정 전 연락 열기'),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    style: p1OutlinedButtonStyle,
-                    onPressed: _goHome,
-                    child: const Text('홈으로'),
-                  ),
-                ] else if (request.status == 'DRAFT') ...[
-                  FilledButton(
-                    style: p1PrimaryButtonStyle,
-                    onPressed: _busy ? null : () => _match(),
-                    child: const Text('매칭하기'),
-                  ),
-                  if (canCancel) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      style: p1OutlinedButtonStyle,
-                      onPressed: _busy ? null : () => _cancel(request),
-                      child: const Text('대기 취소'),
-                    ),
-                  ],
-                ] else if (isWaiting) ...[
-                  FilledButton(
-                    style: p1PrimaryButtonStyle,
-                    onPressed: _goHome,
-                    child: const Text('홈으로'),
-                  ),
-                  if (canCancel) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      style: p1OutlinedButtonStyle,
-                      onPressed: _busy ? null : () => _cancel(request),
-                      child: const Text('대기 취소'),
-                    ),
+                    if (canCancel) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        style: _onDarkOutlined,
+                        onPressed: _busy ? null : () => _cancel(request),
+                        child: const Text('대기 취소'),
+                      ),
+                    ],
                   ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1095,6 +1066,56 @@ class _MatchingScreenState extends State<MatchingScreen> {
         ),
         const SizedBox(height: 18),
       ],
+      if (_appliedIdea == null) ...[
+        const Text(
+          '프로젝트 설명',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            height: 1.5,
+            color: AppColors.p1Text,
+          ),
+        ),
+        const SizedBox(height: 18),
+        // 프로젝트 설명 입력 (45:2568): #F7F7FA, r20, p14, 13pt.
+        TextField(
+          controller: _description,
+          minLines: 2,
+          maxLines: 4,
+          style: const TextStyle(
+            fontSize: 13,
+            height: 1.5,
+            color: AppColors.p1Text,
+          ),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: AppColors.p1Fill,
+            contentPadding: const EdgeInsets.all(14),
+            hintText: '대학생활의 작은 불편을 해결하는\n캠퍼스 서비스를 함께 만들고 싶어요.',
+            hintStyle: const TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: AppColors.p1Placeholder,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: const BorderSide(
+                color: AppColors.p1Purple,
+                width: 1.5,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+      ],
       _field(
         '지역',
         FigmaDropdownField(
@@ -1114,13 +1135,7 @@ class _MatchingScreenState extends State<MatchingScreen> {
           padding: EdgeInsets.zero,
           child: Row(
             children: [
-              SvgPicture.asset(
-                _sameSchool
-                    ? 'assets/icons/checkbox_checked.svg'
-                    : 'assets/icons/checkbox_unchecked.svg',
-                width: 20,
-                height: 20,
-              ),
+              AppleCheck(checked: _sameSchool, size: 22),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
@@ -1221,56 +1236,6 @@ class _MatchingScreenState extends State<MatchingScreen> {
         showBounds: true,
         onChanged: (value) => setState(() => _size = value),
       ),
-      if (_appliedIdea == null) ...[
-        const SizedBox(height: 18),
-        const Text(
-          '프로젝트 설명',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            height: 1.5,
-            color: AppColors.p1Text,
-          ),
-        ),
-        const SizedBox(height: 18),
-        // 프로젝트 설명 입력 (45:2568): #F7F7FA, r20, p14, 13pt.
-        TextField(
-          controller: _description,
-          minLines: 2,
-          maxLines: 4,
-          style: const TextStyle(
-            fontSize: 13,
-            height: 1.5,
-            color: AppColors.p1Text,
-          ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppColors.p1Fill,
-            contentPadding: const EdgeInsets.all(14),
-            hintText: '대학생활의 작은 불편을 해결하는\n캠퍼스 서비스를 함께 만들고 싶어요.',
-            hintStyle: const TextStyle(
-              fontSize: 13,
-              height: 1.5,
-              color: AppColors.p1Placeholder,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(20),
-              borderSide: BorderSide.none,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(20),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(20),
-              borderSide: const BorderSide(
-                color: AppColors.p1Purple,
-                width: 1.5,
-              ),
-            ),
-          ),
-        ),
-      ],
       const SizedBox(height: 18),
       const Text(
         '맡을 역할',
@@ -1548,7 +1513,9 @@ class _MatchingScreenState extends State<MatchingScreen> {
               ? '프로젝트에 필요한 역할을 골라 주세요. 여러 개 선택할 수 있어요.'
               : '프로젝트에서 맡을 역할을 1개 이상 선택해 주세요.',
           multiple: needed,
-          selected: needed ? _neededRoles : {?(_myRole ?? _app.me?.primaryRole)},
+          selected: needed
+              ? _neededRoles
+              : {?(_myRole ?? _app.me?.primaryRole)},
         ),
       ),
     );
@@ -1654,12 +1621,23 @@ const _helper = TextStyle(fontSize: 12, color: AppColors.p1Gray, height: 1.5);
 const _roleBoxBg = Color(0xFFF5F5F5); // 167:540
 const _roleBoxBorder = Color(0xFFCCCCCC); // 167:540
 const _boundText = Color(0xFF8C8C8C); // 331:607
-const _keywordChipBg = Color(0xFFEAEAEA); // 349:692
 const _modePillText = AppColors.p1TextSub; // 45:510
 
 /// 헤더 (45:1472 / 350:899): iOS back button, optional 27pt title.
-class _MatchingStatusHeader extends StatelessWidget {
-  const _MatchingStatusHeader({required this.title, required this.onBack});
+class _OpenTopClipper extends CustomClipper<Rect> {
+  const _OpenTopClipper();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-size.width, -2000, size.width * 2, size.height);
+
+  @override
+  bool shouldReclip(covariant _OpenTopClipper oldClipper) => false;
+}
+
+/// 몰입형 상태 화면 헤더: 오른쪽 위 유리 닫기 버튼, 제목은 왼쪽 흰 글자.
+class _ImmersiveStatusHeader extends StatelessWidget {
+  const _ImmersiveStatusHeader({required this.title, required this.onBack});
 
   final String? title;
   final VoidCallback onBack;
@@ -1667,37 +1645,76 @@ class _MatchingStatusHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    return ColoredBox(
-      color: AppColors.surface,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          24,
-          topInset + (title == null ? 12 : 8),
-          24,
-          12,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            IosBackButton(onPressed: onBack),
-            if (title case final text?) ...[
-              const SizedBox(height: 14),
-              Text(
-                text,
-                style: const TextStyle(
-                  fontSize: 27,
-                  fontWeight: FontWeight.w700,
-                  height: 1.5,
-                  color: AppColors.p1Text,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(24, topInset + 10, 16, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: title == null
+                ? const SizedBox(height: 44)
+                : Text(
+                    title!,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+          ),
+          Semantics(
+            button: true,
+            label: MaterialLocalizations.of(context).backButtonTooltip,
+            child: PressableScale(
+              scale: 0.9,
+              child: GestureDetector(
+                onTap: onBack,
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: const Color(0x40FFFFFF),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0x4DFFFFFF)),
+                  ),
+                  child: const Icon(
+                    Icons.close_rounded,
+                    size: 24,
+                    color: Colors.white,
+                  ),
                 ),
               ),
-            ],
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
+
+/// 보라 배경 위 버튼: 흰 바탕 + 보라 글자 / 흰 테두리.
+final ButtonStyle _onDarkPrimary = FilledButton.styleFrom(
+  backgroundColor: Colors.white,
+  foregroundColor: AppColors.p1Purple,
+  minimumSize: const Size(double.infinity, 52),
+  elevation: 0,
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(AppRadii.button),
+  ),
+  textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+);
+
+final ButtonStyle _onDarkOutlined = OutlinedButton.styleFrom(
+  backgroundColor: const Color(0x1FFFFFFF),
+  foregroundColor: Colors.white,
+  minimumSize: const Size(double.infinity, 52),
+  side: const BorderSide(color: Color(0x66FFFFFF)),
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(AppRadii.button),
+  ),
+  textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+);
 
 class _ModeTabPill extends StatelessWidget {
   const _ModeTabPill({
@@ -1754,17 +1771,16 @@ class _KeywordChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: _keywordChipBg,
-          border: Border.all(color: AppColors.p1Ink),
+          color: AppColors.p1PurpleTint,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
           '$label  ✕',
           style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
             height: 1.5,
-            color: AppColors.p1Ink,
+            color: AppColors.p1Purple,
           ),
         ),
       ),
@@ -1787,15 +1803,16 @@ class _ScoreOptionButton extends StatelessWidget {
   Widget build(BuildContext context) => FigmaCard(
     elevated: false,
     onTap: onTap,
-    color: selected ? const Color(0xFFE6E6E6) : AppColors.surface,
-    borderColor: selected ? const Color(0xFF696969) : AppColors.border,
+    color: selected ? AppColors.p1PurpleTint : AppColors.surface,
+    borderColor: selected ? AppColors.borderLavender : AppColors.border,
     radius: selected ? AppRadii.badge : AppRadii.control,
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-    child: Text(
+    child: AppleRadioText(
       '${selected ? '●' : '○'} $label',
+      markSize: 18,
       style: TextStyle(
         fontSize: 13,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         height: 1.5,
         color: AppColors.textPrimary,
       ),
@@ -1933,7 +1950,7 @@ class _RolePickerState extends State<_RolePicker> {
                               height: 1.5,
                               fontWeight: category == _category
                                   ? FontWeight.w700
-                                  : FontWeight.w400,
+                                  : FontWeight.w500,
                               color: category == _category
                                   ? Colors.white
                                   : AppColors.p1TextBody,
@@ -2020,13 +2037,7 @@ class _RoleCardTile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            SvgPicture.asset(
-              selected
-                  ? 'assets/icons/checkbox_checked_purple.svg'
-                  : 'assets/icons/checkbox_unchecked.svg',
-              width: 20,
-              height: 20,
-            ),
+            AppleCheck(checked: selected, size: 22),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -2097,7 +2108,7 @@ class _RegionGridPickerState extends State<_RegionGridPicker> {
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 12),
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.center,
                 child: Text(
                   '적용하기',
                   style: TextStyle(
@@ -2155,7 +2166,7 @@ class _RegionGridPickerState extends State<_RegionGridPicker> {
                                 height: 1.5,
                                 fontWeight: _chosen.contains(region)
                                     ? FontWeight.w700
-                                    : FontWeight.w400,
+                                    : FontWeight.w500,
                                 color: AppColors.p1Text,
                               ),
                             ),
@@ -2180,7 +2191,7 @@ class _RegionGridPickerState extends State<_RegionGridPicker> {
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
                 child: Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: Alignment.center,
                   child: Text(
                     '선택 초기화',
                     style: TextStyle(
@@ -2302,17 +2313,13 @@ class _ConditionPickerState extends State<_ConditionPicker> {
                   style: TextStyle(
                     fontSize: height >= 48 ? 14 : 13,
                     height: 1.5,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     color: AppColors.p1Text,
                   ),
                 ),
               ),
               if (showCheck && selected)
-                SvgPicture.asset(
-                  'assets/icons/checkbox_checked_purple.svg',
-                  width: 18,
-                  height: 18,
-                ),
+                const AppleCheck(checked: true, size: 20),
             ],
           ),
         ),
@@ -2341,7 +2348,7 @@ class _ConditionPickerState extends State<_ConditionPicker> {
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
                 child: Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: Alignment.center,
                   child: Text(
                     '선택 완료',
                     style: TextStyle(
@@ -2360,142 +2367,144 @@ class _ConditionPickerState extends State<_ConditionPicker> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-        Row(
-          children: [
-            Expanded(
-              child: _tile(
-                label: widget.clearLabel,
-                selected: _chosen.isEmpty,
-                onTap: () => setState(_chosen.clear),
-              ),
-            ),
-            if (widget.quickChoice case final option?) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: _tile(
-                  label: option,
-                  selected: _chosen.contains(option),
-                  onTap: () => setState(
-                    () => _chosen
-                      ..clear()
-                      ..add(option),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (widget.searchHint case final hint?) ...[
           Row(
             children: [
               Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: TextField(
-                    controller: _searchCtrl,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
-                      color: AppColors.p1Text,
+                child: _tile(
+                  label: widget.clearLabel,
+                  selected: _chosen.isEmpty,
+                  onTap: () => setState(_chosen.clear),
+                ),
+              ),
+              if (widget.quickChoice case final option?) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _tile(
+                    label: option,
+                    selected: _chosen.contains(option),
+                    onTap: () => setState(
+                      () => _chosen
+                        ..clear()
+                        ..add(option),
                     ),
-                    decoration: InputDecoration(
-                      hintText: hint,
-                      hintStyle: const TextStyle(
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (widget.searchHint case final hint?) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: TextField(
+                      controller: _searchCtrl,
+                      style: const TextStyle(
                         fontSize: 13,
                         height: 1.5,
                         color: AppColors.p1Text,
                       ),
-                      filled: true,
-                      fillColor: AppColors.p1Fill,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
+                      decoration: InputDecoration(
+                        hintText: hint,
+                        hintStyle: const TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: AppColors.p1Text,
+                        ),
+                        filled: true,
+                        fillColor: AppColors.p1Fill,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
+                      onChanged: (value) =>
+                          setState(() => _query = value.trim().toLowerCase()),
                     ),
-                    onChanged: (value) =>
-                        setState(() => _query = value.trim().toLowerCase()),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Material(
-                color: AppColors.p1Purple,
-                borderRadius: BorderRadius.circular(12),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => setState(
-                    () => _query = _searchCtrl.text.trim().toLowerCase(),
-                  ),
-                  child: const SizedBox(
-                    width: 70,
-                    height: 44,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '검색',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            height: 1.5,
-                            color: Colors.white,
+                const SizedBox(width: 8),
+                Material(
+                  color: AppColors.p1Purple,
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => setState(
+                      () => _query = _searchCtrl.text.trim().toLowerCase(),
+                    ),
+                    child: const SizedBox(
+                      width: 70,
+                      height: 44,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: Align(
+                          alignment: Alignment.center,
+                          child: Text(
+                            '검색',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              height: 1.5,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_query.isEmpty) ...[
+              const Text(
+                '추천 목록',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  height: 1.5,
+                  color: AppColors.p1Text,
+                ),
               ),
+              const SizedBox(height: 8),
             ],
-          ),
-          const SizedBox(height: 12),
-          if (_query.isEmpty) ...[
-            const Text(
-              '추천 목록',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                height: 1.5,
-                color: AppColors.p1Text,
+          ],
+          if (matches.isEmpty)
+            const FigmaMutedBox(child: Text('검색 결과가 없어요', style: _helper)),
+          for (final option in matches.take(
+            widget.searchHint == null ? 20 : 30,
+          ))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _tile(
+                label: option,
+                selected: _chosen.contains(option),
+                showCheck: true,
+                onTap: () => setState(() {
+                  final selected = !_chosen.contains(option);
+                  if (widget.single) _chosen.clear();
+                  if (selected && _chosen.length < 20) {
+                    if (widget.quickChoice != null) {
+                      _chosen.remove(widget.quickChoice);
+                    }
+                    _chosen.add(option);
+                  } else {
+                    _chosen.remove(option);
+                  }
+                }),
               ),
             ),
-            const SizedBox(height: 8),
-          ],
         ],
-        if (matches.isEmpty)
-          const FigmaMutedBox(child: Text('검색 결과가 없어요', style: _helper)),
-        for (final option in matches.take(widget.searchHint == null ? 20 : 30))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _tile(
-              label: option,
-              selected: _chosen.contains(option),
-              showCheck: true,
-              onTap: () => setState(() {
-                final selected = !_chosen.contains(option);
-                if (widget.single) _chosen.clear();
-                if (selected && _chosen.length < 20) {
-                  if (widget.quickChoice != null) {
-                    _chosen.remove(widget.quickChoice);
-                  }
-                  _chosen.add(option);
-                } else {
-                  _chosen.remove(option);
-                }
-              }),
-            ),
-          ),
-      ],
       ),
     );
   }

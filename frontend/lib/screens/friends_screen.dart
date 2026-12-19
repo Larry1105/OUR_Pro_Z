@@ -117,7 +117,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
         final rejected = all.where((f) => f.status == 'REJECTED').toList();
 
         return Scaffold(
-          backgroundColor: AppColors.surface,
+          backgroundColor: AppColors.background,
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -356,7 +356,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
                         SectionHeader(title: '받은 친구 요청 (${incoming.length})'),
                         const SizedBox(height: 10),
-                        if (incoming.isEmpty)
+                        if (incoming.isEmpty) ...[
                           const FigmaCard(
                             elevated: false,
                             radius: 20,
@@ -370,6 +370,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                               ),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                        ],
                         for (final f in incoming) ...[
                           FigmaCard(
                             elevated: false,
@@ -441,7 +443,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
                         SectionHeader(title: '수락된 친구 (${accepted.length})'),
                         const SizedBox(height: 10),
-                        if (accepted.isEmpty)
+                        if (accepted.isEmpty) ...[
                           const FigmaCard(
                             elevated: false,
                             radius: 20,
@@ -455,6 +457,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                               ),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                        ],
                         for (final f in accepted) ...[
                           FigmaCard(
                             elevated: false,

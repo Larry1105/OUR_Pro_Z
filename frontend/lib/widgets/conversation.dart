@@ -9,13 +9,11 @@ import '../models/demo_models.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import 'common_widgets.dart';
+import 'kinetic.dart';
 
 // Page 1 chat colors without a shared token.
 const _datePillBg = Color(0xFFF1F1F5); // 날짜 표시 339:763
-const _receivedBubbleBg = AppColors.p1Fill; // 받은 말풍선 339:771
-const _sentBubbleBg = Color(0xFFEBEBF0); // 보낸 말풍선 339:777
 const _metaText = Color(0xFF8E92A0); // 시간·읽음 339:773
-const _avatarBg = Color(0xFFE4E0F2); // 프로필 사진 339:766
 const _photoPlaceholder = Color(0xFFD9DAE1); // 첨부 이미지 270:656
 
 class Conversation extends StatefulWidget {
@@ -421,15 +419,15 @@ class _ConversationState extends State<Conversation> {
 
   Widget _composer() {
     if (!widget.showAttachmentButton) {
-      // `메시지 입력` 45:939: border #ececf1, r12, p12; bold 13 / 보내기 12.
+      // 아이메시지식 캡슐 입력창.
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.p1CardBorder),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFD9D9DE)),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(13),
+          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
           child: Row(
             spacing: 4,
             children: [
@@ -441,17 +439,16 @@ class _ConversationState extends State<Conversation> {
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _send(),
                   style: const TextStyle(
-                    fontSize: 13,
-                    height: 20 / 13,
+                    fontSize: 15,
+                    height: 1.35,
                     color: AppColors.p1Text,
                   ),
                   decoration: const InputDecoration(
                     hintText: '메시지 입력',
                     hintStyle: TextStyle(
-                      fontSize: 13,
-                      height: 20 / 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.p1Text,
+                      fontSize: 15,
+                      height: 1.35,
+                      color: AppColors.p1Placeholder,
                     ),
                     filled: false,
                     isCollapsed: true,
@@ -464,18 +461,12 @@ class _ConversationState extends State<Conversation> {
                   ),
                 ),
               ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              _RoundIconButton(
+                tooltip: '보내기',
+                icon: Icons.arrow_upward_rounded,
+                filled: true,
+                size: 32,
                 onTap: _active && !_sending ? _send : null,
-                child: const Text(
-                  '보내기',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 18 / 12,
-                    color: AppColors.p1TextSub,
-                  ),
-                ),
               ),
             ],
           ),
@@ -483,75 +474,76 @@ class _ConversationState extends State<Conversation> {
       );
     }
 
-    // 하단 45:1680: h80, px24 py12, gap 8.
-    return SizedBox(
-      height: 80,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        child: Row(
-          spacing: 8,
-          children: [
-            _BarButton(
-              label: _showPicker ? '×' : '+',
-              width: 40,
-              filled: false,
-              onTap: !_active
-                  ? null
-                  : () {
-                      FocusScope.of(context).unfocus();
-                      setState(() => _showPicker = !_showPicker);
-                    },
-            ),
-            Expanded(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.p1Fill,
-                  borderRadius: BorderRadius.circular(12),
+    // 아이메시지식 입력 바: 원형 + 버튼 · 캡슐 입력창 · 원형 보라 전송 버튼.
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+      decoration: const BoxDecoration(
+        color: Color(0xF2F9F9FB),
+        border: Border(top: BorderSide(color: Color(0x14000000), width: 0.5)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: 8,
+        children: [
+          _RoundIconButton(
+            tooltip: _showPicker ? '첨부 닫기' : '첨부',
+            icon: _showPicker ? Icons.close_rounded : Icons.add_rounded,
+            filled: false,
+            onTap: !_active
+                ? null
+                : () {
+                    FocusScope.of(context).unfocus();
+                    setState(() => _showPicker = !_showPicker);
+                  },
+          ),
+          Expanded(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 38),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFFD9D9DE)),
+              ),
+              child: TextField(
+                controller: _input,
+                enabled: _active,
+                maxLength: 2000,
+                minLines: 1,
+                maxLines: 4,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _send(),
+                style: const TextStyle(
+                  fontSize: 15,
+                  height: 1.35,
+                  color: AppColors.p1Text,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 14,
+                decoration: const InputDecoration(
+                  hintText: '함께 잘 부탁드려요!',
+                  hintStyle: TextStyle(
+                    fontSize: 15,
+                    height: 1.35,
+                    color: AppColors.p1Placeholder,
                   ),
-                  child: TextField(
-                    controller: _input,
-                    enabled: _active,
-                    maxLength: 2000,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: AppColors.p1Text,
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: '함께 잘 부탁드려요!',
-                      hintStyle: TextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: AppColors.p1Text,
-                      ),
-                      filled: false,
-                      isCollapsed: true,
-                      counterText: '',
-                      contentPadding: EdgeInsets.zero,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                    ),
-                  ),
+                  filled: false,
+                  isCollapsed: true,
+                  counterText: '',
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                 ),
               ),
             ),
-            _BarButton(
-              label: '전송',
-              width: 56,
-              filled: true,
-              onTap: _active && !_sending ? _send : null,
-            ),
-          ],
-        ),
+          ),
+          _RoundIconButton(
+            tooltip: '전송',
+            icon: Icons.arrow_upward_rounded,
+            filled: true,
+            onTap: _active && !_sending ? _send : null,
+          ),
+        ],
       ),
     );
   }
@@ -635,43 +627,40 @@ class _ConversationState extends State<Conversation> {
   );
 }
 
-class _BarButton extends StatelessWidget {
-  const _BarButton({
-    required this.label,
-    required this.width,
+class _RoundIconButton extends StatelessWidget {
+  const _RoundIconButton({
+    required this.tooltip,
+    required this.icon,
     required this.filled,
     required this.onTap,
+    this.size = 38,
   });
 
-  final String label;
-  final double width;
+  final String tooltip;
+  final IconData icon;
   final bool filled;
   final VoidCallback? onTap;
+  final double size;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: filled ? AppColors.p1Purple : AppColors.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-      side: BorderSide(
-        color: filled ? AppColors.p1Purple : AppColors.p1CardBorder,
-      ),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        width: width,
-        height: 52,
-        child: Center(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15,
-              height: 1.5,
-              fontWeight: FontWeight.w700,
-              color: filled ? Colors.white : AppColors.p1Text,
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: PressableScale(
+      scale: 0.88,
+      child: Material(
+        color: filled
+            ? (onTap == null ? const Color(0xFFC7C7CC) : AppColors.p1Purple)
+            : AppColors.iosFill,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: size,
+            child: Icon(
+              icon,
+              size: size * 0.55,
+              color: filled ? Colors.white : AppColors.p1TextSub,
             ),
           ),
         ),
@@ -686,7 +675,7 @@ class _AttachmentPickerPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.surface,
+    backgroundColor: AppColors.background,
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -804,27 +793,36 @@ class ChatBubble extends StatelessWidget {
       builder: (context, constraints) {
         final bubble = ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: constraints.maxWidth * (own ? .62 : .62),
+            maxWidth: constraints.maxWidth * (own ? .76 : .72),
           ),
+          // 아이메시지식 말풍선: 보낸 쪽은 로고 보라 그라데이션 + 흰 글자,
+          // 받은 쪽은 iOS 회색(#E9E9EB) + 검은 글자. 꼬리 쪽 모서리만 작게.
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: own ? _sentBubbleBg : _receivedBubbleBg,
+              color: own ? null : const Color(0xFFE9E9EB),
+              gradient: own
+                  ? const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF8A72DF), Color(0xFF6C53BD)],
+                    )
+                  : null,
               borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(own ? 14 : 4),
-                topRight: Radius.circular(own ? 4 : 14),
-                bottomLeft: const Radius.circular(14),
-                bottomRight: const Radius.circular(14),
+                topLeft: const Radius.circular(19),
+                topRight: const Radius.circular(19),
+                bottomLeft: Radius.circular(own ? 19 : 5),
+                bottomRight: Radius.circular(own ? 5 : 19),
               ),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               child: attachmentName == null
                   ? Text(
                       content,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        height: 1.45,
-                        color: AppColors.p1Text,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.4,
+                        color: own ? Colors.white : AppColors.p1Text,
                       ),
                     )
                   : _attachment(context),
@@ -865,11 +863,15 @@ class ChatBubble extends StatelessWidget {
           spacing: 8,
           children: [
             Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: _avatarBg,
-                borderRadius: BorderRadius.circular(14),
+              width: 32,
+              height: 32,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFFB7A7EB), Color(0xFF8A72DF)],
+                ),
               ),
               alignment: Alignment.center,
               child: Text(
@@ -1077,7 +1079,7 @@ class P1InlineHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     return ColoredBox(
-      color: AppColors.surface,
+      color: Colors.transparent,
       child: Padding(
         padding: EdgeInsets.fromLTRB(24, topInset + 8, 24, 12),
         child: Column(
@@ -1132,7 +1134,7 @@ class P1InlineHeader extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   height: teamStyle ? 1.5 : 18 / 12,
-                  fontWeight: teamStyle ? FontWeight.w700 : FontWeight.w400,
+                  fontWeight: teamStyle ? FontWeight.w700 : FontWeight.w500,
                   color: teamStyle ? AppColors.p1Text : AppColors.p1TextSub,
                 ),
               ),
@@ -1226,8 +1228,8 @@ class P1FillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: AppColors.p1Fill,
-    borderRadius: BorderRadius.circular(12),
+    color: const Color(0xFFEDEDF2),
+    borderRadius: BorderRadius.circular(14),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
@@ -1239,8 +1241,8 @@ class P1FillButton extends StatelessWidget {
           style: const TextStyle(
             fontSize: 15,
             height: 1.5,
-            fontWeight: FontWeight.w700,
-            color: AppColors.p1Text,
+            fontWeight: FontWeight.w600,
+            color: AppColors.p1Purple,
           ),
         ),
       ),
@@ -1271,26 +1273,28 @@ class P1OutlineButton extends StatelessWidget {
   final Color textColor;
   final Color borderColor;
 
+  // 애플식 회색 채움 버튼: 테두리 없이 옅은 회색 면, 글자는 보라(위험은 빨강).
   @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.surface,
-    shape: RoundedRectangleBorder(
+  Widget build(BuildContext context) => PressableScale(
+    child: Material(
+      color: const Color(0xFFEDEDF2),
       borderRadius: BorderRadius.circular(14),
-      side: BorderSide(color: borderColor),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 15,
-            height: 1.5,
-            fontWeight: FontWeight.w700,
-            color: textColor,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.5,
+              fontWeight: FontWeight.w600,
+              color: textColor == AppColors.p1Text
+                  ? AppColors.p1Purple
+                  : textColor,
+            ),
           ),
         ),
       ),
@@ -1321,49 +1325,41 @@ class P1InfoCard extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.p1Fill,
-    borderRadius: BorderRadius.circular(radius),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: SizedBox(
-          width: double.infinity,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        height: 1.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.p1Text,
-                      ),
+  Widget build(BuildContext context) => AppleGlassBox(
+    radius: radius > 18 ? 18 : radius,
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.p1Text,
                     ),
                   ),
-                  ?trailing,
-                ],
-              ),
-              if (body case final text?)
-                Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.5,
-                    color: bodyColor,
-                  ),
                 ),
-              ?child,
-            ],
-          ),
+                ?trailing,
+              ],
+            ),
+            if (body case final text?)
+              Text(
+                text,
+                style: TextStyle(fontSize: 13, height: 1.5, color: bodyColor),
+              ),
+            ?child,
+          ],
         ),
       ),
     ),
@@ -1496,10 +1492,8 @@ class P1ProfileSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.p1CardBorder),
-    ),
+    // 애플 라이트 글래스: 경계가 분명히 보이도록 흰 면 + 테두리 + 옅은 그림자.
+    decoration: appleGlass(18),
     child: Padding(
       padding: const EdgeInsets.all(15),
       child: Column(
@@ -1558,12 +1552,9 @@ class P1DecisionRow extends StatelessWidget {
         child: Opacity(
           opacity: onTap == null ? 0.5 : 1,
           child: Material(
-            color: filled ? AppColors.p1Purple : AppColors.surface,
+            color: filled ? AppColors.p1Purple : AppColors.iosFill,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              side: BorderSide(
-                color: filled ? AppColors.p1Purple : AppColors.p1CardBorder,
-              ),
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -1578,7 +1569,7 @@ class P1DecisionRow extends StatelessWidget {
                     fontSize: 14,
                     height: 21 / 14,
                     fontWeight: FontWeight.w700,
-                    color: filled ? Colors.white : AppColors.p1Text,
+                    color: filled ? Colors.white : AppColors.p1Purple,
                   ),
                 ),
               ),
@@ -1711,10 +1702,10 @@ Future<T?> showP1SelectSheet<T>({
               for (final (label, value) in options) ...[
                 const SizedBox(height: 4),
                 Material(
-                  color: AppColors.surface,
+                  color: AppColors.iosFill,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
-                    side: const BorderSide(color: AppColors.p1CardBorder),
+                    side: BorderSide.none,
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -1723,6 +1714,7 @@ Future<T?> showP1SelectSheet<T>({
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       child: Text(
                         label,
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 15,
                           height: 1.5,
@@ -1829,7 +1821,7 @@ enum P1TagTone {
   red(Color(0xFFFDECEC), p1DangerText),
 
   /// #F4F0FF / #5A3EAE (나 650:6823, 추천 650:6964).
-  purple(AppColors.p1ModePillBg, Color(0xFF5A3EAE)),
+  purple(AppColors.p1ModePillBg, Color(0xFF5B43A6)),
 
   /// #F1F1F5 / #5F6372 (팀원 650:6817, 승인 철회 650:7215).
   grey(Color(0xFFF1F1F5), AppColors.p1TextSub);
@@ -1891,52 +1883,42 @@ class P1ListCard extends StatelessWidget {
   final bool selected;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: filled ? AppColors.p1Fill : AppColors.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: filled
-          ? BorderSide.none
-          : BorderSide(
-              color: selected ? AppColors.p1Purple : AppColors.p1CardBorder,
-            ),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.all(filled ? 14 : 15),
-        child: Row(
-          spacing: 10,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      height: 1.5,
-                      color: AppColors.p1Text,
-                    ),
+  Widget build(BuildContext context) => AppleGlassBox(
+    radius: radius,
+    selected: selected,
+    onTap: onTap,
+    child: Padding(
+      padding: EdgeInsets.all(filled ? 14 : 15),
+      child: Row(
+        spacing: 10,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    height: 1.5,
+                    color: AppColors.p1Text,
                   ),
-                  Text(
-                    detail,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: AppColors.p1TextSub,
-                    ),
+                ),
+                Text(
+                  detail,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: AppColors.p1TextSub,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            ?tag,
-          ],
-        ),
+          ),
+          ?tag,
+        ],
       ),
     ),
   );
@@ -1971,12 +1953,20 @@ class P1Field extends StatelessWidget {
       hintText: hint,
       hintStyle: const TextStyle(fontSize: 16, height: 1.5, color: _metaText),
       filled: true,
-      fillColor: AppColors.p1Fill,
+      fillColor: const Color(0xFFEDEDF2),
       isDense: true,
       contentPadding: const EdgeInsets.all(14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.p1Purple, width: 1.5),
       ),
     ),
   );
@@ -2002,21 +1992,12 @@ class P1ChoiceRow extends StatelessWidget {
     children: [
       for (final option in options)
         Expanded(
-          child: Material(
-            color: option == selected
-                ? const Color(0xFFF1F1F5)
-                : AppColors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(
-                color: option == selected
-                    ? const Color(0xFF696969)
-                    : AppColors.p1CardBorder,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => onSelect(option),
+          child: AppleGlassBox(
+            radius: 12,
+            selected: option == selected,
+            onTap: () => onSelect(option),
+            child: Padding(
+              padding: EdgeInsets.zero,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 5,
@@ -2031,8 +2012,10 @@ class P1ChoiceRow extends StatelessWidget {
                     height: 1.5,
                     fontWeight: option == selected
                         ? FontWeight.w700
-                        : FontWeight.w400,
-                    color: AppColors.p1Text,
+                        : FontWeight.w500,
+                    color: option == selected
+                        ? AppColors.p1Purple
+                        : AppColors.p1Text,
                   ),
                 ),
               ),
@@ -2051,37 +2034,51 @@ class P1FlowPage extends StatelessWidget {
     required this.title,
     required this.children,
     this.bottom,
+    this.backdrop,
   });
 
   final String title;
   final List<Widget> children;
   final Widget? bottom;
 
+  /// 화면 전체 뒤에 깔리는 움직이는 배경 (확정·대기 화면).
+  final Widget? backdrop;
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.surface,
-    body: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    backgroundColor: AppColors.background,
+    body: Stack(
       children: [
-        FigmaSubPageHeader(title: title),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            children: [
-              for (final (index, child) in children.indexed) ...[
-                if (index > 0) const SizedBox(height: 14),
-                child,
-              ],
-            ],
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-            // Figma keeps an empty 하단 (h106 incl. padding) when no CTA.
-            child: bottom ?? const SizedBox(height: 78),
-          ),
+        if (backdrop case final b?) Positioned.fill(child: b),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FigmaSubPageHeader(title: title),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                children: [
+                  for (final (index, child) in children.indexed) ...[
+                    if (index > 0) const SizedBox(height: 14),
+                    FadeSlideIn(index: index, child: child),
+                  ],
+                ],
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+                // Figma keeps an empty 하단 (h106 incl. padding) when no CTA.
+                child: bottom == null
+                    ? const SizedBox(height: 78)
+                    : PressableScale(child: bottom!),
+              ),
+            ),
+          ],
         ),
       ],
     ),

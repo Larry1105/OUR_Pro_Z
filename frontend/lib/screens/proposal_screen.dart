@@ -9,6 +9,7 @@ import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/kinetic.dart';
 import '../widgets/conversation.dart';
 import 'home_screen.dart';
 import 'onboarding_screen.dart';
@@ -129,15 +130,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
     }
   }
 
-  String _remaining(DateTime end) {
-    final remaining = end.difference(_now);
-    final hours = remaining.inHours.clamp(0, 999).toString().padLeft(2, '0');
-    final minutes = (remaining.inMinutes.clamp(0, 59999) % 60)
-        .toString()
-        .padLeft(2, '0');
-    return '$hours:$minutes';
-  }
-
   String _title(MatchProposalView proposal) {
     final team = _app.teams
         .where((team) => team.teamId == proposal.teamId)
@@ -248,8 +240,9 @@ class _ProposalScreenState extends State<ProposalScreen> {
               children: [
                 P1InlineHeader(
                   title: title,
+                  // 수락 마감은 본문 공지에 이미 있으므로 헤더에는 표시하지 않는다.
                   subtitle: pending
-                      ? '⏱ 수락까지 ${_remaining(proposal.expiresAt)} 남음 · 참여 의사 확인'
+                      ? null
                       : confirmed
                       ? '매칭 확정 · 팀원 ${proposal.totalMemberCount}명'
                       : '참여 결과',
@@ -397,39 +390,58 @@ class _ProposalScreenState extends State<ProposalScreen> {
     String? notice,
   }) => Scaffold(
     backgroundColor: AppColors.background,
-    body: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    body: Stack(
       children: [
-        FigmaSubPageHeader(
-          title: title,
-          onBack: _showWaiting && _currentProposal?.status == 'PENDING'
-              ? () => setState(() => _showWaiting = false)
-              : () => Navigator.maybePop(context),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            children: [
-              for (final (index, item) in [
-                P1InfoCard(title: cardTitle, body: cardBody),
-                if (text != null)
-                  Text(
-                    text,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
-                      color: AppColors.p1Text,
-                    ),
-                  ),
-                if (secondary case (final label, final onTap))
-                  P1OutlineButton(label: label, onTap: onTap),
-                if (notice != null) P1InfoCard(title: notice),
-                _demoInfo(_currentProposal!),
-              ].indexed) ...[if (index > 0) const SizedBox(height: 14), item],
-            ],
+        if (_showWaiting)
+          const Positioned.fill(
+            child: FloatingIconField(count: 16, speed: 1.1),
           ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FigmaSubPageHeader(
+              title: title,
+              onBack: _showWaiting && _currentProposal?.status == 'PENDING'
+                  ? () => setState(() => _showWaiting = false)
+                  : () => Navigator.maybePop(context),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                children: [
+                  for (final (index, item) in [
+                    if (_showWaiting)
+                      const SizedBox(
+                        height: 230,
+                        child: RocketFlightLoader(size: 96),
+                      ),
+                    P1InfoCard(title: cardTitle, body: cardBody),
+                    if (text != null)
+                      Text(
+                        text,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: AppColors.p1Text,
+                        ),
+                      ),
+                    if (secondary case (final label, final onTap))
+                      P1OutlineButton(label: label, onTap: onTap),
+                    if (notice != null) P1InfoCard(title: notice),
+                    _demoInfo(_currentProposal!),
+                  ].indexed) ...[
+                    if (index > 0) const SizedBox(height: 14),
+                    item,
+                  ],
+                ],
+              ),
+            ),
+            P1BottomButton(label: action, onPressed: onAction),
+          ],
         ),
-        P1BottomButton(label: action, onPressed: onAction),
       ],
     ),
   );
@@ -869,10 +881,10 @@ class _VacancyDecisionScreenState extends State<VacancyDecisionScreen> {
 
   /// `지금 인원으로 시작하기` 350:768: white, #ececf1, r10, p16, gap 4.
   Widget _choice(String title, String body, VoidCallback? onTap) => Material(
-    color: AppColors.surface,
+    color: AppColors.iosFill,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(10),
-      side: const BorderSide(color: AppColors.p1CardBorder),
+      side: BorderSide.none,
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -902,7 +914,7 @@ class _VacancyDecisionScreenState extends State<VacancyDecisionScreen> {
 }
 
 const _hint = Color(0xFF8E92A0); // › / 안내 문구 350:771
-const _avatarTint = Color(0xFFE4E0F2); // 프로필 사진 350:748
+const _avatarTint = Color(0xFFE0DCEF); // 프로필 사진 350:748
 const _seatBorder = Color(0xFFA0A0A0); // 빈 자리 점선 350:763
 const _bold14 = TextStyle(
   fontSize: 14,
@@ -939,7 +951,9 @@ class _VacancyNotice extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 4,
           children: [
-            Text(title, style: _bold14),
+            title.startsWith('✓')
+                ? AppleCheckLine(title, style: _bold14, markSize: 18)
+                : Text(title, style: _bold14),
             Text(body, style: _sub12),
           ],
         ),

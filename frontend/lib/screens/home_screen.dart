@@ -1,4 +1,3 @@
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/demo_models.dart';
@@ -6,6 +5,7 @@ import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/kinetic.dart';
 import 'calendar_screen.dart';
 import 'login_screen.dart';
 import 'notifications_screen.dart';
@@ -117,7 +117,6 @@ class HomeScreen extends StatelessWidget {
         final teamStatusLabel = teams.isEmpty ? '0개' : '${teams.length}개';
         final hasBio = me.bio?.trim().isNotEmpty == true;
 
-        final teamLink = teams.isEmpty ? '팀 채팅 열기' : primaryTeamTitle;
         void openTeams() => Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => TeamsScreen(appState: appState, demoState: demo),
@@ -135,589 +134,492 @@ class HomeScreen extends StatelessWidget {
           }
         }
 
-        final teamCard = _HomeTeamCard(
-          key: const Key('home-teams-card'),
-          count: teamStatusLabel,
-          link: teamLink,
-          onTap: openTeams,
-        );
+        final req = appState.activeRequest;
+        final stage = proposalId != null
+            ? 2
+            : (req?.isWaiting ?? false)
+            ? 1
+            : 0;
 
-        return ColoredBox(
-          color: AppColors.background,
-          child: Column(
-            children: [
-              // 헤더 (45:437 / 12-S 45:3201)
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  MediaQuery.paddingOf(context).top + (hasBio ? 6 : 8),
-                  24,
-                  hasBio ? 10 : 12,
-                ),
-                child: SizedBox(
-                  height: 44,
-                  child: Row(
-                    children: [
-                      if (hasBio) ...[
-                        SvgPicture.asset(
-                          'assets/icons/logo_home_header.svg',
-                          width: 32.353,
-                          height: 30,
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      const Expanded(
-                        child: Text(
-                          '홈',
-                          style: TextStyle(
-                            fontSize: 23,
-                            fontWeight: FontWeight.w700,
-                            height: 35 / 23,
-                            color: AppColors.p1Text,
-                          ),
-                        ),
-                      ),
-                      // 알림 · 종 버튼 (161:468)
-                      Tooltip(
-                        message: unread ? '읽지 않은 알림' : '알림',
-                        child: InkResponse(
-                          key: const Key('appbar-notifications-button'),
-                          radius: 22,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => NotificationsScreen(
-                                appState: appState,
-                                demoState: demo,
-                                onSelectTab: onSelectTab,
-                              ),
-                            ),
-                          ),
-                          child: SizedBox.square(
-                            dimension: 44,
-                            child: Stack(
-                              children: [
-                                Positioned(
-                                  left: 13.2,
-                                  top: 12.2,
-                                  child: SvgPicture.asset(
-                                    'assets/icons/bell_home.svg',
-                                    width: 17.6,
-                                    height: 19.575,
-                                  ),
-                                ),
-                                if (unread)
-                                  Positioned(
-                                    left: 31,
-                                    top: 7,
-                                    child: SvgPicture.asset(
-                                      'assets/icons/bell_unread_dot.svg',
-                                      width: 5,
-                                      height: 5,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+        int i = 0;
+        Widget enter(Widget child) => FadeSlideIn(index: i++, child: child);
+        void openNotifications() => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => NotificationsScreen(
+              appState: appState,
+              demoState: demo,
+              onSelectTab: onSelectTab,
+            ),
+          ),
+        );
+        return BrandSheetScaffold(
+          displayTitle: 'ProZ',
+          subtitle: '${me.name}님, 오늘도 좋은 팀을 만나봐요',
+          onRefresh: appState.refreshDashboard,
+          action: KeyedSubtree(
+            key: const Key('appbar-notifications-button'),
+            child: BrandHeaderIconButton(
+              icon: Icons.notifications_none_rounded,
+              tooltip: unread ? '읽지 않은 알림' : '알림',
+              dot: unread,
+              onTap: openNotifications,
+            ),
+          ),
+          children: [
+            enter(const _SectionLabel('팀 매칭')),
+            const SizedBox(height: 10),
+            enter(
+              _MatchingModule(
+                key: const Key('home-go-matching-button'),
+                stage: stage,
+                onTap: openMatchingOrProposal,
               ),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: appState.refreshDashboard,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      hasBio ? 6 : 12,
-                      20,
-                      MediaQuery.paddingOf(context).bottom +
-                          IosChromeMetrics.glassTabBarClearance +
-                          16,
-                    ),
-                    children: [
-                      _HomeHeroBanner(
-                        key: const Key('home-go-matching-button'),
-                        name: me.name,
-                        showRocket: hasBio,
-                        onTap: openMatchingOrProposal,
-                      ),
-                      if (!hasBio) ...[
-                        // App-only: prompt to write the bio (not in 12-S).
-                        const SizedBox(height: 14),
-                        _HomeOutlinedCard(
-                          padding: const EdgeInsets.all(14),
-                          onTap: () => onSelectTab(4),
-                          child: const _LinkRow(
-                            label: '팀원에게 보여줄 자기소개 작성하기',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              height: 20 / 13,
-                              color: AppColors.p1Text,
-                            ),
-                            dark: true,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        // 12-S 추천 프로젝트 (45:3211)
-                        _HomeHeading(
-                          title: '관심 공모전 · 프로젝트 아이디어',
-                          action: '아이디어 보기',
-                          onTap: openIdeas,
-                        ),
-                        const SizedBox(height: 14),
-                        _HomeOutlinedCard(
-                          onTap: idea == null
-                              ? openIdeas
-                              : () => openIdea(idea),
-                          child: const _CardTexts(
-                            title: '캠퍼스 생활 서비스 만들기',
-                            body: '서비스 기획부터 화면 설계까지 함께해요.',
-                            footer: '필요한 역할  기획 · 디자인   #대학생활',
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        _HomeOutlinedCard(
-                          onTap: () => openContest(-1),
-                          child: const _CardTexts(
-                            title: '대학생 서비스 아이디어 공모전',
-                            body: '대학생활의 문제를 해결할 아이디어를 제안해요.',
-                            footer: '필요한 역할  기획 · 개발   #공모전',
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        teamCard,
-                      ] else ...[
-                        const SizedBox(height: 14),
-                        teamCard,
-                        if (idea != null) ...[
-                          const SizedBox(height: 14),
-                          _HomeHeading(
-                            leading: const FigmaIconTile(
-                              assetPath: 'assets/icons/tile_bulb.svg',
-                              backgroundColor: AppColors.tileAmberBg,
-                              size: 26,
-                            ),
-                            title: '프로젝트 아이디어',
-                            action: '추천 받기',
-                            onTap: openIdeas,
-                          ),
-                          const SizedBox(height: 14),
-                          _HomeOutlinedCard(
-                            onTap: () => openIdea(idea),
-                            child: _CardTexts(
-                              title: idea.title,
-                              body: idea.summary.isNotEmpty
-                                  ? idea.summary
-                                  : '관심 분야 · 서비스 기획과 잘 맞는 아이디어예요.',
-                              tags: const ['기획', '디자인', '대학생활'],
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        _HomeHeading(
-                          leading: const FigmaIconTile(
-                            assetPath: 'assets/icons/tile_trophy.svg',
-                            backgroundColor: AppColors.tileCoralBg,
-                            size: 26,
-                          ),
-                          title: '추천 공모전',
-                          action: '캘린더에서 보기',
-                          onTap: () => onSelectTab(3),
-                        ),
-                        for (final (number, badge, title, body, tags)
-                            in _contestPreviews) ...[
-                          const SizedBox(height: 14),
-                          _HomeOutlinedCard(
-                            onTap: () => openContest(number),
-                            child: _CardTexts(
-                              badge: badge,
-                              title: title,
-                              body: body,
-                              tags: tags,
-                            ),
-                          ),
-                        ],
-                      ],
-                      const SizedBox(height: 14),
-                      CollapsibleDemoInfo(
-                        title: '개발용',
-                        children: [
-                          SelectableText('user_id: ${me.userId}'),
-                          if (appState.activeRequest case final request?)
-                            SelectableText('request_id: ${request.requestId}'),
-                          if (proposalId != null)
-                            SelectableText('proposal_id: $proposalId'),
-                          for (final team in teams)
-                            SelectableText('team_id: ${team.teamId}'),
-                          TextButton(
-                            onPressed:
-                                onOpenOnboarding ??
-                                () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => OnboardingScreen(
-                                        demoState: demo,
-                                        appState: appState,
-                                      ),
-                                    ),
-                                  );
-                                },
-                            child: const Text('온보딩 다시 보기'),
-                          ),
-                          TextButton(
-                            onPressed: appState.logout,
-                            child: const Text('로그아웃'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+            ),
+            const SizedBox(height: 8),
+            enter(
+              _DailyRow(
+                key: const Key('home-teams-card'),
+                icon: Icons.chat_bubble_rounded,
+                label: '팀 채팅',
+                trailing: teams.isEmpty
+                    ? '0개'
+                    : '$teamStatusLabel · $primaryTeamTitle',
+                onTap: openTeams,
+              ),
+            ),
+            const SizedBox(height: 8),
+            enter(
+              _DailyRow(
+                icon: Icons.forum_rounded,
+                label: '커뮤니티',
+                trailing: '팀원 모집',
+                onTap: () => onSelectTab(2),
+              ),
+            ),
+            if (!hasBio) ...[
+              const SizedBox(height: 8),
+              enter(
+                _DailyRow(
+                  icon: Icons.edit_rounded,
+                  label: '자기소개 작성',
+                  trailing: '작성하기',
+                  accent: true,
+                  onTap: () => onSelectTab(4),
                 ),
               ),
             ],
-          ),
+            const SizedBox(height: 26),
+            enter(
+              _SectionHeader(
+                title: '프로젝트 아이디어',
+                action: '전체보기',
+                onTap: openIdeas,
+              ),
+            ),
+            const SizedBox(height: 10),
+            enter(
+              _IdeaModule(
+                title: idea?.title ?? '캠퍼스 생활 서비스 만들기',
+                body: (idea?.summary.isNotEmpty ?? false)
+                    ? idea!.summary
+                    : '서비스 기획부터 화면 설계까지 함께해요.',
+                tags: const ['기획', '디자인', '대학생활'],
+                onTap: idea == null ? openIdeas : () => openIdea(idea),
+              ),
+            ),
+            const SizedBox(height: 26),
+            enter(
+              _SectionHeader(
+                title: '추천 공모전',
+                action: '캘린더',
+                onTap: () => onSelectTab(3),
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (final (number, badge, title, body, _) in _contestPreviews) ...[
+              enter(
+                _DailyRow(
+                  icon: Icons.emoji_events_rounded,
+                  label: title,
+                  sub: body,
+                  trailing: badge.$1,
+                  accent: true,
+                  onTap: () => openContest(number),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 22),
+            CollapsibleDemoInfo(
+              title: '개발용',
+              children: [
+                SelectableText('user_id: ${me.userId}'),
+                if (appState.activeRequest case final request?)
+                  SelectableText('request_id: ${request.requestId}'),
+                if (proposalId != null)
+                  SelectableText('proposal_id: $proposalId'),
+                for (final team in teams)
+                  SelectableText('team_id: ${team.teamId}'),
+                TextButton(
+                  onPressed:
+                      onOpenOnboarding ??
+                      () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => OnboardingScreen(
+                              demoState: demo,
+                              appState: appState,
+                            ),
+                          ),
+                        );
+                      },
+                  child: const Text('온보딩 다시 보기'),
+                ),
+                TextButton(
+                  onPressed: appState.logout,
+                  child: const Text('로그아웃'),
+                ),
+              ],
+            ),
+          ],
         );
       },
     );
   }
 }
 
-const _sub12 = TextStyle(
-  fontSize: 12,
-  height: 18 / 12,
-  color: AppColors.p1TextSub,
-);
-
-// 구분 badges (289:752 / 289:755): fill and text colors of the frame.
-const _badgeMint = (Color(0xFFE3F7F2), Color(0xFF12876F));
-const _badgeAmber = (Color(0xFFFFF5DF), Color(0xFFB7791F));
-
 const _contestPreviews = [
-  (
-    -1,
-    ('활동 기반 추천', _badgeMint),
-    '대학생 서비스 아이디어 공모전',
-    '대학생활의 문제를 해결할 아이디어를 제안해요.',
-    ['기획', '개발', '공모전'],
-  ),
-  (
-    -2,
-    ('스크랩한 공모전과 비슷해요', _badgeAmber),
-    '캠퍼스 디자인 공모전',
-    '디자인/순수미술/공연 · 상금 1천만원 미만',
-    ['디자인', '대학생', '공모전'],
-  ),
-  (
-    -3,
-    ('활동 기반 추천', _badgeMint),
-    '청년 영상 공모전',
-    '사진/영상/UCC · 마감 D-12',
-    ['영상', '대학생', '공모전'],
-  ),
+  (-1, ('D-7', 0), '대학생 서비스 아이디어 공모전', '기획·개발 · 활동 기반 추천', 0),
+  (-2, ('D-9', 0), '캠퍼스 디자인 공모전', '디자인 · 스크랩과 비슷해요', 0),
+  (-3, ('D-12', 0), '청년 영상 공모전', '사진/영상/UCC', 0),
 ];
 
-/// 나에게 맞는 팀 찾기 (45:443): #F2EEFF, r20, p18, gap 6.
-class _HomeHeroBanner extends StatelessWidget {
-  const _HomeHeroBanner({
-    super.key,
-    required this.name,
-    required this.showRocket,
-    required this.onTap,
-  });
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
 
-  final String name;
-  final bool showRocket;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: AppColors.p1Text,
+      ),
+    ),
+  );
+}
+
+/// 아이콘 타일: 연보라 바탕 + 보라 아이콘.
+class _Tile extends StatelessWidget {
+  const _Tile(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => GlassIcon(icon: icon, size: 42);
+}
+
+/// 메인 카드: 나의 매칭 현황.
+class _MatchingModule extends StatelessWidget {
+  const _MatchingModule({super.key, required this.stage, required this.onTap});
+
+  /// 0 시작 전 · 1 팀 구성 중 · 2 제안 도착
+  final int stage;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: _heroBg,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Stack(
-          children: [
-            if (showRocket)
-              Positioned(
-                left: 266.51,
-                top: 30,
-                child: SvgPicture.asset(
-                  'assets/icons/logo_home_hero.svg',
-                  width: 75.49,
-                  height: 70,
+    final (chip, kicker, title, cta) = switch (stage) {
+      1 => ('진행 중', 'AI 팀 구성', '팀 구성을\n준비하고 있어요', '진행 상황 보기'),
+      2 => ('제안 도착', '팀 추천', '팀 추천이\n도착했어요', '제안 확인하기'),
+      _ => ('대기', 'AI 팀 매칭', '함께할 팀원을\n찾아볼까요?', '매칭 시작하기'),
+    };
+    return FigmaCard(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const _Tile(Icons.auto_awesome_rounded),
+              const SizedBox(width: 10),
+              Text(
+                kicker,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.p1Purple,
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('$name님, 반가워요', style: _sub12),
-                  const SizedBox(height: 6),
-                  const Text(
-                    '첫 프로젝트를 함께할\n팀원을 만나보세요',
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.w700,
-                      height: 35 / 23,
-                      color: AppColors.p1Text,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const _LinkRow(
-                    label: '나에게 맞는 팀원 추천받기',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      height: 20 / 13,
-                      color: AppColors.p1Text,
-                    ),
-                    dark: true,
-                  ),
-                ],
+              const Spacer(),
+              Text(
+                chip,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.p1TextSub,
+                ),
               ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 2),
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                      letterSpacing: -0.4,
+                      color: AppColors.p1Text,
+                    ),
+                  ),
+                ),
+              ),
+              const Hover(child: ProzLogo(size: 88)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          IgnorePointer(
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.p1PurpleTint,
+                foregroundColor: AppColors.p1Purple,
+                minimumSize: const Size(double.infinity, 46),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.button),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: () {},
+              child: Text(cta),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
-
-  static const _heroBg = Color(0xFFF2EEFF); // 45:443
 }
 
-/// 링크 + 꺾쇠 (534:3203): text with a 6×11 chevron.right at the end.
-class _LinkRow extends StatelessWidget {
-  const _LinkRow({required this.label, required this.style, this.dark = false});
-
-  final String label;
-  final TextStyle style;
-  final bool dark;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(child: Text(label, style: style)),
-      SvgPicture.asset(
-        dark
-            ? 'assets/icons/chevron_right_dark.svg'
-            : 'assets/icons/chevron_right_muted.svg',
-        width: 6,
-        height: 11,
-      ),
-    ],
-  );
-}
-
-/// White card with a 1pt #ECECF1 border and r20 (45:450 / 45:464).
-class _HomeOutlinedCard extends StatelessWidget {
-  const _HomeOutlinedCard({
-    required this.child,
-    required this.onTap,
-    this.padding = const EdgeInsets.all(16),
-  });
-
-  final Widget child;
-  final VoidCallback onTap;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.surface,
-    shape: RoundedRectangleBorder(
-      side: const BorderSide(color: AppColors.p1CardBorder),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(padding: padding, child: child),
-    ),
-  );
-}
-
-/// 나의 팀 채팅 (45:464).
-class _HomeTeamCard extends StatelessWidget {
-  const _HomeTeamCard({
+/// 데일리 리스트 한 줄: 아이콘 타일 · 제목(·보조) · 오른쪽 값.
+class _DailyRow extends StatelessWidget {
+  const _DailyRow({
     super.key,
-    required this.count,
-    required this.link,
+    required this.icon,
+    required this.label,
+    required this.trailing,
     required this.onTap,
+    this.sub,
+    this.accent = false,
   });
 
-  final String count;
-  final String link;
+  final IconData icon;
+  final String label;
+  final String? sub;
+  final String trailing;
+  final bool accent;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => _HomeOutlinedCard(
-    padding: const EdgeInsets.all(14),
+  Widget build(BuildContext context) => FigmaCard(
     onTap: onTap,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    child: Row(
       children: [
-        Row(
-          children: [
-            const FigmaIconTile(
-              assetPath: 'assets/icons/tile_chat.svg',
-              backgroundColor: AppColors.tileMintBg,
-              size: 24,
-              radius: 7,
-              iconSize: 13,
-            ),
-            const SizedBox(width: 8),
-            const Expanded(
-              child: Text(
-                '나의 팀 채팅',
-                style: TextStyle(
+        _Tile(icon),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  height: 21 / 14,
+                  fontWeight: FontWeight.w500,
+                  height: 1.4,
                   color: AppColors.p1Text,
                 ),
               ),
-            ),
-            Text(count, style: _sub12),
-          ],
+              if (sub != null)
+                Text(
+                  sub!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+            ],
+          ),
         ),
-        const SizedBox(height: 6),
-        _LinkRow(label: link, style: _sub12),
+        const SizedBox(width: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 140),
+          child: Text(
+            trailing,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: accent ? FontWeight.w600 : FontWeight.w500,
+              color: accent ? AppColors.p1Purple : AppColors.p1TextSub,
+            ),
+          ),
+        ),
       ],
     ),
   );
 }
 
-/// 추천 프로젝트 / 공모전 heading row (45:447, 289:748, 45:3211).
-class _HomeHeading extends StatelessWidget {
-  const _HomeHeading({
-    this.leading,
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
     required this.title,
     required this.action,
     required this.onTap,
   });
 
-  final Widget? leading;
   final String title;
   final String action;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      if (leading case final icon?) ...[icon, const SizedBox(width: 8)],
-      Expanded(
-        child: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            height: 26 / 17,
-            color: AppColors.p1Text,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 4),
+    child: Row(
+      children: [
+        Expanded(child: _SectionLabel(title)),
+        GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  action,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.p1Purple,
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: AppColors.p1Purple,
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-      InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(action, style: _sub12),
-            const SizedBox(width: 4),
-            SvgPicture.asset(
-              'assets/icons/chevron_right_muted.svg',
-              width: 6,
-              height: 11,
-            ),
-          ],
-        ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
-/// Card body: optional 구분 badge, 18pt title, 12pt body, then tags or an
-/// 11pt footer line (45:450, 45:457, 45:3214).
-class _CardTexts extends StatelessWidget {
-  const _CardTexts({
+class _IdeaModule extends StatelessWidget {
+  const _IdeaModule({
     required this.title,
     required this.body,
-    this.badge,
-    this.tags,
-    this.footer,
+    required this.tags,
+    required this.onTap,
   });
 
   final String title;
   final String body;
-  final (String, (Color, Color))? badge;
-  final List<String>? tags;
-  final String? footer;
+  final List<String> tags;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (badge case (final label, (final bg, final fg))) ...[
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              height: 1.5,
-              color: fg,
+  Widget build(BuildContext context) => FigmaCard(
+    onTap: onTap,
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const _Tile(Icons.lightbulb_rounded),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                children: [for (final t in tags) _Tag(t)],
+              ),
             ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            height: 1.4,
+            letterSpacing: -0.3,
+            color: AppColors.p1Text,
           ),
         ),
-        const SizedBox(height: 8),
-      ],
-      Text(
-        title,
-        style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          height: 27 / 18,
-          color: AppColors.p1Text,
-        ),
-      ),
-      const SizedBox(height: 8),
-      Text(body, style: _sub12),
-      if (tags case final tags?) ...[
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [for (final tag in tags) FigmaTagPill(label: tag)],
-        ),
-      ],
-      if (footer case final footer?) ...[
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Text(
-          footer,
+          body,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 11,
-            height: 17 / 11,
+            fontSize: 13.5,
+            height: 1.5,
             color: AppColors.p1TextSub,
           ),
         ),
       ],
-    ],
+    ),
   );
 }
 
-/// 헤더 (289:546): iOS back button, 14pt gap, 27pt bold title.
+class _Tag extends StatelessWidget {
+  const _Tag(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: AppColors.canvas,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        fontSize: 12,
+        height: 1.4,
+        color: AppColors.p1TextSub,
+      ),
+    ),
+  );
+}
+
 class _LargeTitleHeader extends StatelessWidget {
   const _LargeTitleHeader({required this.title});
 
@@ -727,7 +629,7 @@ class _LargeTitleHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     return ColoredBox(
-      color: AppColors.surface,
+      color: Colors.transparent,
       child: Padding(
         padding: EdgeInsets.fromLTRB(24, topInset + 8, 24, 12),
         child: Column(

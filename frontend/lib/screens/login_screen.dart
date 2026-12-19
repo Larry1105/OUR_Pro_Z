@@ -1,57 +1,87 @@
 import 'dart:math' as math;
 
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/kinetic.dart';
 
 const authTitleStyle = TextStyle(
-  fontSize: 27,
+  fontSize: 24,
   fontWeight: FontWeight.w700,
-  height: 41 / 27,
+  height: 1.32,
+  letterSpacing: -0.7,
   color: AppColors.p1Text,
 );
 const authHelperStyle = TextStyle(
-  fontSize: 12,
-  fontWeight: FontWeight.w400,
-  height: 18 / 12,
+  fontSize: 14,
+  fontWeight: FontWeight.w500,
+  height: 1.5,
   color: AppColors.p1TextSub,
 );
 const authLabelStyle = TextStyle(
-  fontSize: 13,
-  fontWeight: FontWeight.w700,
-  height: 20 / 13,
+  fontSize: 14,
+  fontWeight: FontWeight.w600,
+  height: 1.45,
   color: AppColors.p1TextSub,
 );
 
 /// Page 1 primary button (`다음` 45:47): `bg-[#6c4dc4]` + 1px same border,
 /// `p-[14px]`, `rounded-[14px]`, 15px bold `leading-[23px]` → 53px tall.
 final ButtonStyle p1PrimaryButtonStyle = FilledButton.styleFrom(
-  backgroundColor: AppColors.p1Purple,
+  // 배경은 backgroundBuilder가 그린다: 누르면 3% 작아지고 색이 옅어진다.
+  backgroundColor: Colors.transparent,
+  disabledBackgroundColor: Colors.transparent,
   foregroundColor: Colors.white,
-  minimumSize: const Size(double.infinity, 53),
+  disabledForegroundColor: Colors.white,
+  minimumSize: const Size(double.infinity, 52),
   padding: const EdgeInsets.all(15),
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(AppRadii.button),
+  ),
+  elevation: 0,
+  shadowColor: Colors.transparent,
   textStyle: const TextStyle(
     fontSize: 15,
-    fontWeight: FontWeight.w700,
-    height: 23 / 15,
+    fontWeight: FontWeight.w600,
+    height: 1.45,
+    letterSpacing: -0.2,
   ),
-);
+  backgroundBuilder: (context, states, child) => AnimatedScale(
+    scale: states.contains(WidgetState.pressed) ? 0.97 : 1,
+    duration: const Duration(milliseconds: 140),
+    curve: Curves.easeOutCubic,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadii.button),
+        color: states.contains(WidgetState.disabled)
+            ? const Color(0xFFD5D0E6)
+            : states.contains(WidgetState.pressed)
+            ? AppColors.primaryDark
+            : AppColors.p1Purple,
+      ),
+      child: child,
+    ),
+  ),
+).copyWith(overlayColor: const WidgetStatePropertyAll(Colors.transparent));
 
 /// Page 1 secondary button (`Google로 계속하기` 45:18 / `기존 가입 계정으로
 /// 로그인` 45:1806): white, border `#ececf1`, `p-[14px]`, `rounded-[14px]`,
 /// 15px bold `#191a23`.
+// iOS 회색 채움 버튼: 테두리 없이 옅은 회색, 글자는 보라.
 final ButtonStyle p1OutlinedButtonStyle = OutlinedButton.styleFrom(
-  backgroundColor: AppColors.surface,
-  foregroundColor: AppColors.p1Text,
-  minimumSize: const Size(double.infinity, 53),
-  padding: const EdgeInsets.all(14),
-  side: const BorderSide(color: AppColors.p1CardBorder),
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  backgroundColor: AppColors.iosFill,
+  foregroundColor: AppColors.p1Purple,
+  minimumSize: const Size(double.infinity, 54),
+  padding: const EdgeInsets.all(15),
+  side: BorderSide.none,
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(AppRadii.button),
+  ),
   textStyle: const TextStyle(
     fontSize: 15,
     fontWeight: FontWeight.w700,
@@ -61,26 +91,34 @@ final ButtonStyle p1OutlinedButtonStyle = OutlinedButton.styleFrom(
 
 /// Page 1 text field box (`이메일 입력` 45:39 / 45:1828): `bg-[#f7f7fa]`,
 /// no stroke, `p-[16px]`; radius 20 (step screens) or 12 (correction screens).
+/// iOS 입력창: 옅은 회색 채움 + 둥근 모서리, 포커스 시 보라 링.
 InputDecoration p1FieldDecoration({
   String? hint,
   double radius = 12,
-  double fontSize = 18,
+  double fontSize = 17,
   Widget? suffixIcon,
 }) {
   final border = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(radius),
+    borderRadius: BorderRadius.circular(14),
     borderSide: BorderSide.none,
   );
   return InputDecoration(
     hintText: hint,
     filled: true,
-    fillColor: AppColors.p1Fill,
+    fillColor: AppColors.iosFill,
     isDense: true,
-    contentPadding: const EdgeInsets.all(16),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
     border: border,
     enabledBorder: border,
     disabledBorder: border,
-    focusedBorder: border,
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: AppColors.p1Purple, width: 1.5),
+    ),
+    errorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: AppColors.danger),
+    ),
     hintStyle: TextStyle(
       fontSize: fontSize,
       height: 1.5,
@@ -147,13 +185,11 @@ class AuthStepLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final hasStepLabel = label.isNotEmpty;
-    final headerGap =
-        this.headerGap ?? (hasStepLabel || headerTop != null ? 10.0 : 14.0);
+    final headerGap = this.headerGap ?? (headerTop != null ? 10.0 : 14.0);
     final bodyPadding = EdgeInsets.fromLTRB(24, bodyGap, 24, bodyBottom ?? 16);
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.background,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -169,34 +205,19 @@ class AuthStepLayout extends StatelessWidget {
                 ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    IosBackButton(key: backKey, onPressed: onBack),
-                    if (hasStepLabel) ...[
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: SizedBox(
-                          height: 36,
-                          child: GestureDetector(
-                            onTap: onBack,
-                            behavior: HitTestBehavior.opaque,
-                            child: Text(
-                              label,
-                              style: labelStyle ?? authHelperStyle,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+                  children: [IosBackButton(key: backKey, onPressed: onBack)],
                 ),
-                SizedBox(height: headerGap),
-                Text(
-                  title,
-                  style: authTitleStyle.copyWith(
-                    fontSize: titleFontSize,
-                    height:
-                        titleHeight ??
-                        (hasStepLabel || headerTop != null ? 41 / 27 : 1.5),
+                SizedBox(height: headerGap + 10),
+                FadeSlideIn(
+                  key: ValueKey(title),
+                  child: Text(
+                    title,
+                    style: authTitleStyle.copyWith(
+                      fontSize: titleFontSize == null
+                          ? null
+                          : titleFontSize! + 4,
+                      height: titleHeight == null ? null : 1.22,
+                    ),
                   ),
                 ),
               ],
@@ -236,7 +257,7 @@ class AuthStepLayout extends StatelessWidget {
                     progress!,
                     const SizedBox(height: 10),
                   ],
-                  action,
+                  PressableScale(child: action),
                   if (previousLabel != null) ...[
                     const SizedBox(height: 10),
                     Align(
@@ -301,7 +322,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _next() {
     if (!isAuthEmail(_email.text)) {
-      setState(() => _error = '✕ 올바른 이메일 형식을 입력해 주세요.');
+      setState(() => _error = '올바른 이메일 형식을 입력해 주세요.');
       return;
     }
     FocusScope.of(context).unfocus();
@@ -347,7 +368,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _credentialError =
             error.code == 'email_login_failed' || error.isUnauthorized;
         _error = _credentialError
-            ? '✕ 비밀번호가 일치하지 않아요. 다시 입력해 주세요.'
+            ? '비밀번호가 일치하지 않아요. 다시 입력해 주세요.'
             : error.message;
       });
     } catch (_) {
@@ -377,27 +398,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
         return AuthStepLayout(
           // `브랜드 로고` (671:6229): rocket 28.039×26, gap 7, `ProZ` 16 bold.
-          headerTop: !_passwordStep && !correction
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SvgPicture.asset(
-                      'assets/icons/logo_rocket_header.svg',
-                      width: 28.039,
-                      height: 26,
-                    ),
-                    const SizedBox(width: 7),
-                    const Text(
-                      'ProZ',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.p1Purple,
-                      ),
-                    ),
-                  ],
-                )
-              : null,
+          headerTop: null,
           label: correction ? '' : '로그인 · ${_passwordStep ? 2 : 1} / 2',
           title: emailError
               ? '이메일 입력 오류'
@@ -459,12 +460,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   static const _stepHelperStyle = TextStyle(
-    fontSize: 12,
-    height: 18 / 12,
-    color: AppColors.p1TextBody,
+    fontSize: 15,
+    height: 1.5,
+    color: AppColors.p1TextSub,
   );
   static const _linkStyle = TextStyle(
-    fontSize: 13,
+    fontSize: 14,
     height: 20 / 13,
     color: AppColors.p1TextSub,
   );
@@ -479,12 +480,31 @@ class _LoginScreenState extends State<LoginScreen> {
     color: AppColors.p1Text,
   );
 
-  Widget _link(String text, VoidCallback? onTap) => Align(
+  /// 보조 행동 링크: 질문(회색) + 행동(흰색, 굵게). 44px 터치 영역.
+  Widget _link(String question, String action, VoidCallback? onTap) => Align(
     alignment: Alignment.centerLeft,
     child: GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: Text(text, style: _linkStyle),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(question, style: _linkStyle),
+            const SizedBox(width: 6),
+            Text(
+              action,
+              style: _linkStyle.copyWith(
+                color: AppColors.p1Text,
+                fontWeight: FontWeight.w600,
+                decoration: TextDecoration.underline,
+                decorationColor: AppColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
     ),
   );
 
@@ -537,7 +557,7 @@ class _LoginScreenState extends State<LoginScreen> {
       onSubmitted: (_) => _next(),
     ),
     const SizedBox(height: 16),
-    _link(' → 이메일을 잊으셨나요?', loading ? null : _recover),
+    _link('이메일이 기억나지 않나요?', '계정 찾기', loading ? null : _recover),
   ];
 
   // `02 로그인 · 비밀번호` 본문 (45:60): pt24, gap 16.
@@ -593,11 +613,11 @@ class _LoginScreenState extends State<LoginScreen> {
       behavior: HitTestBehavior.opaque,
       child: _infoRow(
         '로그인 상태 유지',
-        Text(_keepLoggedIn ? '■' : '□', style: _infoValueStyle),
+        AppleCheck(checked: _keepLoggedIn, size: 20),
       ),
     ),
     const SizedBox(height: 16),
-    _link(' → 비밀번호를 잊으셨나요?', loading ? null : _recover),
+    _link('비밀번호를 잊으셨나요?', '재설정', loading ? null : _recover),
   ];
 
   static const _correctionLabelStyle = TextStyle(
@@ -876,7 +896,7 @@ Future<String?> showP1Sheet(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,
-  backgroundColor: AppColors.surface,
+  backgroundColor: AppColors.sheet,
   barrierColor: const Color(0x47000000),
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(32)),

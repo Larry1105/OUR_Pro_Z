@@ -22,7 +22,9 @@ import 'package:pro_z/state/app_state.dart';
 import 'package:pro_z/state/demo_ui_state.dart';
 
 void main() {
-  testWidgets('Account warning acknowledgement and suspension during use', (tester) async {
+  testWidgets('Account warning acknowledgement and suspension during use', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -30,7 +32,8 @@ void main() {
     var acknowledged = false;
     var blocked = false;
     final app = await _signedIn((req) {
-      if (req.url.path == '/v1/me/warnings/w1/acknowledge' && req.method == 'POST') {
+      if (req.url.path == '/v1/me/warnings/w1/acknowledge' &&
+          req.method == 'POST') {
         acknowledged = true;
         return http.Response('', 204);
       }
@@ -41,7 +44,11 @@ void main() {
             if (!acknowledged) {'sanction_id': 'w1', 'reason': '경고 사유'},
           ],
           if (blocked)
-            'restriction': {'code': 'ACCOUNT_SUSPENDED', 'reason': '제한 사유', 'ends_at': null},
+            'restriction': {
+              'code': 'ACCOUNT_SUSPENDED',
+              'reason': '제한 사유',
+              'ends_at': null,
+            },
         });
       }
       return null;
@@ -66,124 +73,130 @@ void main() {
     expect(find.text('제한 사유'), findsNothing);
   });
 
-  testWidgets('School re-verification offers the profile school and the full catalog', (tester) async {
-    tester.view.physicalSize = const Size(402, 874);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final app = await _signedIn((req) {
-      if (req.url.path == '/v1/me' && req.method == 'GET') {
-        return _json({
-          ..._profile,
-          'school': '한양대학교||서울특별시',
-          'school_verification_status': 'REJECTED',
-        });
-      }
-      return null;
-    });
-    addTearDown(app.dispose);
-    final demoState = DemoUiState()
-      ..loadFromParsed(
-        universities: const [
-          UniversityCampus(
-            key: '한양대학교||서울특별시',
-            universityName: '한양대학교',
-            campus: '',
-            sido: '서울특별시',
-            sigungu: '성동구',
-            departments: ['컴퓨터소프트웨어학부'],
-          ),
-          UniversityCampus(
-            key: '가천대학교||경기도',
-            universityName: '가천대학교',
-            campus: '',
-            sido: '경기도',
-            sigungu: '성남시',
-            departments: ['경영학과'],
-          ),
-        ],
-        contests: const [],
-        certifications: const [],
+  testWidgets(
+    'School re-verification offers the profile school and the full catalog',
+    (tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final app = await _signedIn((req) {
+        if (req.url.path == '/v1/me' && req.method == 'GET') {
+          return _json({
+            ..._profile,
+            'school': '한양대학교||서울특별시',
+            'school_verification_status': 'REJECTED',
+          });
+        }
+        return null;
+      });
+      addTearDown(app.dispose);
+      final demoState = DemoUiState()
+        ..loadFromParsed(
+          universities: const [
+            UniversityCampus(
+              key: '한양대학교||서울특별시',
+              universityName: '한양대학교',
+              campus: '',
+              sido: '서울특별시',
+              sigungu: '성동구',
+              departments: ['컴퓨터소프트웨어학부'],
+            ),
+            UniversityCampus(
+              key: '가천대학교||경기도',
+              universityName: '가천대학교',
+              campus: '',
+              sido: '경기도',
+              sigungu: '성남시',
+              departments: ['경영학과'],
+            ),
+          ],
+          contests: const [],
+          certifications: const [],
+        );
+      addTearDown(demoState.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SchoolVerificationScreen(appState: app, demoState: demoState),
+        ),
       );
-    addTearDown(demoState.dispose);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SchoolVerificationScreen(appState: app, demoState: demoState),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final field = find.byKey(const Key('school-verify-school-field'));
-    expect(
-      find.descendant(of: field, matching: find.text('한양대학교 (서울특별시)')),
-      findsOneWidget,
-    );
-
-    await tester.tap(field);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '가천');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('가천대학교 (경기도)'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('이 정보로 계속'));
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: field, matching: find.text('가천대학교 (경기도)')),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('Start screen and two-step login preserve email when going back', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(402, 874);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    final mock = MockClient((_) async => http.Response('{}', 200));
-    final appState = AppState(
-      apiClient: ApiClient(
-        httpClient: mock,
-        uriBuilder: (p, [q]) => Uri.http('127.0.0.1:8000', p, q),
-      ),
-    );
-    final demoState = DemoUiState()
-      ..loadFromParsed(
-        universities: const [],
-        contests: const [],
-        certifications: const [],
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('school-verify-school-field'));
+      expect(
+        find.descendant(of: field, matching: find.text('한양대학교 (서울특별시)')),
+        findsOneWidget,
       );
-    addTearDown(appState.dispose);
-    addTearDown(demoState.dispose);
 
-    await tester.pumpWidget(ProZApp(appState: appState, demoState: demoState));
-    expect(find.text('ProZ'), findsOneWidget);
-    expect(find.text('함께할 팀원을 찾아보세요'), findsOneWidget);
-    expect(find.text('회원가입'), findsOneWidget);
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '가천');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('가천대학교 (경기도)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('이 정보로 계속'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: field, matching: find.text('가천대학교 (경기도)')),
+        findsOneWidget,
+      );
+    },
+  );
 
-    final startLogin = find.byKey(const Key('start-login-button'));
-    await tester.ensureVisible(startLogin);
-    await tester.tap(startLogin);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'Start screen and two-step login preserve email when going back',
+    (tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.enterText(
-      find.byKey(const Key('login-email-field')),
-      'student1@dalrigi.example',
-    );
-    await tester.tap(find.text('다음'));
-    await tester.pumpAndSettle();
+      final mock = MockClient((_) async => http.Response('{}', 200));
+      final appState = AppState(
+        apiClient: ApiClient(
+          httpClient: mock,
+          uriBuilder: (p, [q]) => Uri.http('127.0.0.1:8000', p, q),
+        ),
+      );
+      final demoState = DemoUiState()
+        ..loadFromParsed(
+          universities: const [],
+          contests: const [],
+          certifications: const [],
+        );
+      addTearDown(appState.dispose);
+      addTearDown(demoState.dispose);
 
-    expect(find.byKey(const Key('login-password-field')), findsOneWidget);
+      await tester.pumpWidget(
+        ProZApp(appState: appState, demoState: demoState),
+      );
+      expect(find.text('ProZ'), findsOneWidget);
+      expect(find.text('팀 프로젝트,\n함께 시작해요'), findsOneWidget);
+      expect(find.text('회원가입하고 시작하기'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('login-back-button')));
-    await tester.pumpAndSettle();
+      final startLogin = find.byKey(const Key('start-login-button'));
+      await tester.ensureVisible(startLogin);
+      await tester.tap(startLogin);
+      await tester.pumpAndSettle();
 
-    final emailField = tester.widget<TextField>(
-      find.byKey(const Key('login-email-field')),
-    );
-    expect(emailField.controller?.text, 'student1@dalrigi.example');
-  });
+      await tester.enterText(
+        find.byKey(const Key('login-email-field')),
+        'student1@dalrigi.example',
+      );
+      await tester.tap(find.text('다음'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('login-password-field')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('login-back-button')));
+      await tester.pumpAndSettle();
+
+      final emailField = tester.widget<TextField>(
+        find.byKey(const Key('login-email-field')),
+      );
+      expect(emailField.controller?.text, 'student1@dalrigi.example');
+    },
+  );
 
   testWidgets(
     'Signup 10-step demo filters departments by selected university without HTTP',
@@ -315,9 +328,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('나의 팀 채팅'), findsOneWidget);
+      expect(find.text('팀 채팅'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('프로젝트 아이디어'), 300);
       expect(find.text('프로젝트 아이디어'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('추천 공모전'), 300);
       expect(find.text('추천 공모전'), findsOneWidget);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+      await tester.pumpAndSettle();
       expect(find.text('친구 관리'), findsNothing);
 
       await tester.tap(find.byKey(const Key('appbar-notifications-button')));
@@ -380,7 +397,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('캘린더'), findsOneWidget);
+      expect(find.text('CALENDAR'), findsOneWidget);
       await tester.tap(find.text('30'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -495,12 +512,12 @@ void main() {
 
       final composer = find.byType(TextField);
       await tester.enterText(composer, '함께 이야기해요');
-      await tester.tap(find.text('보내기'));
+      await tester.tap(find.byTooltip('보내기'));
       await tester.pumpAndSettle();
       expect(find.text('함께 이야기해요'), findsOneWidget);
 
       await tester.enterText(composer, '제안 종료와 겹친 메시지');
-      await tester.tap(find.text('보내기'));
+      await tester.tap(find.byTooltip('보내기'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(composer).enabled, isFalse);
       final stoppedAt = polls;
@@ -516,7 +533,8 @@ void main() {
     tester,
   ) async {
     final appState = await _signedIn((req) {
-      if (req.method == 'GET' && req.url.path == '/v1/match-proposals/expired') {
+      if (req.method == 'GET' &&
+          req.url.path == '/v1/match-proposals/expired') {
         return _json({
           'proposal_id': 'expired',
           'status': 'PENDING',
@@ -594,7 +612,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(submitted, isTrue);
-      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(find.text('AI가 팀 구성을\n분석하고 있어요'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -813,7 +831,7 @@ void main() {
       expect(find.text('새 팀 메시지'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), '회의 시간 확인');
-      await tester.tap(find.text('전송'));
+      await tester.tap(find.byTooltip('전송'));
       await tester.pumpAndSettle();
       expect(find.text('회의 시간 확인'), findsOneWidget);
 
@@ -985,7 +1003,7 @@ void main() {
 
       expect(attempts, 1);
       expect(find.byKey(const Key('signup-nickname-field')), findsOneWidget);
-      expect(find.text('✕ 사용할 수 없는 닉네임이에요'), findsOneWidget);
+      expect(find.text('사용할 수 없는 닉네임이에요'), findsOneWidget);
 
       // Change nickname and re-submit -> 202 email confirmation screen!
       await tester.enterText(
@@ -1034,7 +1052,8 @@ void main() {
         'academic_status': 'EXPECTED_GRADUATION',
         'signup_source': 'SIGNUP',
         'onboarding_status': onboardingStatus,
-        'onboarding_bio_checked': bioBonus > 0 || onboardingStatus == 'COMPLETED',
+        'onboarding_bio_checked':
+            bioBonus > 0 || onboardingStatus == 'COMPLETED',
         'personal_score': 45.0 + bioBonus + onbProjectBonus,
         'score_breakdown': {
           'score_version': 2,
@@ -1077,7 +1096,8 @@ void main() {
             'updated_at': _timestamp,
           }, 201);
         }
-        if (req.method == 'POST' && req.url.path == '/v1/me/onboarding/complete') {
+        if (req.method == 'POST' &&
+            req.url.path == '/v1/me/onboarding/complete') {
           completedCalls++;
           onboardingStatus = 'COMPLETED';
           return _json(currentProfile());
@@ -1088,7 +1108,9 @@ void main() {
       addTearDown(appState.dispose);
       addTearDown(demoState.dispose);
 
-      await tester.pumpWidget(ProZApp(appState: appState, demoState: demoState));
+      await tester.pumpWidget(
+        ProZApp(appState: appState, demoState: demoState),
+      );
       await tester.pumpAndSettle();
 
       // Auto-opened OnboardingScreen on step 1 / 8!
@@ -1206,7 +1228,9 @@ void main() {
       addTearDown(appState.dispose);
       addTearDown(demoState.dispose);
 
-      await tester.pumpWidget(ProZApp(appState: appState, demoState: demoState));
+      await tester.pumpWidget(
+        ProZApp(appState: appState, demoState: demoState),
+      );
       await tester.pumpAndSettle();
 
       // Open LoginScreen from StartScreen (LoginScreen is pushed on top of root route).
@@ -1303,7 +1327,11 @@ void main() {
       };
       final appState = await _signedIn((req) {
         if (req.method == 'GET' && req.url.path == '/v1/me') {
-          return _json({..._profile, 'bio_analysis': analysis, 'keywords': analysis['keywords']});
+          return _json({
+            ..._profile,
+            'bio_analysis': analysis,
+            'keywords': analysis['keywords'],
+          });
         }
         if (req.method == 'POST' && req.url.path == '/v1/me/bio/analyze') {
           reanalyzeCalls++;
@@ -1313,13 +1341,21 @@ void main() {
             'collaboration_styles': ['문서 정리'],
             'keywords': ['fastapi', '모바일 앱'],
           };
-          return _json({..._profile, 'bio_analysis': analysis, 'keywords': analysis['keywords']});
+          return _json({
+            ..._profile,
+            'bio_analysis': analysis,
+            'keywords': analysis['keywords'],
+          });
         }
         if (req.method == 'PATCH' && req.url.path == '/v1/me') {
           savedPatch = jsonDecode(req.body) as Map<String, dynamic>;
           final next = savedPatch!['bio_analysis'] as Map<String, dynamic>;
           analysis = {...analysis, ...next};
-          return _json({..._profile, 'bio_analysis': analysis, 'keywords': analysis['keywords']});
+          return _json({
+            ..._profile,
+            'bio_analysis': analysis,
+            'keywords': analysis['keywords'],
+          });
         }
         return null;
       });
@@ -1350,7 +1386,10 @@ void main() {
 
       await tester.tap(find.byKey(const Key('bio-analysis-save-button')));
       await tester.pumpAndSettle();
-      expect(savedPatch?['bio_analysis']?['strength_roles'], ['백엔드 개발', '서비스 기획']);
+      expect(savedPatch?['bio_analysis']?['strength_roles'], [
+        '백엔드 개발',
+        '서비스 기획',
+      ]);
     },
   );
 
@@ -1405,21 +1444,21 @@ void main() {
 
       await tester.tap(find.byKey(const Key('matching-create-draft-button')));
       await tester.pumpAndSettle();
-      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(find.text('AI가 팀 구성을\n분석하고 있어요'), findsOneWidget);
 
       // First 2-second poll receives failure_reason='no_candidates', but UI stays on waiting screen.
       now = now.add(const Duration(seconds: 2));
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(appState.activeRequest?.failureReason, 'no_candidates');
-      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(find.text('AI가 팀 구성을\n분석하고 있어요'), findsOneWidget);
       expect(find.text('추천할 팀원을\n아직 찾지 못했어요'), findsNothing);
 
       // At 4m 59s elapsed, waiting screen is still displayed.
       now = now.add(const Duration(minutes: 4, seconds: 57));
       await tester.pump(const Duration(minutes: 4, seconds: 57));
       await tester.pump();
-      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(find.text('AI가 팀 구성을\n분석하고 있어요'), findsOneWidget);
       expect(find.text('추천할 팀원을\n아직 찾지 못했어요'), findsNothing);
 
       // Once 5 minutes have elapsed, transitions to the no-candidates view.
@@ -1445,7 +1484,9 @@ void main() {
         'min_team_size': 3,
         'max_team_size': 5,
         'status': 'QUEUED',
-        'requested_at': now.subtract(const Duration(minutes: 6)).toIso8601String(),
+        'requested_at': now
+            .subtract(const Duration(minutes: 6))
+            .toIso8601String(),
         'failure_reason': 'no_candidates',
         'member_ids': ['me'],
         'proposal_id': null,
@@ -1522,7 +1563,8 @@ void main() {
         if (req.method == 'GET' && req.url.path == '/v1/match-requests') {
           return _json(requests.values.toList().reversed.toList());
         }
-        if (req.method == 'GET' && req.url.path.startsWith('/v1/match-requests/')) {
+        if (req.method == 'GET' &&
+            req.url.path.startsWith('/v1/match-requests/')) {
           final id = req.url.pathSegments[2];
           if (requests.containsKey(id)) return _json(requests[id]!);
         }
@@ -1557,7 +1599,7 @@ void main() {
       // 1st submit using contest tags
       await tester.tap(find.byKey(const Key('matching-create-draft-button')));
       await tester.pumpAndSettle();
-      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(find.text('AI가 팀 구성을\n분석하고 있어요'), findsOneWidget);
       expect(createdBodies.last['keywords'], ['기획', '아이디어']);
 
       // Cancel active request -> form restores the exact submitted keywords
@@ -1570,7 +1612,7 @@ void main() {
       // Re-submit immediately with the exact same conditions
       await tester.tap(find.byKey(const Key('matching-create-draft-button')));
       await tester.pumpAndSettle();
-      expect(find.text('AI가 팀 구성을 분석하고 있어요'), findsOneWidget);
+      expect(find.text('AI가 팀 구성을\n분석하고 있어요'), findsOneWidget);
       expect(createdBodies.length, 2);
       expect(createdBodies[1]['keywords'], ['기획', '아이디어']);
 
@@ -1608,9 +1650,7 @@ http.Response _json(Object data, [int status = 200]) => http.Response.bytes(
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
-Future<AppState> _signedIn(
-  http.Response? Function(http.Request) handle,
-) async {
+Future<AppState> _signedIn(http.Response? Function(http.Request) handle) async {
   final app = AppState(
     apiClient: ApiClient(
       httpClient: MockClient((req) async {

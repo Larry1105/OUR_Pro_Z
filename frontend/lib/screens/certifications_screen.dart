@@ -9,6 +9,7 @@ import '../models/demo_models.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/kinetic.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/conversation.dart';
 import 'community_screen.dart';
@@ -71,7 +72,7 @@ class _CertSubPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.background,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -168,22 +169,22 @@ Widget _emptyBox({
   double? height,
   TextStyle titleStyle = _bold14,
   double gap = 11,
-}) => SizedBox(
-  height: height,
-  child: ColoredBox(
-    color: AppColors.p1Fill,
-    child: Padding(
-      padding: padding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: titleStyle),
-          if (body != null) ...[
-            SizedBox(height: gap),
-            Text(body, style: _ink11),
-          ],
+}) => AppleGlassBox(
+  // 높이를 고정하지 않아 글자가 잘리지 않는다.
+  radius: 16,
+  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+  child: SizedBox(
+    width: double.infinity,
+    child: Column(
+      children: [
+        const GlassIcon(icon: Icons.workspace_premium_rounded, size: 46),
+        const SizedBox(height: 12),
+        Text(title, style: titleStyle, textAlign: TextAlign.center),
+        if (body != null) ...[
+          const SizedBox(height: 6),
+          Text(body, style: _ink11, textAlign: TextAlign.center),
         ],
-      ),
+      ],
     ),
   ),
 );
@@ -269,7 +270,7 @@ Future<T?> _showCertSheet<T>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  backgroundColor: AppColors.surface,
+  backgroundColor: AppColors.sheet,
   barrierColor: const Color(0x47000000), // Figma 232:1317 black 28%
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
@@ -386,7 +387,7 @@ Widget _sheetRow(
   onTap: onTap,
   child: Row(
     children: [
-      Expanded(child: Text(label, style: labelStyle)),
+      Expanded(child: AppleRadioText(label, style: labelStyle)),
       Text(trailing, style: _ink11),
     ],
   ),
@@ -499,8 +500,6 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
   Widget _detail(Certification cert, LocalCertSubmission? proof) =>
       _CertSubPage(
         title: '자격증 상세',
-        backLabel: '자격증',
-        backLabelColor: AppColors.p1Text,
         bottom: P1OutlineButton(
           label: '등록 삭제',
           onTap: () {
@@ -626,8 +625,6 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
 
       return _CertSubPage(
         title: _result ? '자격증 등록 결과' : '자격증',
-        backLabel: '마이페이지',
-        backLabelColor: AppColors.p1Text,
         bottomTopPadding: _result ? 37 : 12,
         bottom: P1PrimaryButton(
           label: _result ? '자격증 수정하기' : '수정하기',
@@ -979,8 +976,6 @@ class _CatalogScreenState extends State<_CatalogScreen> {
           .toList();
       return _CertSubPage(
         title: '자격증 설정',
-        backLabel: '자격증',
-        backLabelColor: AppColors.p1Text,
         // Figma 232:556: count row, gap6, CTA.
         bottom: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1011,11 +1006,16 @@ class _CatalogScreenState extends State<_CatalogScreen> {
           const SizedBox(height: 12),
           // Figma 232:750: #F7F7FA (no radius) h46 px12; app keeps typing.
           Container(
-            height: 46,
-            color: AppColors.p1Fill,
-            padding: const EdgeInsets.only(left: 12),
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppColors.iosFill,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            padding: const EdgeInsets.only(left: 10),
             child: Row(
               children: [
+                const Icon(Icons.search_rounded, size: 20, color: Color(0xFF8E8E93)),
+                const SizedBox(width: 6),
                 Expanded(
                   child: TextField(
                     controller: _query,
@@ -1029,24 +1029,25 @@ class _CatalogScreenState extends State<_CatalogScreen> {
                       isDense: true,
                       contentPadding: EdgeInsets.zero,
                       hintText: '자격증명 또는 직무 분야 검색',
-                      hintStyle: _ink12,
+                      hintStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Color(0xFF8E8E93)),
                     ),
                   ),
                 ),
                 InkWell(
                   onTap: _search,
+                  borderRadius: BorderRadius.circular(12),
                   child: const SizedBox(
-                    height: 46,
+                    height: 44,
                     child: Padding(
-                      padding: EdgeInsets.only(left: 8, right: 12),
+                      padding: EdgeInsets.only(left: 8, right: 14),
                       child: Center(
                         child: Text(
                           '검색',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: FontWeight.w700,
                             height: 18 / 12,
-                            color: AppColors.p1Text,
+                            color: AppColors.p1Purple,
                           ),
                         ),
                       ),
@@ -1058,20 +1059,31 @@ class _CatalogScreenState extends State<_CatalogScreen> {
           ),
           const SizedBox(height: 12),
           // Figma 232:753: 1px #D1D1D1, no radius, h40 px12.
-          _borderBox(
-            radius: 0,
-            height: 40,
-            borderColor: const Color(0xFFD1D1D1),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            onTap: _chooseField,
-            child: Row(
-              children: [
-                Expanded(child: Text(_field, style: _ink12)),
-                Text(
-                  '분야 선택  ›',
-                  style: _ink11.copyWith(fontWeight: FontWeight.w700),
+          Material(
+            color: AppColors.iosFill,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: _chooseField,
+              child: SizedBox(
+                height: 44,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.category_rounded, size: 18, color: AppColors.p1Purple),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_field, style: _ink12.copyWith(fontSize: 13))),
+                      Text(
+                        '분야 선택',
+                        style: _ink11.copyWith(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.p1Purple),
+                      ),
+                      const SizedBox(width: 2),
+                      const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.p1Purple),
+                    ],
+                  ),
                 ),
-              ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -1120,7 +1132,7 @@ class _CatalogScreenState extends State<_CatalogScreen> {
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         height: 1.5,
-                        color: Color(0xFF5A3EAE),
+                        color: Color(0xFF5B43A6),
                       ),
                     ),
                   ),
@@ -1204,33 +1216,10 @@ class _CatalogScreenState extends State<_CatalogScreen> {
           ),
           const SizedBox(width: 12),
           Padding(
-            padding: const EdgeInsets.only(top: 15),
-            child: Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(2),
-                color: selected
-                    ? (disabled ? AppColors.p1CardBorder : AppColors.p1Purple)
-                    : null,
-                border: Border.all(
-                  color: selected
-                      ? (disabled ? AppColors.p1CardBorder : AppColors.p1Purple)
-                      : const Color(0xFF9E9E9E),
-                ),
-              ),
-              alignment: Alignment.center,
-              child: selected
-                  ? const Text(
-                      '✓',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        height: 1,
-                        color: Colors.white,
-                      ),
-                    )
-                  : null,
+            padding: const EdgeInsets.only(top: 12),
+            child: Opacity(
+              opacity: disabled ? 0.4 : 1,
+              child: AppleCheck(checked: selected, size: 22),
             ),
           ),
         ],
@@ -1253,7 +1242,7 @@ class _CustomCertificationState extends State<_CustomCertification> {
     content: TextField(
       autofocus: true,
       maxLength: 100,
-      decoration: const InputDecoration(labelText: '자격증명'),
+      decoration: const InputDecoration(hintText: '자격증명'),
       onChanged: (name) => setState(() => _name = name.trim()),
     ),
     actions: [
@@ -1325,7 +1314,7 @@ class _EvidenceEditorState extends State<_EvidenceEditor> {
                   () => Navigator.pop(sheet, year),
                   labelStyle: year == current
                       ? _bold13
-                      : _bold13.copyWith(fontWeight: FontWeight.w400),
+                      : _bold13.copyWith(fontWeight: FontWeight.w500),
                 );
               },
             ),
@@ -1627,7 +1616,10 @@ class _EvidenceEditorState extends State<_EvidenceEditor> {
         ),
         if (draft.saved != null) ...[
           const SizedBox(height: 10),
-          Text('✓ 등록 완료', style: _bold13.copyWith(color: AppColors.p1Purple)),
+          AppleCheckLine(
+            '등록 완료',
+            style: _bold13.copyWith(color: AppColors.p1Purple),
+          ),
         ] else if (_checking) ...[
           const SizedBox(height: 10),
           Text(
@@ -2132,32 +2124,14 @@ class _CertReviewResultScreen extends StatefulWidget {
 
 class _CertReviewResultScreenState extends State<_CertReviewResultScreen> {
   static const _demoRows = [
-    (
-      'SQLD',
-      'APPROVED',
-      '2025년 취득 · 경험치에 반영됐어요',
-    ),
-    (
-      '정보처리기사',
-      'NEEDS_SUPPLEMENT',
-      '증빙 사진이 흐려요. 취득연도가 보이게 다시 첨부해 주세요.',
-    ),
-    (
-      'ADsP',
-      'REJECTED',
-      '유효기간이 지난 자격증이에요.',
-    ),
-    (
-      '컴퓨터활용능력 1급',
-      'REVOKED',
-      '제출 서류 재확인 결과 승인이 철회됐어요.',
-    ),
+    ('SQLD', 'APPROVED', '2025년 취득 · 경험치에 반영됐어요'),
+    ('정보처리기사', 'NEEDS_SUPPLEMENT', '증빙 사진이 흐려요. 취득연도가 보이게 다시 첨부해 주세요.'),
+    ('ADsP', 'REJECTED', '유효기간이 지난 자격증이에요.'),
+    ('컴퓨터활용능력 1급', 'REVOKED', '제출 서류 재확인 결과 승인이 철회됐어요.'),
   ];
 
   Future<void> _attachSupplement() async {
-    final file = await pickLocalFile(
-      accept: 'image/*,.pdf,.doc,.docx',
-    );
+    final file = await pickLocalFile(accept: 'image/*,.pdf,.doc,.docx');
     if (!mounted || file == null) return;
     if (widget.focusSubmissionId case final id?) {
       (_attachments[widget.demoState] ??= {})[id] = file;
@@ -2218,10 +2192,7 @@ class _CertReviewResultScreenState extends State<_CertReviewResultScreen> {
       }
       return P1FlowPage(
         title: '자격증 심사 결과',
-        bottom: P1PrimaryButton(
-          label: '보완 자료 첨부하기',
-          onTap: _attachSupplement,
-        ),
+        bottom: P1PrimaryButton(label: '보완 자료 첨부하기', onTap: _attachSupplement),
         children: [
           const P1Note('심사 결과에 따라 승인 완료 · 보완 요청 · 반려 · 승인 철회로 표시돼요.'),
           ...cards,
@@ -2301,10 +2272,7 @@ class _AdminCertDecisionScreenState extends State<_AdminCertDecisionScreen> {
       bottom: P1PrimaryButton(label: '처리 완료', onTap: _submit),
       children: [
         const P1Note('관리자 전용 · 심사 화면 예시'),
-        P1InfoCard(
-          title: proof.name,
-          body: '$meta\n유효기간 안의 취득연도인지 확인해 주세요.',
-        ),
+        P1InfoCard(title: proof.name, body: '$meta\n유효기간 안의 취득연도인지 확인해 주세요.'),
         const P1Label('처리 결과 선택'),
         P1ChoiceRow(
           options: _options,

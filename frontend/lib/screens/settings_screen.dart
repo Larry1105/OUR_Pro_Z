@@ -7,6 +7,7 @@ import '../models/demo_models.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/kinetic.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/conversation.dart';
 import 'calendar_screen.dart';
@@ -34,7 +35,7 @@ class _SettingsSubPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.background,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -174,7 +175,7 @@ class SettingsScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([appState, demoState]),
       builder: (context, _) => Scaffold(
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppColors.background,
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -525,10 +526,10 @@ class _SettingsDetailScreenState extends State<SettingsDetailScreen> {
   /// Figma 285:793 small pill button (white, 1px #ECECF1, r12, px8 py4,
   /// 12px).
   Widget _pillButton(String label, VoidCallback? onTap) => Material(
-    color: AppColors.surface,
+    color: AppColors.iosFill,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
-      side: const BorderSide(color: AppColors.p1CardBorder),
+      side: BorderSide.none,
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -555,10 +556,10 @@ class _SettingsDetailScreenState extends State<SettingsDetailScreen> {
     VoidCallback? onTap,
     Widget? trailing,
   }) => Material(
-    color: AppColors.surface,
+    color: AppColors.iosFill,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
-      side: const BorderSide(color: AppColors.p1CardBorder),
+      side: BorderSide.none,
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -672,7 +673,7 @@ class _SettingsDetailScreenState extends State<SettingsDetailScreen> {
                         style: TextStyle(
                           fontSize: 15,
                           height: 1.5,
-                          fontWeight: on ? FontWeight.w700 : FontWeight.w400,
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w500,
                           color: AppColors.p1Text,
                         ),
                       ),
@@ -691,14 +692,7 @@ class _SettingsDetailScreenState extends State<SettingsDetailScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  on ? '●' : '○',
-                  style: TextStyle(
-                    fontSize: 16,
-                    height: 1.5,
-                    color: on ? const Color(0xFF5A3EAE) : _muted,
-                  ),
-                ),
+                AppleCheck(checked: on),
               ],
             ),
           ),
@@ -882,7 +876,7 @@ class _SettingsDetailScreenState extends State<SettingsDetailScreen> {
                     height: 1.5,
                     fontWeight: _contestScraps == (index == 1)
                         ? FontWeight.w700
-                        : FontWeight.w400,
+                        : FontWeight.w500,
                     color: _contestScraps == (index == 1)
                         ? AppColors.p1Text
                         : _muted,
@@ -1149,7 +1143,7 @@ class _SettingsDetailScreenState extends State<SettingsDetailScreen> {
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                             height: 1.5,
-                            color: Color(0xFF5A3EAE),
+                            color: Color(0xFF5B43A6),
                           ),
                         ),
                       ),
@@ -1394,10 +1388,7 @@ class _SettingsDetailScreenState extends State<SettingsDetailScreen> {
               'AI 분석 동의',
               () => openSection<void>(
                 context,
-                _AiConsentScreen(
-                  appState: widget.appState,
-                  demoState: _demo,
-                ),
+                _AiConsentScreen(appState: widget.appState, demoState: _demo),
               ),
             ),
           ]);
@@ -1423,14 +1414,7 @@ class _SettingsDetailScreenState extends State<SettingsDetailScreen> {
                     setState(() => _withdrawConfirmed = !_withdrawConfirmed),
                 child: Row(
                   children: [
-                    Text(
-                      _withdrawConfirmed ? '☑' : '☐',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        height: 1.5,
-                        color: AppColors.p1Text,
-                      ),
-                    ),
+                    AppleCheck(checked: _withdrawConfirmed, size: 20),
                     const SizedBox(width: 8),
                     const Text(
                       '안내를 모두 확인했어요',
@@ -1626,14 +1610,8 @@ class _AiConsentScreenState extends State<_AiConsentScreen> {
             body: '$date 동의',
             child: const P1Tag(label: '동의함', tone: P1TagTone.green),
           ),
-          const P1InfoCard(
-            title: '수집 항목',
-            body: '자기소개서 · 전문 분야 · 활동 이력',
-          ),
-          const P1InfoCard(
-            title: '이용 목적',
-            body: '추천 매칭과 역할 분석에 사용해요.',
-          ),
+          const P1InfoCard(title: '수집 항목', body: '자기소개서 · 전문 분야 · 활동 이력'),
+          const P1InfoCard(title: '이용 목적', body: '추천 매칭과 역할 분석에 사용해요.'),
           const P1InfoCard(
             title: '보관 기간',
             body: '동의를 철회하면 분석 결과를 더 이상 사용하지 않아요.',

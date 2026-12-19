@@ -414,7 +414,7 @@ class _Filter extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           height: 17 / 11,
-          fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
           color: active ? _selectedChipText : AppColors.p1TextSub,
         ),
       ),
@@ -423,7 +423,7 @@ class _Filter extends StatelessWidget {
 }
 
 // 전체 chip text (138:409); not an AppColors token.
-const _selectedChipText = Color(0xFF5A3EAE);
+const _selectedChipText = Color(0xFF5B43A6);
 
 (String, Color) _noticeTileStyle(String title, String body) {
   final text = '$title $body';

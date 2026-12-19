@@ -6,6 +6,7 @@ import '../core/file_helper.dart';
 import '../models/demo_models.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/kinetic.dart';
 import '../widgets/common_widgets.dart';
 import 'community_screen.dart';
 import 'home_screen.dart';
@@ -29,7 +30,7 @@ const _contestPalette = [
   Color(0xFF3F72AC),
   Color(0xFFA56A2C),
   Color(0xFF647BA6),
-  Color(0xFF785AB4),
+  Color(0xFF775CAE),
   Color(0xFFB4465A),
 ];
 
@@ -37,7 +38,7 @@ Color _contestColor(ContestItem contest) => switch (contest.number) {
   -1 => const Color(0xFF3F72AC),
   -2 => const Color(0xFFA56A2C),
   -3 => const Color(0xFF647BA6),
-  -4 => const Color(0xFF785AB4),
+  -4 => const Color(0xFF775CAE),
   -5 => const Color(0xFFB4465A),
   final n => _contestPalette[n.abs() % _contestPalette.length],
 };
@@ -218,51 +219,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     focusCalendarDate(widget.demoState, _day);
   });
 
-  Future<void> _quickAdd() async {
-    final selected = await showFigmaBottomSheet<ContestItem>(
-      context: context,
-      title: '공모전 일정 추가',
-      builder: (context) => Column(
-        children: [
-          for (final contest in calendarContests(widget.demoState).where(
-            (item) =>
-                (item.endDate != null || item.startDate != null) &&
-                !widget.demoState.addedContestNumbers.contains(item.number),
-          ))
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                width: 4,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: _contestColor(contest),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              title: Text(
-                contest.title,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              subtitle: sectionNote(contest.periodText, size: 11),
-              trailing: SvgPicture.asset(
-                'assets/icons/chevron_right_muted.svg',
-                width: 6,
-                height: 11,
-              ),
-              onTap: () => Navigator.pop(context, contest),
-            ),
-        ],
-      ),
-    );
-    if (!mounted || selected == null) return;
-    final date = await _addContest(context, widget.demoState, selected);
-    if (mounted && date != null) _selectDate(date);
-  }
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.demoState,
@@ -302,149 +258,93 @@ class _CalendarScreenState extends State<CalendarScreen> {
           ? '${_day.month}월 ${_day.day}일 · 공모전 ${visible.length}개'
           : '${_day.month}월 ${_day.day}일';
 
-      return Material(
-        color: AppColors.background,
-        child: Column(
-          children: [
-            FigmaTabHeader(
-              title: '캘린더',
-              // ☰ (45:646): text glyph, 24pt #5F6372, line-height 18.
-              trailing: Semantics(
-                button: true,
-                label: '공모전 조건 열기',
-                child: InkResponse(
-                  onTap: _openFilters,
-                  radius: 22,
-                  child: const SizedBox(
-                    height: 36,
-                    width: 36,
-                    child: Center(
-                      child: Text(
-                        '☰',
-                        style: TextStyle(
-                          fontSize: 24,
-                          height: 18 / 24,
-                          color: AppColors.p1TextSub,
-                        ),
-                      ),
-                    ),
-                  ),
+      return BrandSheetScaffold(
+        displayTitle: 'CALENDAR',
+        semanticsTitle: '캘린더',
+        subtitle: '다가오는 공모전 날짜를 찾아보세요',
+        action: Semantics(
+          button: true,
+          label: '공모전 조건 열기',
+          child: BrandHeaderIconButton(
+            icon: Icons.tune_rounded,
+            tooltip: '공모전 조건',
+            onTap: _openFilters,
+          ),
+        ),
+        children: [
+          const SizedBox(height: 6),
+
+          _monthCard(contests, demo.events),
+          if (showLegend) ...[const SizedBox(height: 12), _colorLegend()],
+          if (_filter.labels.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final value in _filter.labels)
+                  FigmaTagPill(label: value, selected: true),
+                FigmaTagPill(
+                  label: '초기화',
+                  onTap: () => setState(() => _filter = const _ContestFilter()),
                 ),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  12,
-                  20,
-                  MediaQuery.paddingOf(context).bottom +
-                      IosChromeMetrics.glassTabBarClearance +
-                      16,
-                ),
-                children: [
-                  _monthCard(contests, demo.events),
-                  if (showLegend) ...[
-                    const SizedBox(height: 12),
-                    _colorLegend(),
-                  ],
-                  if (_filter.labels.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final value in _filter.labels)
-                          FigmaTagPill(label: value, selected: true),
-                        FigmaTagPill(
-                          label: '초기화',
-                          onTap: () =>
-                              setState(() => _filter = const _ContestFilter()),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      // 아이콘 · cal (671:6359): 20×20, gap 6.
-                      SvgPicture.asset(
-                        'assets/icons/tile_cal.svg',
-                        width: 20,
-                        height: 20,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          dateHeading,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            height: 24 / 16,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  for (final event in events) ...[
-                    _eventCard(event),
-                    const SizedBox(height: 10),
-                  ],
-                  if (visible.isEmpty)
-                    sectionNote('조건에 맞는 공모전이 없어요.', size: 12)
-                  else if (featured) ...[
-                    _featuredContestCard(_samples.first),
-                    if (visible.length > 1)
-                      Theme(
-                        data: Theme.of(context)
-                            .copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
-                          title: sectionNote(
-                            '접수 중인 다른 공모전 ${visible.length - 1}개',
-                            size: 12,
-                          ),
-                          children: [
-                            for (final contest in visible.where(
-                              (item) => item != _samples.first,
-                            ))
-                              _dayContestRowCard(contest),
-                          ],
-                        ),
-                      ),
-                  ] else ...[
-                    if (active.isEmpty && visible.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: sectionNote('마감이 다가오는 공모전', size: 12),
-                      ),
-                    for (final contest in visible)
-                      _filter.labels.isNotEmpty
-                          ? _featuredContestCard(contest)
-                          : _dayContestRowCard(contest),
-                  ],
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 10,
-                    children: [
-                      TextButton(
-                        onPressed: _quickAdd,
-                        child: const Text('+ 공모전 일정 추가'),
-                      ),
-                      TextButton(
-                        key: const Key('calendar-add-event-button'),
-                        onPressed: _editEvent,
-                        child: const Text('+ 내 일정 추가'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+              ],
             ),
           ],
-        ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              // 아이콘 · cal (671:6359): 20×20, gap 6.
+              SvgPicture.asset(
+                'assets/icons/tile_cal.svg',
+                width: 20,
+                height: 20,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  dateHeading,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    height: 24 / 16,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (final event in events) ...[
+            _eventCard(event),
+            const SizedBox(height: 10),
+          ],
+          if (visible.isEmpty)
+            sectionNote('조건에 맞는 공모전이 없어요.', size: 12)
+          else if (featured) ...[
+            _featuredContestCard(_samples.first),
+            if (visible.length > 1)
+              _AppleDisclosureGroup(
+                title: '접수 중인 다른 공모전 ${visible.length - 1}개',
+                children: [
+                  for (final contest in visible.where(
+                    (item) => item != _samples.first,
+                  ))
+                    _groupContestRow(contest),
+                ],
+              ),
+          ] else ...[
+            if (active.isEmpty && visible.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: sectionNote('마감이 다가오는 공모전', size: 12),
+              ),
+            for (final contest in visible)
+              _filter.labels.isNotEmpty
+                  ? _featuredContestCard(contest)
+                  : _dayContestRowCard(contest),
+          ],
+        ],
       );
     },
   );
@@ -632,7 +532,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     fontSize: 12,
                     height: 18 / 12,
                     color: selected ? Colors.white : AppColors.textPrimary,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
                 if (showMarkers) ...[
@@ -718,26 +618,28 @@ class _CalendarScreenState extends State<CalendarScreen> {
       child: FigmaCard(
         elevated: false,
         radius: 20,
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
         onTap: () => _openDetail(contest),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const FigmaIconTile(
                   assetPath: 'assets/icons/tile_trophy.svg',
                   backgroundColor: AppColors.tileCoralBg,
-                  size: 26,
+                  size: 36,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     contest.title,
                     style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      height: 18 / 12,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      height: 1.3,
+                      letterSpacing: -0.2,
                       color: AppColors.textPrimary,
                     ),
                   ),
@@ -747,35 +649,90 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   Text(
                     dDay,
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      height: 18 / 12,
+                      height: 1.3,
                       color: AppColors.coralAccent,
                     ),
                   ),
                 ],
+                if (added) ...[
+                  const SizedBox(width: 6),
+                  const AppleCheck(checked: true, size: 16),
+                ],
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: Color(0xFFC7C7CC),
+                ),
               ],
             ),
-            const SizedBox(height: 4),
-            // 링크 + 꺾쇠 (534:3245): 11pt #5F6372 + chevron 6×11.
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    added ? '내 캘린더에 추가됨 ✓' : '공모전을 눌러 내 캘린더에 추가하기',
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _groupContestRow(ContestItem contest) {
+    final dDay = _remainingLabel(contest);
+    final subtitleParts = [
+      if (contest.category.isNotEmpty) contest.category,
+      if (widget.demoState.addedContestNumbers.contains(contest.number))
+        '내 캘린더에 추가됨 ✓'
+      else
+        ?dDay,
+    ];
+    return InkWell(
+      onTap: () => _openDetail(contest),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        child: Row(
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: _contestColor(contest),
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    contest.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 11,
-                      height: 17 / 11,
-                      color: AppColors.p1TextSub,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                ),
-                SvgPicture.asset(
-                  'assets/icons/chevron_right_muted.svg',
-                  width: 6,
-                  height: 11,
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitleParts.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      height: 1.3,
+                      color: Color(0xFF8E8E93),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: Color(0xFFC7C7CC),
             ),
           ],
         ),
@@ -840,9 +797,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text(
-              '›',
-              style: TextStyle(fontSize: 18, color: AppColors.textPrimary),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: Color(0xFFC7C7CC),
             ),
           ],
         ),
@@ -859,10 +817,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
     child: Row(
       children: [
         if (event.isTodo) ...[
-          Checkbox(
-            value: event.isDone,
-            visualDensity: VisualDensity.compact,
-            onChanged: (_) => widget.demoState.toggleEventDone(event.id),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => widget.demoState.toggleEventDone(event.id),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: AppleCheck(checked: event.isDone),
+            ),
           ),
           const SizedBox(width: 4),
         ],
@@ -950,7 +911,7 @@ Future<T?> _showCalendarModal<T>({
   isScrollControlled: true,
   useSafeArea: true,
   barrierColor: const Color(0x47000000),
-  backgroundColor: AppColors.surface,
+  backgroundColor: AppColors.sheet,
   constraints: const BoxConstraints(maxWidth: MobileViewportFrame.canvasWidth),
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
@@ -1227,15 +1188,8 @@ class _EventEditorState extends State<_EventEditor> {
                             color: _statusChipBg,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: Text(
-                            done ? '✓' : '□',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              height: 1.5,
-                              color: AppColors.p1TextSub,
-                            ),
-                          ),
+                          child: AppleCheck(checked: done, size: 15),
+
                         );
                       },
                     ),
@@ -1623,7 +1577,7 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
           ),
           const SizedBox(height: 14),
           _DashedAttachBox(
-            title: _image ?? '＋  공모전 사진 첨부',
+            title: _image ?? '공모전 사진 첨부',
             subtitle: '참고 이미지 · 선택사항',
             onTap: _attach,
           ),
@@ -1664,7 +1618,7 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
                   height: 48,
                   child: FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: AppColors.p1Purple,
                       foregroundColor: Colors.white,
                       minimumSize: const Size(0, 48),
                       // 필터 적용 (187:386): #6C4DC4, r14, h48.
@@ -1697,82 +1651,82 @@ class _ContestFilterEditorState extends State<_ContestFilterEditor> {
     );
   }
 
+  // 분류 탭: 선택 = 투명 보라 글래스(빛 번짐) + 보라 글자, 미선택 = iOS 회색 채움.
   Widget _categoryTabPill(
     String label, {
     required bool selected,
     required VoidCallback onTap,
-  }) {
-    // 분류 탭 (187:272): h36, r18, px8; selected #6C4DC4, else white/#ECECF1.
-    final radius = BorderRadius.circular(18);
-    return Material(
-      color: selected ? AppColors.p1Purple : AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(
-          color: selected ? AppColors.p1Purple : AppColors.p1CardBorder,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : AppColors.textPrimary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  }) => _GlassChip(
+    label: label,
+    selected: selected,
+    onTap: onTap,
+    height: 38,
+    fontSize: 13.5,
+  );
 
   Widget _filterOptionChip(
     String label, {
     required bool selected,
     required VoidCallback onTap,
-  }) {
-    // 옵션 chip (187:289): h34, r17, white, #ECECF1 border, 12pt.
-    // Selected state is not drawn in 124:337; p1 selected-chip tokens used.
-    final radius = BorderRadius.circular(17);
-    return Material(
-      color: selected ? AppColors.p1ModePillBg : AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(
-          color: selected ? AppColors.p1Purple : AppColors.p1CardBorder,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                  color: AppColors.textPrimary,
-                ),
+  }) => _GlassChip(
+    label: label,
+    selected: selected,
+    onTap: onTap,
+    height: 36,
+    fontSize: 13,
+  );
+}
+
+class _GlassChip extends StatelessWidget {
+  const _GlassChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.height,
+    required this.fontSize,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final double height;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) => PressableScale(
+    scale: 0.95,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      decoration: selected
+          ? appleGlass(height / 2, selected: true)
+          : BoxDecoration(
+              color: AppColors.iosFill,
+              borderRadius: BorderRadius.circular(height / 2),
+            ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(height / 2),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: height,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? AppColors.p1Purple : AppColors.textPrimary,
               ),
-            ],
+            ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _DashedAttachBox extends StatelessWidget {
@@ -1787,53 +1741,57 @@ class _DashedAttachBox extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  // 사진 첨부 (187:378): #F7F7FA, r14, h54, px12 (no dashed border).
-  Widget build(BuildContext context) => Material(
-    color: AppColors.p1Fill,
-    borderRadius: BorderRadius.circular(14),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Container(
-        height: 54,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        alignment: Alignment.centerLeft,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                height: 20 / 13,
-                color: AppColors.textPrimary,
+  // 사진 첨부: 애플식 글래스 행 — 보라 글래스 사진 아이콘 · 제목/설명 · 꺾쇠.
+  Widget build(BuildContext context) => AppleGlassBox(
+    radius: 16,
+    onTap: onTap,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    child: Row(
+      children: [
+        const GlassIcon(icon: Icons.photo_library_rounded, size: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
+                  color: AppColors.textPrimary,
+                ),
               ),
-            ),
-            Text(
-              subtitle,
-              style: const TextStyle(
-                fontSize: 10,
-                height: 15 / 10,
-                color: AppColors.textPrimary,
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: AppColors.p1TextSub,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        const Icon(
+          Icons.chevron_right_rounded,
+          size: 20,
+          color: AppColors.chevronMuted,
+        ),
+      ],
     ),
   );
 }
 
 // 닫기 (187:267): white, #ECECF1 border, r18, 54×36.
 Widget _sheetCloseButton(BuildContext context) => Material(
-  color: AppColors.surface,
+  color: AppColors.iosFill,
   shape: RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(18),
-    side: const BorderSide(color: AppColors.p1CardBorder),
+    side: BorderSide.none,
   ),
   clipBehavior: Clip.antiAlias,
   child: InkWell(
@@ -1894,7 +1852,7 @@ class _FilterResults extends StatelessWidget {
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         height: 1.5,
-                        color: Color(0xFF5A3EAE),
+                        color: Color(0xFF5B43A6),
                       ),
                     ),
                   ),
@@ -1919,10 +1877,10 @@ class _FilterResults extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Material(
-                color: AppColors.surface,
+                color: AppColors.iosFill,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
-                  side: const BorderSide(color: AppColors.p1CardBorder),
+                  side: BorderSide.none,
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
@@ -2513,6 +2471,98 @@ void prepareContestMatching(DemoUiState demoState, ContestItem contest) {
       recommendedRoles: const [],
       teamSizeLabel: contest.target,
       durationLabel: contest.periodText,
+    ),
+  );
+}
+
+
+
+/// iOS inset-grouped disclosure list (Settings-style): glass card, header
+/// row with a rotating chevron, hairline-separated rows.
+class _AppleDisclosureGroup extends StatefulWidget {
+  const _AppleDisclosureGroup({required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+  @override
+  State<_AppleDisclosureGroup> createState() => _AppleDisclosureGroupState();
+}
+
+class _AppleDisclosureGroupState extends State<_AppleDisclosureGroup> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: AppleGlassBox(
+      radius: 18,
+      padding: EdgeInsets.zero,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InkWell(
+                onTap: () => setState(() => _open = !_open),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                  child: Row(
+                    children: [
+                      const GlassIcon(icon: Icons.emoji_events_rounded, size: 30),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          widget.title,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            height: 1.3,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      AnimatedRotation(
+                        turns: _open ? 0.25 : 0,
+                        duration: const Duration(milliseconds: 240),
+                        curve: Curves.easeOutCubic,
+                        child: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 22,
+                          color: AppColors.p1Purple,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: _open
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final row in widget.children) ...[
+                            const Padding(
+                              padding: EdgeInsets.only(left: 38),
+                              child: Divider(
+                                height: 0.5,
+                                thickness: 0.5,
+                                color: Color(0x1F3C3C43),
+                              ),
+                            ),
+                            row,
+                          ],
+                        ],
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }

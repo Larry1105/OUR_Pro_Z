@@ -15,6 +15,7 @@ import '../core/experience_grade.dart';
 import '../state/app_state.dart';
 import '../state/demo_ui_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/kinetic.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/conversation.dart';
 import 'certifications_screen.dart';
@@ -97,7 +98,7 @@ class _MyPageSubPage extends StatelessWidget {
       ),
     );
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.background,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -146,7 +147,14 @@ class _MyPageSubPage extends StatelessWidget {
           Expanded(
             child: ListView(
               key: ValueKey(title),
-              padding: bodyPadding,
+              // 마지막 항목이 화면 끝에서 잘리지 않도록 아래 여백을 넉넉히.
+              padding: bodyPadding.add(
+                EdgeInsets.only(
+                  bottom: bottom == null
+                      ? MediaQuery.paddingOf(context).bottom + 32
+                      : 8,
+                ),
+              ),
               children: children,
             ),
           ),
@@ -179,6 +187,7 @@ class _FillCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.radius = 20,
     this.onTap,
+    this.tinted = false,
   });
 
   final Widget child;
@@ -186,15 +195,17 @@ class _FillCard extends StatelessWidget {
   final double radius;
   final VoidCallback? onTap;
 
+  /// 연보라(로고 색) 강조 면.
+  final bool tinted;
+
+  // 기본은 애플 라이트 글래스, 강조는 연보라 글래스.
   @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.p1Fill,
-    borderRadius: BorderRadius.circular(radius),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(padding: padding, child: child),
-    ),
+  Widget build(BuildContext context) => AppleGlassBox(
+    radius: radius > 18 ? 18 : radius,
+    selected: tinted,
+    onTap: onTap,
+    padding: padding,
+    child: child,
   );
 }
 
@@ -251,422 +262,357 @@ class MyPageScreen extends StatelessWidget {
               },
         ),
       );
-      final bottomInset = MediaQuery.paddingOf(context).bottom;
       final strengths =
           me.bioAnalysis?.strengthRoles ?? demoState.strengthRoles;
       final interests =
           me.bioAnalysis?.interestProjects ?? demoState.interestProjects;
-      return ColoredBox(
-        color: AppColors.surface,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Figma 45:783 헤더: pt6 pb10 px24, 23px bold lh35 + 20px gear.
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                24,
-                MediaQuery.paddingOf(context).top + 6,
-                24,
-                10,
-              ),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      '마이페이지',
-                      style: TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w700,
-                        height: 35 / 23,
-                        color: AppColors.p1Text,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '설정',
-                    onPressed: settings,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 24,
-                      minHeight: 24,
-                    ),
-                    icon: SvgPicture.asset(
-                      'assets/icons/settings_gear.svg',
-                      width: 20,
-                      height: 20,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  6,
-                  20,
-                  bottomInset + IosChromeMetrics.glassTabBarClearance + 16,
-                ),
-                children: [
-                  // Figma 45:789 내 프로필: border r20 p16, h151.
-                  _MyCard(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(
-                          height: 76,
-                          child: Row(
-                            children: [
-                              ClipOval(
-                                child: Image.asset(
-                                  'assets/images/default_profile_avatar.png',
-                                  width: 48,
-                                  height: 48,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => CircleAvatar(
-                                    radius: 24,
-                                    backgroundColor: AppColors.avatarBg,
-                                    foregroundColor: Colors.white,
-                                    child: Text(
-                                      me.name.characters.firstOrNull ?? '나',
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            me.name,
-                                            style: const TextStyle(
-                                              fontSize: 21,
-                                              fontWeight: FontWeight.w700,
-                                              height: 32 / 21,
-                                              color: AppColors.p1Text,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        InkWell(
-                                          key: const Key(
-                                            'mypage-edit-profile-tile',
-                                          ),
-                                          onTap: () => go(
-                                            ProfileEditScreen(
-                                              appState: appState,
-                                              demoState: demoState,
-                                            ),
-                                          ),
-                                          child: const _ChevronLink(
-                                            '수정',
-                                            asset: 'assets/icons/chevron_right_muted.svg',
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _affiliation(me),
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        height: 20 / 13,
-                                        color: AppColors.p1TextSub,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+      return BrandSheetScaffold(
+        displayTitle: 'MY PAGE',
+        semanticsTitle: '마이페이지',
+        subtitle: '나의 프로필과 프로젝트 기록을 관리해보세요',
+        action: BrandHeaderIconButton(
+          icon: Icons.settings_rounded,
+          tooltip: '설정',
+          onTap: settings,
+        ),
+        children: [
+          // Figma 45:789 내 프로필: border r20 p16, h151.
+          _MyCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 76,
+                  child: Row(
+                    children: [
+                      ClipOval(
+                        child: Image.asset(
+                          'assets/images/default_profile_avatar.png',
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => CircleAvatar(
+                            radius: 24,
+                            backgroundColor: AppColors.avatarBg,
+                            foregroundColor: Colors.white,
+                            child: Text(me.name.characters.firstOrNull ?? '나'),
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        Row(
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: _profileAction(
-                                '경험치 ${experience.points} / 100 · ${experience.grade}',
-                                () => go(
-                                  ExperienceScoreScreen(
-                                    appState: appState,
-                                    demoState: demoState,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    me.name,
+                                    style: const TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w700,
+                                      height: 32 / 21,
+                                      color: AppColors.p1Text,
+                                    ),
                                   ),
                                 ),
-                                backgroundColor: AppColors.tileAmberBg,
-                                foregroundColor: AppColors.amberText,
-                              ),
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  key: const Key('mypage-edit-profile-tile'),
+                                  onTap: () => go(
+                                    ProfileEditScreen(
+                                      appState: appState,
+                                      demoState: demoState,
+                                    ),
+                                  ),
+                                  child: const _ChevronLink(
+                                    '수정',
+                                    asset:
+                                        'assets/icons/chevron_right_muted.svg',
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _profileAction(
-                                '공개 범위 설정',
-                                () => go(
-                                  ProfilePrivacyScreen(
-                                    demoState: demoState,
-                                    profile: me,
-                                  ),
-                                ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _affiliation(me),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                height: 20 / 13,
+                                color: AppColors.p1TextSub,
                               ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  // Figma 405:2765 자기소개서 분석: border r20 p14 gap6.
-                  _MyCard(
-                    onTap: () => go(
-                      ProfileAnalysisScreen(
-                        demoState: demoState,
-                        appState: appState,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(
-                          height: 24,
-                          child: Row(
-                            children: [
-                              FigmaIconTile(
-                                assetPath: 'assets/icons/tile_sparkle.svg',
-                                backgroundColor: AppColors.tileLavenderBg,
-                                size: 26,
-                              ),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text('자기소개서 분석', style: _title16),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '강점 역할: ${strengths.isEmpty ? '분석 대기' : strengths.join(' · ')}',
-                          style: _sub12,
-                        ),
-                        Text(
-                          '관심 프로젝트: ${interests.isEmpty ? '분석 대기' : interests.join(' · ')}',
-                          style: _sub12,
-                        ),
-                        if (me.bioAnalysis?.keywords.isNotEmpty == true)
-                          Text(
-                            '추출 키워드: ${me.bioAnalysis!.keywords.take(5).join(' · ')}',
-                            style: _sub12,
-                          ),
-                        const SizedBox(height: 6),
-                        const _CardLink('분석 결과 확인 · 수정'),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  // Figma 45:803 진행 중 프로젝트 헤더.
-                  Row(
-                    children: [
-                      const FigmaIconTile(
-                        assetPath: 'assets/icons/tile_brief.svg',
-                        backgroundColor: AppColors.tileBlueBg,
-                        size: 26,
-                      ),
-                      const SizedBox(width: 8),
-                      const Expanded(child: Text('진행 중 프로젝트', style: _title16)),
-                      InkWell(
-                        onTap: () => go(progress()),
-                        child: const _ChevronLink(
-                          '전체 보기',
-                          asset: 'assets/icons/chevron_right_muted.svg',
-                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 15),
-                  // Figma 45:806 진행 중 프로젝트 카드.
-                  _MyCard(
-                    onTap: () {
-                      if (team != null) {
-                        go(
-                          TeamDetailScreen(
-                            appState: appState,
-                            teamId: team.teamId,
-                            demoState: demoState,
-                          ),
-                        );
-                      } else if (localRoom != null) {
-                        go(
-                          LocalContactScreen(
-                            room: localRoom,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _profileAction(
+                        '경험치 ${experience.points} / 100 · ${experience.grade}',
+                        () => go(
+                          ExperienceScoreScreen(
                             appState: appState,
                             demoState: demoState,
                           ),
-                        );
-                      } else {
-                        go(progress());
-                      }
-                    },
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          team == null
-                              ? current?.title ?? '캠퍼스 생활 서비스 만들기'
-                              : teamDisplayTitle(team),
-                          style: _title16,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          team == null
-                              ? '현재 ${current?.memberCount ?? 3}명 참여 중 · ${current?.stageLabel ?? '기획 단계'}'
-                              : '현재 ${team.members.length}명 참여 중 · 팀 확정',
-                          style: _sub12,
-                        ),
-                        const SizedBox(height: 6),
-                        const _CardLink('팀 채팅 열기'),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  const Text('나의 기록과 관리', style: _title16),
-                  const SizedBox(height: 15),
-                  _profileRow(
-                    '자기소개서・활동 이력',
-                    () => go(
-                      PortfolioScreen(appState: appState, demoState: demoState),
-                    ),
-                    key: const Key('mypage-portfolio-tile'),
-                    leading: const FigmaIconTile(
-                      assetPath: 'assets/icons/tile_doc_blue.svg',
-                      backgroundColor: AppColors.tileBlueBg,
-                      size: 30,
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  _profileRow(
-                    '자격증',
-                    () => go(
-                      CertificationsScreen(
-                        appState: appState,
-                        demoState: demoState,
+                        backgroundColor: AppColors.tileAmberBg,
+                        foregroundColor: AppColors.amberText,
                       ),
                     ),
-                    leading: const FigmaIconTile(
-                      assetPath: 'assets/icons/tile_award.svg',
-                      backgroundColor: AppColors.tileAmberBg,
-                      size: 30,
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  _profileRow(
-                    '프로젝트 진행 기록 · 팀원 평가',
-                    () => go(progress()),
-                    leading: const FigmaIconTile(
-                      assetPath: 'assets/icons/tile_chart.svg',
-                      backgroundColor: AppColors.tileMintBg,
-                      size: 30,
-                    ),
-                  ),
-                  // App-only (not in Figma 16): linked features, admin
-                  // entries and demo info, kept and restyled as rows.
-                  const SizedBox(height: 15),
-                  const Text('연동 기능 관리', style: _title16),
-                  const SizedBox(height: 15),
-                  _profileRow(
-                    '친구 관리',
-                    () => go(FriendsScreen(appState: appState)),
-                    count: friendCount,
-                  ),
-                  const SizedBox(height: 15),
-                  _profileRow(
-                    '받은 파티 초대',
-                    () => go(InvitesScreen(appState: appState)),
-                    count: inviteCount,
-                  ),
-                  const SizedBox(height: 15),
-                  _profileRow(
-                    '학교 인증 관리',
-                    () => go(
-                      SchoolVerificationScreen(
-                        appState: appState,
-                        demoState: demoState,
-                      ),
-                    ),
-                    key: const Key('mypage-school-verify-tile'),
-                  ),
-                  if (me.isReviewer) ...[
-                    const SizedBox(height: 15),
-                    _profileRow(
-                      '관리자 · 학교 인증 심사',
-                      () => go(AdminVerificationScreen(appState: appState)),
-                      key: const Key('mypage-reviewer-tile'),
-                    ),
-                    const SizedBox(height: 15),
-                    _profileRow(
-                      '관리자 · 자격증 심사',
-                      () => go(
-                        AdminCertReviewScreen(
-                          appState: appState,
-                          demoState: demoState,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    _profileRow(
-                      '관리자 · 신고 처리',
-                      () => go(
-                        _AdminReportResolutionScreen(
-                          appState: appState,
-                          demoState: demoState,
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _profileAction(
+                        '공개 범위 설정',
+                        () => go(
+                          ProfilePrivacyScreen(
+                            demoState: demoState,
+                            profile: me,
+                          ),
                         ),
                       ),
                     ),
                   ],
-                  const SizedBox(height: 15),
-                  CollapsibleDemoInfo(
-                    title: '시연 정보 · 친구 코드 및 키워드',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 15),
+          // Figma 405:2765 자기소개서 분석: border r20 p14 gap6.
+          _MyCard(
+            onTap: () => go(
+              ProfileAnalysisScreen(demoState: demoState, appState: appState),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(
+                  height: 24,
+                  child: Row(
                     children: [
-                      InfoKeyValueRow(label: '이메일', value: me.email),
-                      InfoKeyValueRow(label: 'user_id', value: me.userId),
-                      InfoKeyValueRow(
-                        label: '키워드',
-                        value: me.keywords.isEmpty
-                            ? '—'
-                            : me.keywords.join(', '),
+                      FigmaIconTile(
+                        assetPath: 'assets/icons/tile_sparkle.svg',
+                        backgroundColor: AppColors.tileLavenderBg,
+                        size: 26,
                       ),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton(
-                            onPressed: () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: me.friendCode),
-                              );
-                              if (context.mounted) {
-                                showAppSnackBar(context, '친구 코드를 복사했어요.');
-                              }
-                            },
-                            child: Text('친구 코드 복사 (${me.friendCode})'),
-                          ),
-                          TextButton(
-                            key: const Key('mypage-logout-button'),
-                            onPressed: appState.logout,
-                            child: const Text('로그아웃'),
-                          ),
-                        ],
-                      ),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('자기소개서 분석', style: _title16)),
                     ],
                   ),
-                ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '강점 역할: ${strengths.isEmpty ? '분석 대기' : strengths.join(' · ')}',
+                  style: _sub12,
+                ),
+                Text(
+                  '관심 프로젝트: ${interests.isEmpty ? '분석 대기' : interests.join(' · ')}',
+                  style: _sub12,
+                ),
+                if (me.bioAnalysis?.keywords.isNotEmpty == true)
+                  Text(
+                    '추출 키워드: ${me.bioAnalysis!.keywords.take(5).join(' · ')}',
+                    style: _sub12,
+                  ),
+                const SizedBox(height: 6),
+                const _CardLink('분석 결과 확인 · 수정'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 15),
+          // Figma 45:803 진행 중 프로젝트 헤더.
+          Row(
+            children: [
+              const FigmaIconTile(
+                assetPath: 'assets/icons/tile_brief.svg',
+                backgroundColor: AppColors.tileBlueBg,
+                size: 26,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('진행 중 프로젝트', style: _title16)),
+              InkWell(
+                onTap: () => go(progress()),
+                child: const _ChevronLink(
+                  '전체 보기',
+                  asset: 'assets/icons/chevron_right_muted.svg',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 15),
+          // Figma 45:806 진행 중 프로젝트 카드.
+          _MyCard(
+            onTap: () {
+              if (team != null) {
+                go(
+                  TeamDetailScreen(
+                    appState: appState,
+                    teamId: team.teamId,
+                    demoState: demoState,
+                  ),
+                );
+              } else if (localRoom != null) {
+                go(
+                  LocalContactScreen(
+                    room: localRoom,
+                    appState: appState,
+                    demoState: demoState,
+                  ),
+                );
+              } else {
+                go(progress());
+              }
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  team == null
+                      ? current?.title ?? '캠퍼스 생활 서비스 만들기'
+                      : teamDisplayTitle(team),
+                  style: _title16,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  team == null
+                      ? '현재 ${current?.memberCount ?? 3}명 참여 중 · ${current?.stageLabel ?? '기획 단계'}'
+                      : '현재 ${team.members.length}명 참여 중 · 팀 확정',
+                  style: _sub12,
+                ),
+                const SizedBox(height: 6),
+                const _CardLink('팀 채팅 열기'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 15),
+          const Text('나의 기록과 관리', style: _title16),
+          const SizedBox(height: 15),
+          _profileRow(
+            '자기소개서・활동 이력',
+            () => go(PortfolioScreen(appState: appState, demoState: demoState)),
+            key: const Key('mypage-portfolio-tile'),
+            leading: const FigmaIconTile(
+              assetPath: 'assets/icons/tile_doc_blue.svg',
+              backgroundColor: AppColors.tileBlueBg,
+              size: 30,
+            ),
+          ),
+          const SizedBox(height: 15),
+          _profileRow(
+            '자격증',
+            () => go(
+              CertificationsScreen(appState: appState, demoState: demoState),
+            ),
+            leading: const FigmaIconTile(
+              assetPath: 'assets/icons/tile_award.svg',
+              backgroundColor: AppColors.tileAmberBg,
+              size: 30,
+            ),
+          ),
+          const SizedBox(height: 15),
+          _profileRow(
+            '프로젝트 진행 기록 · 팀원 평가',
+            () => go(progress()),
+            leading: const FigmaIconTile(
+              assetPath: 'assets/icons/tile_chart.svg',
+              backgroundColor: AppColors.tileMintBg,
+              size: 30,
+            ),
+          ),
+          // App-only (not in Figma 16): linked features, admin
+          // entries and demo info, kept and restyled as rows.
+          const SizedBox(height: 15),
+          const Text('연동 기능 관리', style: _title16),
+          const SizedBox(height: 15),
+          _profileRow(
+            '친구 관리',
+            () => go(FriendsScreen(appState: appState)),
+            count: friendCount,
+          ),
+          const SizedBox(height: 15),
+          _profileRow(
+            '받은 파티 초대',
+            () => go(InvitesScreen(appState: appState)),
+            count: inviteCount,
+          ),
+          const SizedBox(height: 15),
+          _profileRow(
+            '학교 인증 관리',
+            () => go(
+              SchoolVerificationScreen(
+                appState: appState,
+                demoState: demoState,
+              ),
+            ),
+            key: const Key('mypage-school-verify-tile'),
+          ),
+          if (me.isReviewer) ...[
+            const SizedBox(height: 15),
+            _profileRow(
+              '관리자 · 학교 인증 심사',
+              () => go(AdminVerificationScreen(appState: appState)),
+              key: const Key('mypage-reviewer-tile'),
+            ),
+            const SizedBox(height: 15),
+            _profileRow(
+              '관리자 · 자격증 심사',
+              () => go(
+                AdminCertReviewScreen(appState: appState, demoState: demoState),
+              ),
+            ),
+            const SizedBox(height: 15),
+            _profileRow(
+              '관리자 · 신고 처리',
+              () => go(
+                _AdminReportResolutionScreen(
+                  appState: appState,
+                  demoState: demoState,
+                ),
               ),
             ),
           ],
-        ),
+          const SizedBox(height: 15),
+          CollapsibleDemoInfo(
+            title: '시연 정보 · 친구 코드 및 키워드',
+            children: [
+              InfoKeyValueRow(label: '이메일', value: me.email),
+              InfoKeyValueRow(label: 'user_id', value: me.userId),
+              InfoKeyValueRow(
+                label: '키워드',
+                value: me.keywords.isEmpty ? '—' : me.keywords.join(', '),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: me.friendCode),
+                      );
+                      if (context.mounted) {
+                        showAppSnackBar(context, '친구 코드를 복사했어요.');
+                      }
+                    },
+                    child: Text('친구 코드 복사 (${me.friendCode})'),
+                  ),
+                  TextButton(
+                    key: const Key('mypage-logout-button'),
+                    onPressed: appState.logout,
+                    child: const Text('로그아웃'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
       );
     },
   );
@@ -697,7 +643,7 @@ class _MyCard extends StatelessWidget {
   Widget build(BuildContext context) => FigmaCard(
     onTap: onTap,
     elevated: false,
-    radius: 20,
+    radius: AppRadii.card,
     borderColor: AppColors.p1CardBorder,
     padding: padding + const EdgeInsets.all(1),
     child: child,
@@ -891,74 +837,46 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
       // Score keeps the app's 0–100 scale (Figma shows 4.5).
       return _MyPageSubPage(
         title: '나의 경험치',
-        bottom: const SizedBox(height: 78),
         children: _gapped([
-          // Figma 281:619: #F7F7FA r10 px16 py18 gap8.
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.p1Fill,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        experience.points.toString(),
-                        style: const TextStyle(
-                          fontSize: 40,
-                          fontWeight: FontWeight.w700,
-                          height: 1.5,
-                          color: AppColors.p1Text,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '/ 100 · ${experience.grade}',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          height: 1.5,
-                          color: AppColors.p1TextSub,
-                        ),
-                      ),
-                    ],
+          // 경험치 궤도 게이지(우리 앱의 로켓 아이덴티티).
+          AppleGlassBox(
+            radius: 20,
+            padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OrbitScoreGauge(
+                  score: score.toDouble(),
+                  label: '/ 100 · ${experience.grade}',
+                  caption: '경험치',
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  baseNote,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.5,
+                    color: AppColors.p1TextSub,
                   ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: score / 100,
-                      minHeight: 8,
-                      color: AppColors.p1Purple,
-                      backgroundColor: const Color(0xFFEBEBF0),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    baseNote,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: AppColors.p1TextSub,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text('✓ 채웠어요', style: _legendStyle),
+              AppleProgressMark(state: 2, size: 16),
+              SizedBox(width: 5),
+              Text('채웠어요', style: _legendStyle),
               SizedBox(width: 14),
-              Text('△ 일부 채웠어요', style: _legendStyle),
+              AppleProgressMark(state: 1, size: 16),
+              SizedBox(width: 5),
+              Text('일부 채웠어요', style: _legendStyle),
               SizedBox(width: 14),
-              Text('○ 아직 없어요', style: _legendStyle),
+              AppleProgressMark(state: 0, size: 16),
+              SizedBox(width: 5),
+              Text('아직 없어요', style: _legendStyle),
             ],
           ),
           if (_error case final error?)
@@ -1156,10 +1074,10 @@ Widget _scoreRow(
   int state,
   VoidCallback onTap,
 ) => Material(
-  color: AppColors.surface,
+  color: AppColors.iosFill,
   shape: RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(8),
-    side: const BorderSide(color: AppColors.p1CardBorder),
+    side: BorderSide.none,
   ),
   clipBehavior: Clip.antiAlias,
   child: InkWell(
@@ -1168,24 +1086,7 @@ Widget _scoreRow(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
       child: Row(
         children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: state == 2 ? AppColors.p1Purple : const Color(0xFFEBEBF0),
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              ['○', '△', '✓'][state],
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                height: 1.5,
-                color: state == 2 ? Colors.white : AppColors.p1Text,
-              ),
-            ),
-          ),
+          AppleProgressMark(state: state, size: 26),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1572,7 +1473,7 @@ class _ProfileAnalysisScreenState extends State<ProfileAnalysisScreen> {
           style: const TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF5A3EAE),
+            color: Color(0xFF5B43A6),
           ),
         ),
       ),
@@ -1614,7 +1515,6 @@ class _ProfileAnalysisScreenState extends State<ProfileAnalysisScreen> {
         backgroundColor: AppColors.tileLavenderBg,
         size: 26,
       ),
-      backLabel: '마이페이지',
       // Figma 16-AI (405:2697): body gap14, bottom 저장하기.
       bottom: P1PrimaryButton(
         key: const Key('bio-analysis-save-button'),
@@ -1789,27 +1689,29 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       final confirmed = await _showSchoolReverifySheet(context);
       if (!mounted || !confirmed) return;
     }
-    final next = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
-        fullscreenDialog: true,
-        builder: (_) => _SchoolPicker(
-          current: _school,
-          currentDepartment: _department.text,
-          catalogSchools: [
-            for (final u
-                in widget.demoState?.universities ?? const <UniversityCampus>[])
-              u.key,
-          ],
-        ),
-      ),
-    );
-    if (!mounted || next == null || next == _school) return;
+    final universities =
+        widget.demoState?.universities ?? const <UniversityCampus>[];
+    final next = await Navigator.of(context)
+        .push<({String school, String department})>(
+          MaterialPageRoute<({String school, String department})>(
+            fullscreenDialog: true,
+            builder: (_) => _SchoolPicker(
+              current: _school,
+              currentDepartment: _department.text,
+              catalogSchools: [for (final u in universities) u.key],
+              departmentsBySchool: {
+                for (final u in universities) u.key: u.departments,
+                // 프로필에 학교 이름만 저장된 경우(예: '한양대학교')도 찾을 수 있게.
+                for (final u in universities.reversed)
+                  u.universityName: u.departments,
+              },
+            ),
+          ),
+        );
+    if (!mounted || next == null) return;
     setState(() {
-      _school = next;
-      final current = widget.appState.me;
-      _department.text = next == current?.school
-          ? current?.department ?? ''
-          : '';
+      _school = next.school;
+      _department.text = next.department;
     });
   }
 
@@ -1819,7 +1721,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.sheet,
       barrierColor: const Color(0x47000000),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
@@ -2022,11 +1924,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.all(15),
-        child: Text(
+        child: AppleRadioText(
           '${selected ? '●' : '○'}   $label',
           style: TextStyle(
             fontSize: 16,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             color: AppColors.p1Ink,
           ),
         ),
@@ -2063,18 +1965,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         validator: (value) => value!.trim().isEmpty ? '닉네임을 입력해 주세요.' : null,
       ),
       if (_name.text.trim().isNotEmpty)
-        const Text(
-          '✓ 사용할 수 있는 닉네임이에요',
+        const AppleCheckLine(
+          '사용할 수 있는 닉네임이에요',
           style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.p1Text),
         ),
-      const Text(
-        '학교·학과를 누르면 검색해서 변경할 수 있어요.',
-        style: TextStyle(
-          fontSize: 12,
-          height: 18 / 12,
-          color: AppColors.p1TextBody,
-        ),
-      ),
       _fieldLabel('학교 · 캠퍼스'),
       _fillBox(
         onTap: _chooseSchool,
@@ -2178,37 +2072,61 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 }
 
 /// Figma 학교·학과 설정 · 검색 전 (167:632) / 선택 완료 (167:633).
-/// Full page; returns the chosen school key (the department is still
-/// typed in the profile form, as before).
+/// Full page; returns the chosen school (and department when [requireDepartment]
+/// is true).
 class _SchoolPicker extends StatefulWidget {
   const _SchoolPicker({
     required this.current,
     this.currentDepartment,
     this.catalogSchools = const [],
+    this.departmentsBySchool = const {},
+    this.requireDepartment = true,
   });
   final String? current;
   final String? currentDepartment;
   final List<String> catalogSchools;
+
+  /// 학교(키)별 학과·학부·전공 목록. 학교를 고르면 이 목록에서 검색한다.
+  final Map<String, List<String>> departmentsBySchool;
+
+  /// false면 학교만 선택하고 학과 선택 단계를 생략한다(학교 재인증 화면 등).
+  final bool requireDepartment;
   @override
   State<_SchoolPicker> createState() => _SchoolPickerState();
 }
 
 class _SchoolPickerState extends State<_SchoolPicker> {
   final _search = TextEditingController();
+  final _deptSearch = TextEditingController();
   String _query = '';
   String? _selected;
+  String? _department;
 
   @override
   void dispose() {
     _search.dispose();
+    _deptSearch.dispose();
     super.dispose();
   }
+
+  /// 학교를 고르면 학과 선택을 새로 시작한다. 지금 학교를 다시 고르면
+  /// 지금 학과를 그대로 선택해 둔다.
+  void _pickSchool(String school) => setState(() {
+    _selected = school;
+    _deptSearch.clear();
+    final current = (widget.currentDepartment ?? '').trim();
+    // '한양대학교'처럼 이름만 저장돼 있어도 같은 학교(같은 이름의 항목)로 본다.
+    final sameSchool =
+        school == widget.current || school.split('|').first == widget.current;
+    _department = sameSchool && current.isNotEmpty ? current : null;
+  });
 
   void _setQuery(String value) {
     _search.text = value;
     setState(() {
       _query = value.trim().toLowerCase();
       _selected = null;
+      _department = null;
     });
   }
 
@@ -2237,10 +2155,10 @@ class _SchoolPickerState extends State<_SchoolPicker> {
     TextStyle style,
     VoidCallback onTap,
   ) => Material(
-    color: AppColors.surface,
+    color: AppColors.iosFill,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(5),
-      side: const BorderSide(color: AppColors.p1CardBorder),
+      side: BorderSide.none,
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -2335,6 +2253,7 @@ class _SchoolPickerState extends State<_SchoolPicker> {
         onChanged: (value) => setState(() {
           _query = value.trim().toLowerCase();
           _selected = null;
+          _department = null;
         }),
       ),
     ),
@@ -2348,7 +2267,7 @@ class _SchoolPickerState extends State<_SchoolPicker> {
       const SizedBox(height: 8),
       for (final school in filtered)
         InkWell(
-          onTap: () => setState(() => _selected = school),
+          onTap: () => _pickSchool(school),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(
@@ -2362,25 +2281,27 @@ class _SchoolPickerState extends State<_SchoolPicker> {
           ),
         ),
     ],
-    const SizedBox(height: 36),
-    const Text('학과 · 학부 · 전공', style: _label13),
-    const SizedBox(height: 8),
-    // Figma 167:653: department field disabled until a school is chosen.
-    Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      alignment: Alignment.centerLeft,
-      decoration: _fieldBox,
-      child: const Text(
-        '학교를 먼저 선택해 주세요',
-        style: TextStyle(fontSize: 14, height: 1.5, color: Color(0xFF8E92A0)),
+    if (widget.requireDepartment) ...[
+      const SizedBox(height: 36),
+      const Text('학과 · 학부 · 전공', style: _label13),
+      const SizedBox(height: 8),
+      // Figma 167:653: department field disabled until a school is chosen.
+      Container(
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.centerLeft,
+        decoration: _fieldBox,
+        child: const Text(
+          '학교를 먼저 선택해 주세요',
+          style: TextStyle(fontSize: 14, height: 1.5, color: Color(0xFF8E92A0)),
+        ),
       ),
-    ),
-    const SizedBox(height: 20),
-    const Text(
-      '선택한 학교에 등록된 학과만 검색할 수 있어요.\n학교를 바꾸면 학과를 다시 선택해 주세요.',
-      style: _note12,
-    ),
+      const SizedBox(height: 20),
+      const Text(
+        '선택한 학교에 등록된 학과만 검색할 수 있어요.\n학교를 바꾸면 학과를 다시 선택해 주세요.',
+        style: _note12,
+      ),
+    ],
     const SizedBox(height: 114),
     const Text(
       '제공된 대학·학과 목록 기준\n과거 명칭·신설·변경 항목이 포함될 수 있어요.',
@@ -2392,23 +2313,119 @@ class _SchoolPickerState extends State<_SchoolPicker> {
     ),
   ];
 
+  /// 선택한 학교의 학과·학부·전공 검색. 목록이 없는 학교는 직접 입력.
+  List<Widget> _departmentSearchBody(String school) {
+    final all = widget.departmentsBySchool[school] ?? const <String>[];
+    final query = _deptSearch.text.trim().toLowerCase();
+    final matches = all
+        .where((d) => query.isEmpty || d.toLowerCase().contains(query))
+        .toList();
+    return [
+      const Text('학과 · 학부 · 전공 검색', style: _label13),
+      const SizedBox(height: 8),
+      Container(
+        height: 52,
+        decoration: _fieldBox,
+        alignment: Alignment.centerLeft,
+        child: TextField(
+          controller: _deptSearch,
+          style: const TextStyle(
+            fontSize: 14,
+            height: 1.5,
+            color: AppColors.p1Text,
+          ),
+          decoration: InputDecoration(
+            hintText: all.isEmpty ? '학과 이름을 입력해 주세요' : '예: 컴퓨터',
+            hintStyle: const TextStyle(
+              fontSize: 14,
+              height: 1.5,
+              color: Color(0xFF8E92A0),
+            ),
+            prefixIcon: const Icon(
+              Icons.search_rounded,
+              size: 20,
+              color: Color(0xFF8E92A0),
+            ),
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 15,
+            ),
+          ),
+          onChanged: (value) => setState(() {
+            // 목록이 없는 학교는 입력한 이름을 그대로 학과로 쓴다.
+            if (all.isEmpty) {
+              _department = value.trim().isEmpty ? null : value.trim();
+            }
+          }),
+        ),
+      ),
+      if (all.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text(
+          query.isEmpty
+              ? '검색 결과 ${matches.length}개'
+              : '“${_deptSearch.text.trim()}” 검색 결과 ${matches.length}개',
+          style: _note12,
+        ),
+        const SizedBox(height: 4),
+        if (matches.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              '검색 결과가 없어요. 학과 이름의 일부로 다시 검색해 보세요.',
+              style: _note12,
+            ),
+          ),
+        for (final department in matches.take(60))
+          InkWell(
+            onTap: () => setState(() => _department = department),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  AppleCheck(checked: _department == department),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      department,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.5,
+                        fontWeight: _department == department
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                        color: AppColors.p1Text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ];
+  }
+
   List<Widget> _selectedBody(String selected) => [
     const Text('선택한 학교', style: _label13),
     const SizedBox(height: 10),
     _selectedBox(_schoolLabel(selected)),
-    const SizedBox(height: 32),
-    const Text('선택한 학과 · 학부 · 전공', style: _label13),
-    const SizedBox(height: 10),
-    _selectedBox(
-      selected == widget.current
-          ? (widget.currentDepartment ?? '').trim().isEmpty
-                ? '—'
-                : widget.currentDepartment!.trim()
-          : '—',
-    ),
+    if (widget.requireDepartment) ...[
+      const SizedBox(height: 32),
+      const Text('선택한 학과 · 학부 · 전공', style: _label13),
+      const SizedBox(height: 10),
+      _selectedBox(_department ?? '아래에서 학과를 검색해 선택해 주세요'),
+      const SizedBox(height: 20),
+      ..._departmentSearchBody(selected),
+    ],
     const SizedBox(height: 32),
     _linkBox(
-      '학교·학과 다시 선택',
+      widget.requireDepartment ? '학교·학과 다시 선택' : '학교 다시 선택',
       48,
       const TextStyle(
         fontSize: 14,
@@ -2416,21 +2433,34 @@ class _SchoolPickerState extends State<_SchoolPicker> {
         height: 1.5,
         color: AppColors.p1Text,
       ),
-      () => setState(() => _selected = null),
+      () => setState(() {
+        _selected = null;
+        _department = null;
+      }),
     ),
     const SizedBox(height: 48),
-    const Text(
-      '학교가 바뀌면 학과는 다시 선택해야 해요.\n소속 정보 선택은 학교 인증 승인을 의미하지 않아요.',
+    Text(
+      widget.requireDepartment
+          ? '학교가 바뀌면 학과는 다시 선택해야 해요.\n소속 정보 선택은 학교 인증 승인을 의미하지 않아요.'
+          : '소속 정보 선택은 학교 인증 승인을 의미하지 않아요.',
       style: _note12,
     ),
   ];
 
   @override
   Widget build(BuildContext context) {
+    // 프로필에 학교 이름만 저장된 경우(예: '한양대학교') 목록의 같은 학교
+    // 항목과 겹치지 않게 한 번만 보여 준다.
+    final current = widget.current;
+    final currentListed =
+        current != null &&
+        widget.catalogSchools.any(
+          (key) => key == current || key.split('|').first == current,
+        );
     final schools = {
       ...AppConfig.serverSchools,
       ...widget.catalogSchools,
-      ?widget.current,
+      if (current != null && !currentListed) current,
     };
     final filtered = schools
         .where((school) => _schoolLabel(school).toLowerCase().contains(_query))
@@ -2438,7 +2468,7 @@ class _SchoolPickerState extends State<_SchoolPicker> {
         .toList();
     final selected = _selected;
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.background,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2513,8 +2543,21 @@ class _SchoolPickerState extends State<_SchoolPicker> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(23, 0, 23, 0),
               child: selected == null
-                  ? _button('학교와 학과를 선택해 주세요', null)
-                  : _button('이 정보로 계속', () => Navigator.pop(context, selected)),
+                  ? _button(
+                      widget.requireDepartment
+                          ? '학교와 학과를 선택해 주세요'
+                          : '학교를 선택해 주세요',
+                      null,
+                    )
+                  : widget.requireDepartment && _department == null
+                  ? _button('학과를 선택해 주세요', null)
+                  : _button(
+                      '이 정보로 계속',
+                      () => Navigator.pop(context, (
+                        school: selected,
+                        department: _department ?? '',
+                      )),
+                    ),
             ),
           ),
         ],
@@ -2714,14 +2757,15 @@ class _PrimaryRoleEditorState extends State<_PrimaryRoleEditor> {
                     horizontal: 14,
                     vertical: 10,
                   ),
-                  child: Text(
+                  child: AppleRadioText(
                     '${role == _role ? '●' : '○'}   $role',
+                    markSize: 20,
                     style: TextStyle(
                       fontSize: 13,
                       height: 19.5 / 13,
                       fontWeight: role == _role
                           ? FontWeight.w700
-                          : FontWeight.w400,
+                          : FontWeight.w500,
                       color: AppColors.p1Ink,
                     ),
                   ),
@@ -2782,21 +2826,24 @@ class _SchoolVerificationScreenState extends State<SchoolVerificationScreen> {
   Future<void> _chooseSchool() async {
     await widget.demoState?.ensureAssetsLoaded();
     if (!mounted) return;
-    final next = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
-        fullscreenDialog: true,
-        builder: (_) => _SchoolPicker(
-          current: _school,
-          catalogSchools: [
-            for (final u
-                in widget.demoState?.universities ?? const <UniversityCampus>[])
-              u.key,
-          ],
-        ),
-      ),
-    );
+    final next = await Navigator.of(context)
+        .push<({String school, String department})>(
+          MaterialPageRoute<({String school, String department})>(
+            fullscreenDialog: true,
+            builder: (_) => _SchoolPicker(
+              current: _school,
+              requireDepartment: false,
+              catalogSchools: [
+                for (final u
+                    in widget.demoState?.universities ??
+                        const <UniversityCampus>[])
+                  u.key,
+              ],
+            ),
+          ),
+        );
     if (!mounted || next == null) return;
-    setState(() => _school = next);
+    setState(() => _school = next.school);
   }
 
   Future<void> _load() async {
@@ -2876,7 +2923,7 @@ class _SchoolVerificationScreenState extends State<SchoolVerificationScreen> {
       final titleText = widget.affiliationChange
           ? (file == null ? '변경한 학교·학과를\n인증해 주세요' : '인증 자료 첨부 완료')
           : (file == null ? '학교 인증을 진행해 주세요' : '인증 자료 첨부 완료');
-      // App-only (not in Figma 16-A2..A4): school dropdown, notices and the
+      // App-only (not in Figma 16-A2..A4): school picker, notices and the
       // request history of the standalone 학교 인증 관리 entry.
       final appOnly = <Widget>[
         InkWell(
@@ -2988,7 +3035,7 @@ class _SchoolVerificationScreenState extends State<SchoolVerificationScreen> {
         // Figma 16-A4 첨부 완료 (324:651): header gap14, body py12 gap14.
         return _MyPageSubPage(
           title: titleText,
-          backLabel: widget.affiliationChange ? '학교·학과 변경' : '마이페이지',
+          backLabel: widget.affiliationChange ? '학교·학과 변경' : null,
           backLabelColor: AppColors.p1Text,
           bottom: P1PrimaryButton(
             label: _busy
@@ -3036,16 +3083,19 @@ class _SchoolVerificationScreenState extends State<SchoolVerificationScreen> {
       // Figma 16-A2 (324:579): header gap10, title lh41, body pt24 gap16.
       return _MyPageSubPage(
         title: titleText,
-        backLabel: widget.affiliationChange ? '학교·학과 변경' : '마이페이지',
+        backLabel: widget.affiliationChange ? '학교·학과 변경' : null,
         headerGap: 10,
         bodyPadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
         bottom: const P1DisabledButton(label: '사진이나 파일을 첨부해 주세요'),
         children: _gapped([
           _FillCard(
+            tinted: true,
             padding: const EdgeInsets.all(22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const GlassIcon(icon: Icons.badge_rounded, size: 52),
+                const SizedBox(height: 14),
                 const Text(
                   '학생증 또는 합격증',
                   style: TextStyle(
@@ -3448,7 +3498,7 @@ Widget _kindTag(String label, {bool recent = false}) => DecoratedBox(
       style: TextStyle(
         fontSize: 11,
         height: 1.5,
-        fontWeight: recent ? FontWeight.w700 : FontWeight.w400,
+        fontWeight: recent ? FontWeight.w700 : FontWeight.w500,
         // Figma 279:646 `방금 추가` #D9542F.
         color: recent ? const Color(0xFFD9542F) : AppColors.p1TextBody,
       ),
@@ -3496,7 +3546,7 @@ Widget _activityCard(
               fontSize: 15,
               fontWeight: FontWeight.w700,
               height: 1.5,
-              color: recent ? const Color(0xFF5A3EAE) : AppColors.p1Text,
+              color: recent ? const Color(0xFF5B43A6) : AppColors.p1Text,
             ),
           ),
           if (detail.isNotEmpty) ...[
@@ -3844,8 +3894,8 @@ class _ActivityEditorState extends State<_ActivityEditor> {
             style: TextStyle(
               fontSize: 12,
               height: 1.5,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-              color: selected ? const Color(0xFF5A3EAE) : AppColors.p1TextSub,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? const Color(0xFF5B43A6) : AppColors.p1TextSub,
             ),
           ),
         ),
@@ -3912,8 +3962,7 @@ final _ratedTeams = Expando<Set<String>>();
 final _localRatings =
     Expando<Map<String, Map<String, (int, Set<String>, String)>>>();
 final _portfolioLinks = Expando<List<String>>();
-final _submittedDeliverables =
-    Expando<Map<String, (String, String, String)>> ();
+final _submittedDeliverables = Expando<Map<String, (String, String, String)>>();
 final _resolvedAdminReports = Expando<Map<String, String>>();
 
 class ProjectProgressScreen extends StatefulWidget {
@@ -4073,7 +4122,7 @@ Widget _progressCard(
         fontSize: 14,
         fontWeight: FontWeight.w700,
         height: 1.5,
-        color: rateable ? const Color(0xFF5A3EAE) : AppColors.p1Text,
+        color: rateable ? const Color(0xFF5B43A6) : AppColors.p1Text,
       ),
     ),
     SizedBox(height: running ? 6 : 8),
@@ -4104,15 +4153,24 @@ Widget _progressCard(
           onTap: openRating,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            child: Text(
-              rated ? '✓ 팀원 평가 완료' : '팀원 평가하기',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                height: 1.5,
-                color: rated ? AppColors.p1TextSub : Colors.white,
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (rated) ...[
+                  const AppleCheck(checked: true, size: 18),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  rated ? '팀원 평가 완료' : '팀원 평가하기',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    height: 1.5,
+                    color: rated ? AppColors.p1TextSub : Colors.white,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -4343,8 +4401,8 @@ class _TeamEvaluationScreenState extends State<TeamEvaluationScreen> {
             style: TextStyle(
               fontSize: 11,
               height: 1.5,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-              color: selected ? const Color(0xFF5A3EAE) : AppColors.p1TextSub,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? const Color(0xFF5B43A6) : AppColors.p1TextSub,
             ),
           ),
         ),
@@ -4372,7 +4430,7 @@ class _TeamEvaluationScreenState extends State<TeamEvaluationScreen> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE4E0F2), // Figma 280:604
+                    color: const Color(0xFFE0DCEF), // Figma 280:604
                     borderRadius: BorderRadius.circular(14),
                   ),
                   alignment: Alignment.center,
@@ -4654,7 +4712,6 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
       );
       return _MyPageSubPage(
         title: '검수자 학교 인증 심사',
-        backLabel: '마이페이지',
         children: [
           if (app.me?.isReviewer != true)
             const Text('검수자만 심사 화면을 열 수 있어요.')
@@ -4682,7 +4739,7 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
               ErrorBanner(message: error, onRetry: _load),
               const SizedBox(height: 12),
             ],
-            if (!_loading && _error == null && items.isEmpty)
+            if (!_loading && _error == null && items.isEmpty) ...[
               const FigmaCard(
                 radius: AppRadii.control,
                 elevated: false,
@@ -4697,6 +4754,8 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
+            ],
             for (final item in items)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -4797,7 +4856,6 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
   );
 }
 
-
 /// Figma 16-F3 지원한 프로젝트 카드 (650:6653): white, 1px #ECECF1, r20, p14,
 /// gap8; 14 bold title + P1Tag, 13 #191A23 detail.
 Widget _applicationStatusCard(CommunityApplication item) {
@@ -4875,8 +4933,9 @@ class _DeliverableSubmitScreenState extends State<_DeliverableSubmitScreen> {
   List<TeamDeliverable> _serverDeliverables = const [];
   bool _busy = false;
 
-  String get _displayTitle =>
-      widget.team != null ? teamDisplayTitle(widget.team!) : widget.project!.title;
+  String get _displayTitle => widget.team != null
+      ? teamDisplayTitle(widget.team!)
+      : widget.project!.title;
 
   int get _memberCount =>
       widget.team?.members.length ?? widget.project!.memberCount;
@@ -4887,7 +4946,8 @@ class _DeliverableSubmitScreenState extends State<_DeliverableSubmitScreen> {
     if (widget.team != null && widget.appState != null) {
       _loadServerDeliverables();
     } else if (widget.project != null) {
-      final saved = _submittedDeliverables[widget.demoState]?[widget.project!.id];
+      final saved =
+          _submittedDeliverables[widget.demoState]?[widget.project!.id];
       if (saved != null) {
         _title.text = saved.$1;
         _desc.text = saved.$3;
@@ -4977,10 +5037,7 @@ class _DeliverableSubmitScreenState extends State<_DeliverableSubmitScreen> {
           body: '팀원 $_memberCount명 · 결과물은 팀원 중 한 명이 제출하면 돼요.',
         ),
         const P1Label('결과물 제목', size: 13),
-        P1Field(
-          controller: _title,
-          hint: '예: 캠퍼스 생활 서비스 최종 발표 자료',
-        ),
+        P1Field(controller: _title, hint: '예: 캠퍼스 생활 서비스 최종 발표 자료'),
         const P1Label('파일 첨부'),
         P1ListCard(
           filled: true,
@@ -4992,11 +5049,7 @@ class _DeliverableSubmitScreenState extends State<_DeliverableSubmitScreen> {
           onTap: _pickFile,
         ),
         const P1Label('설명 · 선택', size: 13),
-        P1Field(
-          controller: _desc,
-          hint: '결과물에 대한 설명을 적어 주세요.',
-          maxLines: 3,
-        ),
+        P1Field(controller: _desc, hint: '결과물에 대한 설명을 적어 주세요.', maxLines: 3),
         if (_serverDeliverables.isNotEmpty) ...[
           const P1Label('제출된 결과물'),
           for (final item in _serverDeliverables)
@@ -5016,10 +5069,7 @@ class _DeliverableSubmitScreenState extends State<_DeliverableSubmitScreen> {
 
 /// Figma 16-F5 포트폴리오 링크 입력 (650:7066).
 class _PortfolioLinksScreen extends StatefulWidget {
-  const _PortfolioLinksScreen({
-    required this.demoState,
-    this.appState,
-  });
+  const _PortfolioLinksScreen({required this.demoState, this.appState});
 
   final DemoUiState demoState;
   final AppState? appState;
@@ -5082,7 +5132,11 @@ class _PortfolioLinksScreenState extends State<_PortfolioLinksScreen> {
     final text = _url.text.trim();
     if (text.isNotEmpty) {
       if (!text.startsWith('http://') && !text.startsWith('https://')) {
-        showAppSnackBar(context, 'http:// 또는 https://로 시작하는 링크를 입력해 주세요.', isError: true);
+        showAppSnackBar(
+          context,
+          'http:// 또는 https://로 시작하는 링크를 입력해 주세요.',
+          isError: true,
+        );
         return;
       }
       final next = [text, ..._links.where((e) => e != text)];
@@ -5258,9 +5312,7 @@ class _EvaluationDeadlineScreenState extends State<_EvaluationDeadlineScreen> {
       ),
       children: [
         P1InfoCard(
-          title: isClosed
-              ? '평가 기한이 마감됐어요'
-              : '평가 마감까지 $daysRemaining일 남았어요',
+          title: isClosed ? '평가 기한이 마감됐어요' : '평가 마감까지 $daysRemaining일 남았어요',
           body: '$title · $deadlineLabel 마감',
           child: P1Tag(
             label: isClosed ? '마감' : 'D-$daysRemaining',
@@ -5351,10 +5403,7 @@ class _AdminSchoolVerificationDetailScreenState
         ),
         if (pending) ...[
           const P1Label('반려 사유 · 반려 시 선택'),
-          P1Field(
-            controller: _reason,
-            hint: '예: 학교명이 보이지 않아요',
-          ),
+          P1Field(controller: _reason, hint: '예: 학교명이 보이지 않아요'),
           P1OutlineButton.danger(
             label: '반려',
             onTap: _busy ? null : () => _submit('REJECTED'),
@@ -5410,10 +5459,7 @@ class _AdminReportResolutionScreenState
             tone: resolved == null ? P1TagTone.amber : P1TagTone.green,
           ),
         ),
-        const P1InfoCard(
-          title: '상세 내용',
-          body: '팀 채팅에서 반복적으로 비방하는 표현을 사용했어요.',
-        ),
+        const P1InfoCard(title: '상세 내용', body: '팀 채팅에서 반복적으로 비방하는 표현을 사용했어요.'),
         const P1Label('처리 결과 선택'),
         P1ChoiceRow(
           options: _options,

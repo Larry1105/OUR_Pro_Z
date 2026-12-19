@@ -79,7 +79,7 @@ class _InvitesScreenState extends State<InvitesScreen> {
         final invites = widget.appState.incomingInvites;
 
         return Scaffold(
-          backgroundColor: AppColors.surface,
+          backgroundColor: AppColors.background,
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -119,7 +119,7 @@ class _InvitesScreenState extends State<InvitesScreen> {
                           ),
                           const SizedBox(height: 12),
                         ],
-                        if (invites.isEmpty)
+                        if (invites.isEmpty) ...[
                           const FigmaCard(
                             elevated: false,
                             radius: 20,
@@ -134,6 +134,8 @@ class _InvitesScreenState extends State<InvitesScreen> {
                               ),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                        ],
                         for (final inv in invites) ...[
                           FigmaCard(
                             elevated: false,
@@ -336,9 +338,7 @@ class _TeamInviteScreenState extends State<_TeamInviteScreen> {
         if (!mounted) return;
         showAppSnackBar(
           context,
-          answer == 'ACCEPTED'
-              ? '초대를 수락했어요. 결과는 알림으로 알려드려요.'
-              : '초대를 거절했어요.',
+          answer == 'ACCEPTED' ? '초대를 수락했어요. 결과는 알림으로 알려드려요.' : '초대를 거절했어요.',
         );
         Navigator.pop(context);
       } on ApiException catch (e) {
