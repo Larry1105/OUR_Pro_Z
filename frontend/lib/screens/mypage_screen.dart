@@ -5232,11 +5232,16 @@ class _EvaluationDeadlineScreenState extends State<_EvaluationDeadlineScreen> {
     final deadline =
         server?.deadline ??
         widget.team?.evaluationDeadline ??
-        DateTime.now().add(const Duration(days: 3));
+        DateTime.now().add(const Duration(hours: 48));
     final localDeadline = deadline.toLocal();
     final deadlineLabel =
-        '${localDeadline.month}.${localDeadline.day.toString().padLeft(2, '0')}';
-    final daysRemaining = server?.daysRemaining ?? 3;
+        '${localDeadline.month}.${localDeadline.day.toString().padLeft(2, '0')} '
+        '${localDeadline.hour.toString().padLeft(2, '0')}:${localDeadline.minute.toString().padLeft(2, '0')}';
+    final daysRemaining = server?.daysRemaining ?? 2;
+    final hoursRemaining = deadline.difference(DateTime.now()).inHours.clamp(
+      1,
+      48,
+    );
     final isClosed = server?.isClosed ?? false;
     final title = widget.team != null
         ? teamDisplayTitle(widget.team!)
@@ -5312,8 +5317,10 @@ class _EvaluationDeadlineScreenState extends State<_EvaluationDeadlineScreen> {
       ),
       children: [
         P1InfoCard(
-          title: isClosed ? '평가 기한이 마감됐어요' : '평가 마감까지 $daysRemaining일 남았어요',
-          body: '$title · $deadlineLabel 마감',
+          title: isClosed
+              ? '평가 기한이 마감됐어요'
+              : '평가 마감까지 약 $hoursRemaining시간 남았어요',
+          body: '$title · $deadlineLabel 마감 (48시간)',
           child: P1Tag(
             label: isClosed ? '마감' : 'D-$daysRemaining',
             tone: isClosed ? P1TagTone.grey : P1TagTone.orange,

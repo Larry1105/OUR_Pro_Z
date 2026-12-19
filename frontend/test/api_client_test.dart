@@ -489,7 +489,7 @@ void main() {
             'team_id': 'team-1',
             'status': 'COMPLETED',
             'deadline': _timestamp,
-            'days_remaining': 7,
+            'days_remaining': 2,
             'is_closed': false,
             'members': [
               {'user_id': 'me', 'name': '가람', 'submitted': false},
@@ -566,7 +566,7 @@ void main() {
       ['https://github.com/proz'],
     );
     final evalStatus = await client.getTeamEvaluationStatus('team-1');
-    expect(evalStatus.daysRemaining, 7);
+    expect(evalStatus.daysRemaining, 2);
     expect(evalStatus.members.single.submitted, isFalse);
     final reqs = await client.getTeamJoinRequests('team-1');
     expect(reqs.single.applicant.name, '지원유저');

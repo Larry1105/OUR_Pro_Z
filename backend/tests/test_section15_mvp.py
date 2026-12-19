@@ -299,7 +299,7 @@ def test_team_leave_complete_evaluations_and_disband(env):
 
     # Evaluation status before rating
     ev1 = client.get(f"/v1/teams/{team_id}/evaluations/status", headers=h1).json()
-    assert ev1["days_remaining"] == 7
+    assert ev1["days_remaining"] == 2
     assert ev1["is_closed"] is False
     assert all(not m["submitted"] for m in ev1["members"])
 
@@ -448,7 +448,7 @@ def test_blind_ratings_settle_immediately_when_all_members_finish(env):
         t3 = Team(
             team_id=uuid4(), proposal_id=p3.proposal_id, keywords=["ai"],
             confirmed_at=ts, status="COMPLETED", completed_at=ts,
-            evaluation_deadline=ts + timedelta(days=7), capacity=2,
+            evaluation_deadline=ts + timedelta(hours=48), capacity=2,
         )
         db.add(t3)
         db.flush()

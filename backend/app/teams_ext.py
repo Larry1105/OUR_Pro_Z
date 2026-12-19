@@ -42,7 +42,7 @@ from app.schemas import (
 
 router = APIRouter(prefix="/v1", tags=["Team lifecycle and deliverables"])
 MAX_DELIVERABLE_BYTES = 5 * 1024 * 1024
-EVALUATION_WINDOW_DAYS = 7
+EVALUATION_WINDOW_HOURS = 48
 
 
 def _lock_team_for_member(db, team_id: UUID, user_id: UUID) -> Team:
@@ -588,11 +588,11 @@ def _toggle_team_action_vote(
         if action == "COMPLETE":
             team.status = "COMPLETED"
             team.completed_at = ts
-            team.evaluation_deadline = ts + timedelta(days=EVALUATION_WINDOW_DAYS)
+            team.evaluation_deadline = ts + timedelta(hours=EVALUATION_WINDOW_HOURS)
             team.rematch_status = "NONE"
             content = (
                 f"[팀 종료 요청] 프로젝트 종료를 요청했어요. "
-                f"({votes}/{required}명 동의 · 팀이 종료되었습니다. 7일 안에 팀원 평가를 진행해 주세요.)"
+                f"({votes}/{required}명 동의 · 팀이 종료되었습니다. 48시간 안에 팀원 평가를 진행해 주세요.)"
             )
         else:
             team.status = "DISBANDED"

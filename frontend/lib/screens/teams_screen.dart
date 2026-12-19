@@ -3095,7 +3095,7 @@ class _TeamManageScreenState extends State<_TeamManageScreen> {
       final message = switch (action) {
         '방 나가기' => '팀에서 나갔어요.',
         '팀 종료하기' when updated?.status == 'COMPLETED' =>
-          '팀을 종료했어요. 7일 안에 팀원 평가를 진행해 주세요.',
+          '팀을 종료했어요. 48시간 안에 팀원 평가를 진행해 주세요.',
         '팀 종료하기' when updated?.myVotes.contains('COMPLETE') == true =>
           '팀 종료 요청을 보냈어요. (${updated!.completeVoteCount}/${updated.requiredVoteCount}명 동의)',
         '팀 종료하기' =>
