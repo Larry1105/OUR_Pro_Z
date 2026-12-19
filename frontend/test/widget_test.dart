@@ -1619,6 +1619,112 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'TeamChatMenuScreen reflects completion immediately and supports vote toggle',
+    (tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var status = 'ACTIVE';
+      var completeVotes = 0;
+      var myVotes = <String>[];
+      var callCount = 0;
+      Map<String, dynamic> teamJson() => {
+        'team_id': 't1',
+        'proposal_id': 'p1',
+        'keywords': ['기획', '개발'],
+        'confirmed_at': _timestamp,
+        'status': status,
+        'capacity': 2,
+        'complete_vote_count': completeVotes,
+        'disband_vote_count': 0,
+        'required_vote_count': 2,
+        'my_votes': myVotes,
+        'members': [
+          {'user_id': 'me', 'name': '가람', 'joined_at': _timestamp},
+          {'user_id': 'u2', 'name': '나래', 'joined_at': _timestamp},
+        ],
+      };
+
+      final app = await _signedIn((req) {
+        if (req.method == 'GET' && req.url.path == '/v1/teams') {
+          return _json([teamJson()]);
+        }
+        if (req.method == 'GET' && req.url.path == '/v1/teams/t1') {
+          return _json(teamJson());
+        }
+        if (req.method == 'POST' && req.url.path == '/v1/teams/t1/complete') {
+          callCount++;
+          if (callCount == 1) {
+            completeVotes = 1;
+            myVotes = ['COMPLETE'];
+          } else if (callCount == 2) {
+            completeVotes = 0;
+            myVotes = [];
+          } else {
+            completeVotes = 2;
+            myVotes = ['COMPLETE'];
+            status = 'COMPLETED';
+          }
+          return _json(teamJson());
+        }
+        return null;
+      });
+      addTearDown(app.dispose);
+      final demoState = DemoUiState()
+        ..loadFromParsed(
+          universities: const [],
+          contests: const [],
+          certifications: const [],
+        );
+      addTearDown(demoState.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TeamChatMenuScreen(
+            appState: app,
+            team: app.teams.first,
+            demoState: demoState,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('팀원 별점 평가'), findsNothing);
+
+      // 1st click: vote COMPLETE (1/2) -> still ACTIVE, rating button stays hidden
+      await tester.scrollUntilVisible(find.text('팀 관리'), 200);
+      await tester.tap(find.text('팀 관리'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('팀 종료하기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '팀 종료하기'));
+      await tester.pumpAndSettle();
+      expect(find.text('팀원 별점 평가'), findsNothing);
+
+      // Re-open 팀 관리 -> shows toggle cancel label ('팀 종료 요청 취소')
+      await tester.scrollUntilVisible(find.text('팀 관리'), 200);
+      await tester.tap(find.text('팀 관리'));
+      await tester.pumpAndSettle();
+      expect(find.text('팀 종료 요청 취소'), findsOneWidget);
+      await tester.tap(find.text('팀 종료 요청 취소'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '팀 종료 요청 취소'));
+      await tester.pumpAndSettle();
+
+      // 3rd click: reaches 2/2 -> COMPLETED -> rating button appears immediately on pop!
+      await tester.scrollUntilVisible(find.text('팀 관리'), 200);
+      await tester.tap(find.text('팀 관리'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('팀 종료하기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '팀 종료하기'));
+      await tester.pumpAndSettle();
+      expect(find.text('팀원 별점 평가'), findsOneWidget);
+    },
+  );
 }
 
 const _timestamp = '2026-11-30T07:05:00.123456Z';

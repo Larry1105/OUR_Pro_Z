@@ -364,73 +364,91 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final team = _team;
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Column(
-        children: [
-          P1InlineHeader(
-            title: team == null ? '팀 채팅' : teamDisplayTitle(team),
-            subtitle: team == null
-                ? null
-                : '매칭 확정 · 팀원 ${team.members.length}명',
-            teamStyle: true,
-            showMenu: team != null,
-            onMenu: team == null
-                ? null
-                : () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => TeamChatMenuScreen(
-                        appState: _app,
-                        team: team,
-                        demoState: _demo,
+    return ListenableBuilder(
+      listenable: _app,
+      builder: (context, _) {
+        final team =
+            _app.teams.where((t) => t.teamId == widget.teamId).firstOrNull ??
+            _team;
+        final subtitle = team == null
+            ? null
+            : switch (team.status) {
+                'COMPLETED' => '프로젝트 종료 · 팀원 ${team.members.length}명',
+                'DISBANDED' => '팀 해산 · 팀원 ${team.members.length}명',
+                _ => '매칭 확정 · 팀원 ${team.members.length}명',
+              };
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: Column(
+            children: [
+              P1InlineHeader(
+                title: team == null ? '팀 채팅' : teamDisplayTitle(team),
+                subtitle: subtitle,
+                teamStyle: true,
+                showMenu: team != null,
+                onMenu: team == null
+                    ? null
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => TeamChatMenuScreen(
+                            appState: _app,
+                            team: team,
+                            demoState: _demo,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-              child: ErrorBanner(message: _error!, onRetry: _load),
-            ),
-          if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
-          else if (team != null)
-            Expanded(
-              child: SafeArea(
-                top: false,
-                child: Conversation(
-                  key: ValueKey('team-${team.teamId}'),
-                  myUserId: _app.me?.userId,
-                  embeddedMode: true,
-                  showAttachmentButton: true,
-                  demoState: _demo,
-                  roomId: team.teamId,
-                  initialDate: team.confirmedAt,
-                  loadMessages: ({after, limit}) => _app.api.getTeamMessages(
-                    team.teamId,
-                    after: after,
-                    limit: limit,
-                  ),
-                  sendMessage: (content) =>
-                      _app.api.sendTeamMessage(team.teamId, content),
-                  afterMessages: [
-                    const TeamConfirmedNotice(),
-                    CollapsibleDemoInfo(
-                      title: '개발용',
-                      children: [
-                        SelectableText('team_id: ${team.teamId}'),
-                        SelectableText('proposal_id: ${team.proposalId}'),
-                        TextButton(onPressed: _load, child: const Text('새로고침')),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                  child: ErrorBanner(message: _error!, onRetry: _load),
+                ),
+              if (_loading)
+                const Expanded(
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (team != null)
+                Expanded(
+                  child: SafeArea(
+                    top: false,
+                    child: Conversation(
+                      key: ValueKey('team-${team.teamId}'),
+                      myUserId: _app.me?.userId,
+                      embeddedMode: true,
+                      showAttachmentButton: true,
+                      demoState: _demo,
+                      roomId: team.teamId,
+                      initialDate: team.confirmedAt,
+                      loadMessages: ({after, limit}) => _app.api
+                          .getTeamMessages(
+                            team.teamId,
+                            after: after,
+                            limit: limit,
+                          ),
+                      sendMessage: (content) =>
+                          _app.api.sendTeamMessage(team.teamId, content),
+                      afterMessages: [
+                        const TeamConfirmedNotice(),
+                        CollapsibleDemoInfo(
+                          title: '개발용',
+                          children: [
+                            SelectableText('team_id: ${team.teamId}'),
+                            SelectableText('proposal_id: ${team.proposalId}'),
+                            TextButton(
+                              onPressed: _load,
+                              child: const Text('새로고침'),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-        ],
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -537,40 +555,43 @@ class _TeamChatMenuScreenState extends State<TeamChatMenuScreen> {
     );
   }
 
-  void _openMembers() => Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (context) => Scaffold(
-        backgroundColor: AppColors.background,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _LargeWhiteHeader(title: '팀원 목록'),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                children: _gap14([
-                  Text(
-                    '${teamDisplayTitle(widget.team)} · 참여 ${widget.team.members.length}명',
-                    style: _sectionTitle,
+  void _openMembers() {
+    final team = _team;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          backgroundColor: AppColors.background,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _LargeWhiteHeader(title: '팀원 목록'),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
                   ),
-                  for (final member in widget.team.members)
-                    _memberListCard(context, member),
-                ]),
+                  children: _gap14([
+                    Text(
+                      '${teamDisplayTitle(team)} · 참여 ${team.members.length}명',
+                      style: _sectionTitle,
+                    ),
+                    for (final member in team.members)
+                      _memberListCard(context, member),
+                  ]),
+                ),
               ),
-            ),
-            _BottomAction(
-              label: '팀 채팅으로',
-              onPressed: () => Navigator.pop(context),
-            ),
-          ],
+              _BottomAction(
+                label: '팀 채팅으로',
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   void _openInvite() => Navigator.push(
     context,
@@ -643,50 +664,59 @@ class _TeamChatMenuScreenState extends State<TeamChatMenuScreen> {
     ),
   );
 
-  void _openRatings(String userId) => Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => Scaffold(
-        backgroundColor: AppColors.background,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _LargeWhiteHeader(title: '팀원 별점 평가'),
-            Expanded(
-              child: SafeArea(
-                top: false,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-                  children: [
-                    Text(
-                      teamDisplayTitle(widget.team),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        height: 1.5,
-                        color: AppColors.textPrimary,
+  TeamView get _team =>
+      widget.appState.teams
+          .where((t) => t.teamId == widget.team.teamId)
+          .firstOrNull ??
+      widget.team;
+
+  void _openRatings(String userId) {
+    final team = _team;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: AppColors.background,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _LargeWhiteHeader(title: '팀원 별점 평가'),
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                    children: [
+                      Text(
+                        teamDisplayTitle(team),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.5,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      '평가는 익명으로 반영되고, 팀원 모두 제출한 뒤 한꺼번에 공개돼요.',
-                      style: _muted,
-                    ),
-                    const SizedBox(height: 14),
-                    _TeamRatings(
-                      appState: widget.appState,
-                      team: widget.team,
-                      myUserId: userId,
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+                      const Text(
+                        '평가는 익명으로 반영되고, 팀원 모두 제출한 뒤 한꺼번에 공개돼요.',
+                        style: _muted,
+                      ),
+                      const SizedBox(height: 14),
+                      _TeamRatings(
+                        appState: widget.appState,
+                        team: team,
+                        myUserId: userId,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   /// `초대 코드` 272:891: #f7f7fa r20, `px-[14px] py-[12px]`, gap 10.
   Widget _inviteCode({bool showDetails = true}) => Material(
@@ -833,171 +863,179 @@ class _TeamChatMenuScreenState extends State<TeamChatMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final team = widget.team;
-    final me = widget.appState.me?.userId;
-    final qr = _expires?.isAfter(DateTime.now()) == true ? _qr : null;
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _LargeWhiteHeader(title: '팀 채팅 메뉴'),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              children: _gap14(gap: 12, [
-                const Text('초대하기', style: _menuLabel),
-                _inviteCode(),
-                // `QR 코드` 272:897 / 272:930: #f7f7fa r20 p16 gap 10.
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.p1Fill,
-                    borderRadius: BorderRadius.circular(20),
+    return ListenableBuilder(
+      listenable: widget.appState,
+      builder: (context, _) {
+        final team = _team;
+        final me = widget.appState.me?.userId;
+        final qr = _expires?.isAfter(DateTime.now()) == true ? _qr : null;
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _LargeWhiteHeader(title: '팀 채팅 메뉴'),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      spacing: 10,
-                      children: [
-                        if (qr == null)
-                          // `QR 자리` 272:898: white, dashed #ececf1, r20.
-                          CustomPaint(
-                            foregroundPainter: const P1DashedRRectPainter(
-                              color: AppColors.p1CardBorder,
-                              radius: 20,
-                            ),
-                            child: Container(
-                              width: 120,
-                              height: 120,
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(20),
+                  children: _gap14(gap: 12, [
+                    const Text('초대하기', style: _menuLabel),
+                    _inviteCode(),
+                    // `QR 코드` 272:897 / 272:930: #f7f7fa r20 p16 gap 10.
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.p1Fill,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          spacing: 10,
+                          children: [
+                            if (qr == null)
+                              // `QR 자리` 272:898: white, dashed #ececf1, r20.
+                              CustomPaint(
+                                foregroundPainter: const P1DashedRRectPainter(
+                                  color: AppColors.p1CardBorder,
+                                  radius: 20,
+                                ),
+                                child: Container(
+                                  width: 120,
+                                  height: 120,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surface,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Text(
+                                    'QR 코드',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      height: 1.45,
+                                      color: _hint,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else ...[
+                              SizedBox.square(
+                                dimension: 120,
+                                child: CustomPaint(painter: _QrPainter(qr)),
                               ),
-                              alignment: Alignment.center,
-                              child: const Text(
-                                'QR 코드',
+                              const Text(
+                                '24시간 동안 사용할 수 있어요.',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 11,
                                   height: 1.45,
-                                  color: _hint,
+                                  color: AppColors.p1TextSub,
+                                ),
+                              ),
+                            ],
+                            Material(
+                              color: AppColors.p1Purple,
+                              borderRadius: BorderRadius.circular(12),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: _generateQr,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 10,
+                                  ),
+                                  child: Text(
+                                    qr == null ? 'QR 생성하기' : 'QR 다시 생성하기',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.45,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          )
-                        else ...[
-                          SizedBox.square(
-                            dimension: 120,
-                            child: CustomPaint(painter: _QrPainter(qr)),
-                          ),
-                          const Text(
-                            '24시간 동안 사용할 수 있어요.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11,
-                              height: 1.45,
-                              color: AppColors.p1TextSub,
-                            ),
-                          ),
-                        ],
-                        Material(
-                          color: AppColors.p1Purple,
-                          borderRadius: BorderRadius.circular(12),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: _generateQr,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                              child: Text(
-                                qr == null ? 'QR 생성하기' : 'QR 다시 생성하기',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.45,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // `팀원 3명` 272:902; `전체 보기` link is app-only.
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '팀원 ${team.members.length}명',
+                            style: _menuLabel,
                           ),
                         ),
+                        P1ChevronLink(label: '전체 보기', onTap: _openMembers),
                       ],
                     ),
-                  ),
-                ),
-                // `팀원 3명` 272:902; `전체 보기` link is app-only.
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '팀원 ${team.members.length}명',
-                        style: _menuLabel,
+                    ...team.members.map(_memberRow),
+                    // Ratings are only available after the team is completed.
+                    if (me != null &&
+                        team.status == 'COMPLETED' &&
+                        team.members.any((member) => member.userId != me))
+                      _SecondaryCardButton(
+                        label: '팀원 별점 평가',
+                        onTap: () => _openRatings(me),
+                      ),
+                    _SecondaryCardButton(
+                      label: '친구 관리 · 파티 초대',
+                      onTap: _openFriends,
+                    ),
+                    // Section 15 entries wired to backend MVP APIs.
+                    _SecondaryCardButton(
+                      label: '팀 관리',
+                      onTap: () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => _TeamManageScreen(
+                            appState: widget.appState,
+                            team: team,
+                          ),
+                        ),
                       ),
                     ),
-                    P1ChevronLink(label: '전체 보기', onTap: _openMembers),
-                  ],
-                ),
-                ...team.members.map(_memberRow),
-                // Ratings are only available after the team is completed.
-                if (me != null &&
-                    team.status == 'COMPLETED' &&
-                    team.members.any((member) => member.userId != me))
-                  _SecondaryCardButton(
-                    label: '팀원 별점 평가',
-                    onTap: () => _openRatings(me),
-                  ),
-                _SecondaryCardButton(
-                  label: '친구 관리 · 파티 초대',
-                  onTap: _openFriends,
-                ),
-                // Section 15 entries wired to backend MVP APIs.
-                _SecondaryCardButton(
-                  label: '팀 관리',
-                  onTap: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => _TeamManageScreen(
-                        appState: widget.appState,
-                        team: team,
+                    _SecondaryCardButton(
+                      label: '빈자리 다시 모집',
+                      onTap: () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => _TeamRecruitScreen(
+                            appState: widget.appState,
+                            team: team,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                _SecondaryCardButton(
-                  label: '빈자리 다시 모집',
-                  onTap: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => _TeamRecruitScreen(
-                        appState: widget.appState,
-                        team: team,
+                    _SecondaryCardButton(
+                      label: '합류 요청',
+                      onTap: () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => _TeamJoinRequestScreen(
+                            appState: widget.appState,
+                            team: team,
+                            myUserId: me,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ]),
                 ),
-                _SecondaryCardButton(
-                  label: '합류 요청',
-                  onTap: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => _TeamJoinRequestScreen(
-                        appState: widget.appState,
-                        team: team,
-                        myUserId: me,
-                      ),
-                    ),
-                  ),
-                ),
-              ]),
-            ),
+              ),
+              _BottomAction(
+                label: '채팅으로 돌아가기',
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
           ),
-          _BottomAction(
-            label: '채팅으로 돌아가기',
-            onPressed: () => Navigator.pop(context),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -3011,12 +3049,18 @@ class _TeamManageScreen extends StatefulWidget {
 class _TeamManageScreenState extends State<_TeamManageScreen> {
   bool _busy = false;
 
-  Future<void> _request(String action) async {
+  TeamView get _team =>
+      widget.appState.teams
+          .where((t) => t.teamId == widget.team.teamId)
+          .firstOrNull ??
+      widget.team;
+
+  Future<void> _request(String action, {required String confirmLabel}) async {
     if (_busy) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('$action할까요?'),
+        title: Text('$confirmLabel할까요?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -3024,7 +3068,7 @@ class _TeamManageScreenState extends State<_TeamManageScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(action),
+            child: Text(confirmLabel),
           ),
         ],
       ),
@@ -3033,13 +3077,14 @@ class _TeamManageScreenState extends State<_TeamManageScreen> {
     setState(() => _busy = true);
     try {
       final api = widget.appState.api;
+      TeamView? updated;
       switch (action) {
         case '방 나가기':
           await api.leaveTeam(widget.team.teamId);
         case '팀 종료하기':
-          await api.completeTeam(widget.team.teamId);
+          updated = await api.completeTeam(widget.team.teamId);
         case '팀 해산하기':
-          await api.disbandTeam(widget.team.teamId);
+          updated = await api.disbandTeam(widget.team.teamId);
       }
       await Future.wait([
         widget.appState.refreshTeams(),
@@ -3047,11 +3092,21 @@ class _TeamManageScreenState extends State<_TeamManageScreen> {
       ]);
       if (!mounted) return;
       _teamDemoRequests[widget.team.teamId] = action;
-      showAppSnackBar(context, switch (action) {
+      final message = switch (action) {
         '방 나가기' => '팀에서 나갔어요.',
-        '팀 종료하기' => '팀을 종료했어요. 7일 안에 팀원 평가를 진행해 주세요.',
-        _ => '팀을 해산했어요.',
-      });
+        '팀 종료하기' when updated?.status == 'COMPLETED' =>
+          '팀을 종료했어요. 7일 안에 팀원 평가를 진행해 주세요.',
+        '팀 종료하기' when updated?.myVotes.contains('COMPLETE') == true =>
+          '팀 종료 요청을 보냈어요. (${updated!.completeVoteCount}/${updated.requiredVoteCount}명 동의)',
+        '팀 종료하기' =>
+          '팀 종료 요청을 취소했어요. (${updated?.completeVoteCount ?? 0}/${updated?.requiredVoteCount ?? 2}명 동의)',
+        '팀 해산하기' when updated?.status == 'DISBANDED' => '팀을 해산했어요.',
+        '팀 해산하기' when updated?.myVotes.contains('DISBAND') == true =>
+          '팀 해산 요청을 보냈어요. (${updated!.disbandVoteCount}/${updated.requiredVoteCount}명 동의)',
+        _ =>
+          '팀 해산 요청을 취소했어요. (${updated?.disbandVoteCount ?? 0}/${updated?.requiredVoteCount ?? 2}명 동의)',
+      };
+      showAppSnackBar(context, message);
       Navigator.pop(context);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -3065,29 +3120,67 @@ class _TeamManageScreenState extends State<_TeamManageScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => P1FlowPage(
-    title: '팀 관리',
-    bottom: P1OutlineButton.danger(
-      label: '방 나가기',
-      onTap: _busy ? null : () => _request('방 나가기'),
-    ),
-    children: [
-      P1ListCard(
-        title: '방 나가기',
-        detail: '팀원이 모두 모이기 전까지 나갈 수 있어요.',
-        onTap: _busy ? null : () => _request('방 나가기'),
-      ),
-      P1ListCard(
-        title: '팀 종료하기',
-        detail: '프로젝트를 마치고 결과물 제출과 팀원 평가로 넘어가요.',
-        onTap: _busy ? null : () => _request('팀 종료하기'),
-      ),
-      P1ListCard(
-        title: '팀 해산하기',
-        detail: '팀 채팅과 일정이 닫히고 팀원 모두에게 알림이 가요.',
-        onTap: _busy ? null : () => _request('팀 해산하기'),
-      ),
-      const P1Note('팀원이 모두 모인 뒤에는 방 나가기 대신 팀 종료·해산을 이용해 주세요.'),
-    ],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.appState,
+    builder: (context, _) {
+      final team = _team;
+      final isActive = team.status == 'ACTIVE';
+      final votedComplete = team.myVotes.contains('COMPLETE');
+      final votedDisband = team.myVotes.contains('DISBAND');
+      final completeTitle = votedComplete ? '팀 종료 요청 취소' : '팀 종료하기';
+      final disbandTitle = votedDisband ? '팀 해산 요청 취소' : '팀 해산하기';
+      final completeDetail = !isActive
+          ? (team.status == 'COMPLETED' ? '이미 종료된 팀이에요.' : '이미 해산된 팀이에요.')
+          : votedComplete
+          ? '현재 ${team.completeVoteCount}/${team.requiredVoteCount}명 동의 · 다시 누르면 종료 요청을 취소해요.'
+          : team.completeVoteCount > 0
+          ? '현재 ${team.completeVoteCount}/${team.requiredVoteCount}명 동의 · ${team.requiredVoteCount}명 이상 동의 시 종료돼요.'
+          : '팀원 ${team.requiredVoteCount}명 이상 동의 시 종료되고 팀원 평가로 넘어가요.';
+      final disbandDetail = !isActive
+          ? (team.status == 'DISBANDED' ? '이미 해산된 팀이에요.' : '이미 종료된 팀이에요.')
+          : votedDisband
+          ? '현재 ${team.disbandVoteCount}/${team.requiredVoteCount}명 동의 · 다시 누르면 해산 요청을 취소해요.'
+          : team.disbandVoteCount > 0
+          ? '현재 ${team.disbandVoteCount}/${team.requiredVoteCount}명 동의 · ${team.requiredVoteCount}명 이상 동의 시 해산돼요.'
+          : '팀원 ${team.requiredVoteCount}명 이상 동의 시 팀이 해산되고 모두에게 알림이 가요.';
+
+      return P1FlowPage(
+        title: '팀 관리',
+        bottom: P1OutlineButton.danger(
+          label: '방 나가기',
+          onTap: (_busy || !isActive)
+              ? null
+              : () => _request('방 나가기', confirmLabel: '방 나가기'),
+        ),
+        children: [
+          P1ListCard(
+            title: '방 나가기',
+            detail: isActive
+                ? '팀원이 모두 모이기 전까지 나갈 수 있어요.'
+                : '진행 중인 팀에서만 나갈 수 있어요.',
+            onTap: (_busy || !isActive)
+                ? null
+                : () => _request('방 나가기', confirmLabel: '방 나가기'),
+          ),
+          P1ListCard(
+            title: completeTitle,
+            detail: completeDetail,
+            onTap: (_busy || !isActive)
+                ? null
+                : () => _request('팀 종료하기', confirmLabel: completeTitle),
+          ),
+          P1ListCard(
+            title: disbandTitle,
+            detail: disbandDetail,
+            onTap: (_busy || !isActive)
+                ? null
+                : () => _request('팀 해산하기', confirmLabel: disbandTitle),
+          ),
+          const P1Note(
+            '종료·해산 요청과 취소 내용은 팀 채팅에 자동으로 안내되며, 기준 인원 이상 동의하면 즉시 반영돼요.',
+          ),
+        ],
+      );
+    },
   );
 }

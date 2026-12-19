@@ -265,11 +265,37 @@ def test_team_leave_complete_evaluations_and_disband(env):
     assert active_rating.status_code == 409
     assert active_rating.json()["detail"] == "team_not_completed"
 
-    # Team has 2/3 members -> leave is allowed (let's test complete + evaluation status first, then disband on a 2nd team)
-    completed = client.post(f"/v1/teams/{team_id}/complete", headers=h1)
+    # Team has 2/3 members -> 2-member team requires all 2 members to vote COMPLETE.
+    first_vote = client.post(f"/v1/teams/{team_id}/complete", headers=h1)
+    assert first_vote.status_code == 200
+    assert first_vote.json()["status"] == "ACTIVE"
+    assert first_vote.json()["complete_vote_count"] == 1
+    assert first_vote.json()["required_vote_count"] == 2
+    assert first_vote.json()["my_votes"] == ["COMPLETE"]
+
+    # Toggling the same button withdraws the vote and posts a cancel chat message.
+    cancelled_vote = client.post(f"/v1/teams/{team_id}/complete", headers=h1)
+    assert cancelled_vote.status_code == 200
+    assert cancelled_vote.json()["status"] == "ACTIVE"
+    assert cancelled_vote.json()["complete_vote_count"] == 0
+    assert cancelled_vote.json()["my_votes"] == []
+
+    # Re-vote by u1, then u2 completes the 2-member team.
+    assert client.post(f"/v1/teams/{team_id}/complete", headers=h1).json()["status"] == "ACTIVE"
+    completed = client.post(f"/v1/teams/{team_id}/complete", headers=h2)
     assert completed.status_code == 200
     assert completed.json()["status"] == "COMPLETED"
     assert completed.json()["evaluation_deadline"] is not None
+
+    # Verify automatic chat logs were posted by the voting users.
+    msgs = client.get(f"/v1/teams/{team_id}/messages", headers=h1).json()
+    assert len(msgs) == 4
+    assert msgs[0]["sender_user_id"] == str(u1)
+    assert "[팀 종료 요청]" in msgs[0]["content"] and "(1/2명 동의)" in msgs[0]["content"]
+    assert msgs[1]["sender_user_id"] == str(u1)
+    assert "[팀 종료 요청 취소]" in msgs[1]["content"] and "(0/2명 동의)" in msgs[1]["content"]
+    assert msgs[3]["sender_user_id"] == str(u2)
+    assert "팀이 종료되었습니다" in msgs[3]["content"]
 
     # Evaluation status before rating
     ev1 = client.get(f"/v1/teams/{team_id}/evaluations/status", headers=h1).json()
@@ -359,7 +385,8 @@ def test_blind_ratings_settle_immediately_when_all_members_finish(env):
             summary.peer_rating = None
             summary.personal_score = 50.0
 
-    assert client.post(f"/v1/teams/{team_id}/complete", headers=h1).status_code == 200
+    assert client.post(f"/v1/teams/{team_id}/complete", headers=h1).json()["status"] == "ACTIVE"
+    assert client.post(f"/v1/teams/{team_id}/complete", headers=h2).json()["status"] == "COMPLETED"
 
     # u1 rates only u2 -> u1 is not finished yet (submitted=False) and scores stay blind
     assert client.post(
@@ -445,3 +472,52 @@ def test_blind_ratings_settle_immediately_when_all_members_finish(env):
         # Previous team: [1, 1] (-2.0), this team: [2] (n=1 -> -0.5) => total peer_delta -2.5 => 47.5
         assert summary_u2.personal_score == 47.5
         assert summary_u2.peer_rating == 1.33
+
+
+def test_team_action_vote_thresholds_disband_toggle_and_leave_cleanup(env):
+    from app.proposals import required_team_action_votes
+
+    assert [required_team_action_votes(n) for n in (1, 2, 3, 4, 5, 6)] == [1, 2, 2, 2, 3, 3]
+
+    client, factory, (u1, u2, u3), team_id = env
+    h1, h2, h3 = _token(u1), _token(u2), _token(u3)
+
+    # 3-member team (capacity=4 so leave is allowed): requires 2 votes for COMPLETE or DISBAND independently
+    with factory.begin() as db:
+        team = db.get(Team, team_id)
+        team.capacity = 4
+        db.add(TeamMember(team_id=team_id, user_id=u3, joined_at=now()))
+
+    r1 = client.post(f"/v1/teams/{team_id}/complete", headers=h1).json()
+    assert r1["status"] == "ACTIVE"
+    assert r1["complete_vote_count"] == 1
+    assert r1["disband_vote_count"] == 0
+    assert r1["required_vote_count"] == 2
+
+    # Separate DISBAND vote does not combine with COMPLETE vote
+    r2 = client.post(f"/v1/teams/{team_id}/disband", headers=h2).json()
+    assert r2["status"] == "ACTIVE"
+    assert r2["complete_vote_count"] == 1
+    assert r2["disband_vote_count"] == 1
+    assert r2["my_votes"] == ["DISBAND"]
+
+    # Toggling DISBAND off cancels the vote and posts a cancel message
+    r3 = client.post(f"/v1/teams/{team_id}/disband", headers=h2).json()
+    assert r3["status"] == "ACTIVE"
+    assert r3["disband_vote_count"] == 0
+    assert r3["my_votes"] == []
+
+    # u1 leaves -> u1's COMPLETE vote is cleaned up
+    assert client.post(f"/v1/teams/{team_id}/leave", headers=h1).status_code == 200
+    after_leave = client.get(f"/v1/teams/{team_id}", headers=h2).json()
+    assert after_leave["complete_vote_count"] == 0
+    assert after_leave["required_vote_count"] == 2  # 2 remaining members -> requires 2
+
+    # Both remaining members (u2, u3) vote DISBAND -> DISBANDED
+    assert client.post(f"/v1/teams/{team_id}/disband", headers=h2).json()["status"] == "ACTIVE"
+    disbanded = client.post(f"/v1/teams/{team_id}/disband", headers=h3).json()
+    assert disbanded["status"] == "DISBANDED"
+    msgs = client.get(f"/v1/teams/{team_id}/messages", headers=h2).json()
+    assert any("[팀 해산 요청 취소]" in m["content"] and m["sender_user_id"] == str(u2) for m in msgs)
+    assert "팀이 해산되었습니다" in msgs[-1]["content"]
+    assert msgs[-1]["sender_user_id"] == str(u3)

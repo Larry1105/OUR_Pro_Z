@@ -10,16 +10,18 @@ from app.db import DB, now
 from app.models import (
     PortfolioSummary,
     Team,
+    TeamActionVote,
     TeamDeliverable,
     TeamInvite,
     TeamJoinApproval,
     TeamJoinRequest,
     TeamMember,
+    TeamMessage,
     TeamRating,
     TeamRecruitment,
     User,
 )
-from app.proposals import notify, team_view
+from app.proposals import notify, required_team_action_votes, team_view
 from app.schemas import (
     DeliverableView,
     EvaluationMemberStatus,
@@ -527,6 +529,12 @@ def leave_team(team_id: UUID, db: DB, user: CurrentUser):
         raise HTTPException(409, "TEAM_FULL")
 
     db.execute(
+        delete(TeamActionVote).where(
+            TeamActionVote.team_id == team_id,
+            TeamActionVote.user_id == user.user_id,
+        )
+    )
+    db.execute(
         delete(TeamMember).where(
             TeamMember.team_id == team_id,
             TeamMember.user_id == user.user_id,
@@ -537,18 +545,82 @@ def leave_team(team_id: UUID, db: DB, user: CurrentUser):
     return TeamLeaveView(team_id=team_id, left_at=ts)
 
 
+def _toggle_team_action_vote(
+    db: DB,
+    team: Team,
+    user: User,
+    action: str,
+    disband_reason: str | None = None,
+) -> TeamView:
+    member_ids = list(
+        db.scalars(select(TeamMember.user_id).where(TeamMember.team_id == team.team_id)).all()
+    )
+    required = required_team_action_votes(len(member_ids))
+    existing = db.get(TeamActionVote, (team.team_id, user.user_id, action))
+
+    if existing is not None:
+        db.delete(existing)
+        db.flush()
+        votes = db.scalar(
+            select(func.count())
+            .select_from(TeamActionVote)
+            .where(TeamActionVote.team_id == team.team_id, TeamActionVote.action == action)
+        ) or 0
+        content = (
+            f"[팀 종료 요청 취소] 프로젝트 종료 요청을 취소했어요. ({votes}/{required}명 동의)"
+            if action == "COMPLETE"
+            else f"[팀 해산 요청 취소] 팀 해산 요청을 취소했어요. ({votes}/{required}명 동의)"
+        )
+        db.add(TeamMessage(team_id=team.team_id, sender_user_id=user.user_id, content=content))
+        db.commit()
+        return team_view(db, team, viewer_user_id=user.user_id)
+
+    db.add(TeamActionVote(team_id=team.team_id, user_id=user.user_id, action=action))
+    db.flush()
+    votes = db.scalar(
+        select(func.count())
+        .select_from(TeamActionVote)
+        .where(TeamActionVote.team_id == team.team_id, TeamActionVote.action == action)
+    ) or 0
+
+    if votes >= required:
+        ts = now()
+        if action == "COMPLETE":
+            team.status = "COMPLETED"
+            team.completed_at = ts
+            team.evaluation_deadline = ts + timedelta(days=EVALUATION_WINDOW_DAYS)
+            team.rematch_status = "NONE"
+            content = (
+                f"[팀 종료 요청] 프로젝트 종료를 요청했어요. "
+                f"({votes}/{required}명 동의 · 팀이 종료되었습니다. 7일 안에 팀원 평가를 진행해 주세요.)"
+            )
+        else:
+            team.status = "DISBANDED"
+            team.disbanded_at = ts
+            team.disband_reason = disband_reason
+            team.rematch_status = "NONE"
+            notify(db, team.proposal_id, member_ids, "TEAM_DISBANDED", team.team_id)
+            content = (
+                f"[팀 해산 요청] 팀 해산을 요청했어요. "
+                f"({votes}/{required}명 동의 · 팀이 해산되었습니다.)"
+            )
+    else:
+        content = (
+            f"[팀 종료 요청] 프로젝트 종료를 요청했어요. ({votes}/{required}명 동의)"
+            if action == "COMPLETE"
+            else f"[팀 해산 요청] 팀 해산을 요청했어요. ({votes}/{required}명 동의)"
+        )
+    db.add(TeamMessage(team_id=team.team_id, sender_user_id=user.user_id, content=content))
+    db.commit()
+    return team_view(db, team, viewer_user_id=user.user_id)
+
+
 @router.post("/teams/{team_id}/complete", response_model=TeamView)
 def complete_team(team_id: UUID, db: DB, user: CurrentUser):
     team = _lock_team_for_member(db, team_id, user.user_id)
     if team.status != "ACTIVE":
         raise HTTPException(409, "team_not_active")
-    ts = now()
-    team.status = "COMPLETED"
-    team.completed_at = ts
-    team.evaluation_deadline = ts + timedelta(days=EVALUATION_WINDOW_DAYS)
-    team.rematch_status = "NONE"
-    db.commit()
-    return team_view(db, team)
+    return _toggle_team_action_vote(db, team, user, "COMPLETE")
 
 
 @router.post("/teams/{team_id}/disband", response_model=TeamView)
@@ -556,14 +628,10 @@ def disband_team(team_id: UUID, db: DB, user: CurrentUser, body: TeamDisbandInpu
     team = _lock_team_for_member(db, team_id, user.user_id)
     if team.status != "ACTIVE":
         raise HTTPException(409, "team_not_active")
-    ts = now()
-    team.status = "DISBANDED"
-    team.disbanded_at = ts
-    team.disband_reason = body.reason if body else None
-    team.rematch_status = "NONE"
-    member_ids = list(
-        db.scalars(select(TeamMember.user_id).where(TeamMember.team_id == team_id)).all()
+    return _toggle_team_action_vote(
+        db,
+        team,
+        user,
+        "DISBAND",
+        disband_reason=body.reason if body else None,
     )
-    notify(db, team.proposal_id, member_ids, "TEAM_DISBANDED", team.team_id)
-    db.commit()
-    return team_view(db, team)

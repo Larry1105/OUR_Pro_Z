@@ -693,7 +693,12 @@ def test_admin_console_endpoints_and_report_resolution(env):
         "ratee_user_id": str(b), "score": 5, "comment": "협업이 빨라요",
     })
     assert blocked["detail"] == "team_not_completed"
-    call(client, a, "POST", f"/teams/{team_id}/complete", 200)
+    first_vote = call(client, a, "POST", f"/teams/{team_id}/complete", 200)
+    assert first_vote["status"] == "ACTIVE"
+    assert first_vote["complete_vote_count"] == 1
+    assert first_vote["required_vote_count"] == 2
+    completed = call(client, b, "POST", f"/teams/{team_id}/complete", 200)
+    assert completed["status"] == "COMPLETED"
     call(client, a, "POST", f"/teams/{team_id}/ratings", 201, json={
         "ratee_user_id": str(b), "score": 5, "comment": "협업이 빨라요",
     })
@@ -721,13 +726,13 @@ def test_admin_console_endpoints_and_report_resolution(env):
     team_list = call(client, reviewer, "GET", "/admin/teams?status_filter=REPORTED")
     assert len(team_list) == 1
     assert team_list[0]["activity_status"] == "REPORTED"
-    assert team_list[0]["message_count"] == 1
+    assert team_list[0]["message_count"] == 3
     assert team_list[0]["rating_count"] == 1
     assert team_list[0]["open_report_count"] == 1
 
     detail = call(client, reviewer, "GET", f"/admin/teams/{team_id}")
     assert len(detail["members"]) == 4
-    assert len(detail["recent_messages"]) == 1
+    assert len(detail["recent_messages"]) == 3
     assert detail["recent_messages"][0]["content"] == "첫 회의 시간 정해요"
     assert len(detail["ratings"]) == 1
     assert detail["ratings"][0]["score"] == 5

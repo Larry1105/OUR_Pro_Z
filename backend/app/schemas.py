@@ -446,6 +446,10 @@ class TeamView(Output):
     completed_at: datetime | None = None
     evaluation_deadline: datetime | None = None
     disbanded_at: datetime | None = None
+    complete_vote_count: int = 0
+    disband_vote_count: int = 0
+    required_vote_count: int = 2
+    my_votes: list[str] = Field(default_factory=list)
     members: list[TeamParticipant]
 
 

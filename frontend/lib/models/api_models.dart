@@ -640,6 +640,10 @@ class TeamView {
     this.completedAt,
     this.evaluationDeadline,
     this.disbandedAt,
+    this.completeVoteCount = 0,
+    this.disbandVoteCount = 0,
+    this.requiredVoteCount = 2,
+    this.myVotes = const [],
   });
 
   final String teamId;
@@ -654,8 +658,21 @@ class TeamView {
   final DateTime? completedAt;
   final DateTime? evaluationDeadline;
   final DateTime? disbandedAt;
+  final int completeVoteCount;
+  final int disbandVoteCount;
+  final int requiredVoteCount;
+  final List<String> myVotes;
 
   factory TeamView.fromJson(Map<String, dynamic> json) {
+    final members = (json['members'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(TeamParticipant.fromJson)
+        .toList();
+    final defaultRequired = members.length <= 1
+        ? (members.isEmpty ? 1 : members.length)
+        : members.length == 2
+        ? 2
+        : (members.length + 1) ~/ 2;
     return TeamView(
       teamId: json['team_id'] as String,
       proposalId: json['proposal_id'] as String,
@@ -663,10 +680,7 @@ class TeamView {
           .map((e) => e.toString())
           .toList(),
       confirmedAt: DateTime.parse(json['confirmed_at'] as String),
-      members: (json['members'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(TeamParticipant.fromJson)
-          .toList(),
+      members: members,
       status: json['status'] as String? ?? 'ACTIVE',
       capacity: (json['capacity'] as num?)?.toInt() ?? 4,
       vacantRoles: (json['vacant_roles'] as List<dynamic>? ?? const [])
@@ -682,6 +696,13 @@ class TeamView {
       disbandedAt: json['disbanded_at'] != null
           ? DateTime.parse(json['disbanded_at'] as String)
           : null,
+      completeVoteCount: (json['complete_vote_count'] as num?)?.toInt() ?? 0,
+      disbandVoteCount: (json['disband_vote_count'] as num?)?.toInt() ?? 0,
+      requiredVoteCount:
+          (json['required_vote_count'] as num?)?.toInt() ?? defaultRequired,
+      myVotes: (json['my_votes'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
     );
   }
 }

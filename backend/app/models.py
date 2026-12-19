@@ -343,6 +343,18 @@ class TeamMember(Base):
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class TeamActionVote(Base):
+    __tablename__ = "team_action_votes"
+    __table_args__ = (
+        CheckConstraint("action IN ('COMPLETE', 'DISBAND')", name="team_action_vote_action_valid"),
+    )
+
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.team_id"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
+    action: Mapped[str] = mapped_column(String(16), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class TeamRating(Base):
     __tablename__ = "team_ratings"
     __table_args__ = (

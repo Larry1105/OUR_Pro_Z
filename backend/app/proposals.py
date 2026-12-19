@@ -8,7 +8,7 @@ from app.auth import CurrentUser
 from app.db import DB, now
 from app.local_model import public_project, sanitize
 from app.models import MatchMember, MatchProposal, MatchRequest, Notification, PortfolioItem
-from app.models import ProposalRequest, Team, TeamMember, User
+from app.models import ProposalRequest, Team, TeamActionVote, TeamMember, User
 from app.requests import release_reservations
 from app.schemas import NotificationView, ProposalView, TeamView, Vote
 
@@ -182,11 +182,26 @@ def respond_to_proposal(proposal_id: UUID, body: Vote, db: DB, user: CurrentUser
     return proposal_view(db, proposal, parties, groups, user.user_id, timestamp)
 
 
-def team_view(db, team):
+def required_team_action_votes(member_count: int) -> int:
+    if member_count <= 1:
+        return max(member_count, 1)
+    if member_count == 2:
+        return 2
+    return (member_count + 1) // 2
+
+
+def team_view(db, team, viewer_user_id: UUID | None = None):
     members = db.execute(
         select(User.user_id, User.name, TeamMember.joined_at).join(TeamMember, TeamMember.user_id == User.user_id)
         .where(TeamMember.team_id == team.team_id).order_by(User.user_id)
-    )
+    ).all()
+    votes = db.execute(
+        select(TeamActionVote.user_id, TeamActionVote.action)
+        .where(TeamActionVote.team_id == team.team_id)
+    ).all()
+    complete_votes = sum(1 for _, action in votes if action == "COMPLETE")
+    disband_votes = sum(1 for _, action in votes if action == "DISBAND")
+    my_votes = sorted(action for uid, action in votes if uid == viewer_user_id)
     return TeamView(
         team_id=team.team_id,
         proposal_id=team.proposal_id,
@@ -199,6 +214,10 @@ def team_view(db, team):
         completed_at=team.completed_at,
         evaluation_deadline=team.evaluation_deadline,
         disbanded_at=team.disbanded_at,
+        complete_vote_count=complete_votes,
+        disband_vote_count=disband_votes,
+        required_vote_count=required_team_action_votes(len(members)),
+        my_votes=my_votes,
         members=[row._mapping for row in members],
     )
 
@@ -210,14 +229,14 @@ def teams(db: DB, user: CurrentUser):
         .where(TeamMember.user_id == user.user_id)
         .order_by(Team.confirmed_at.desc(), Team.team_id)
     ).all()
-    return [team_view(db, team) for team in rows]
+    return [team_view(db, team, viewer_user_id=user.user_id) for team in rows]
 
 
 @router.get("/teams/{team_id}", response_model=TeamView)
 def read_team(team_id: UUID, db: DB, user: CurrentUser):
     if db.get(TeamMember, (team_id, user.user_id)) is None:
         raise HTTPException(404, "team_not_found")
-    return team_view(db, db.get(Team, team_id))
+    return team_view(db, db.get(Team, team_id), viewer_user_id=user.user_id)
 
 
 @router.get("/notifications", response_model=list[NotificationView])

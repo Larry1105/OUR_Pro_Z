@@ -142,6 +142,8 @@ class ApiException implements Exception {
         return '해당 매칭 제안을 찾을 수 없거나 열람 권한이 없습니다.';
       case 'team_not_found':
         return '해당 확정 팀을 찾을 수 없거나 열람 권한이 없습니다.';
+      case 'team_not_active':
+        return '진행 중인 팀에서만 처리할 수 있습니다.';
       case 'team_not_completed':
         return '완료된 팀에서만 팀원 평가를 등록할 수 있습니다.';
       case 'evaluation_deadline_passed':
