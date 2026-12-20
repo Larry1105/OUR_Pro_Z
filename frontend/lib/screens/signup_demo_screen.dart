@@ -205,9 +205,10 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
 
   void _settleSearch() {
     if (!mounted) return;
-    final composing = [_schoolSearch, _departmentSearch].any(
-      (c) => c.value.composing.isValid && !c.value.composing.isCollapsed,
-    );
+    final composing = [
+      _schoolSearch,
+      _departmentSearch,
+    ].any((c) => c.value.composing.isValid && !c.value.composing.isCollapsed);
     if (composing) {
       _onSearchEdited();
       return;
@@ -667,13 +668,10 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
     double titleHeight = 1.5,
     double bodyHeight = 1.5,
     Color bodyColor = AppColors.p1Text,
-  }) => Container(
-    width: double.infinity,
+  }) => AppleGlassBox(
+    radius: 18,
+    selected: true,
     padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: AppColors.p1Fill,
-      borderRadius: BorderRadius.circular(20),
-    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -825,8 +823,6 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
           body = _attachedFields();
         } else if (schoolEmpty) {
           body = _schoolEmptyFields();
-        } else if (departmentEmpty) {
-          body = _departmentEmptyFields();
         } else if (nicknameTaken) {
           body = _nicknameTakenFields();
         } else {
@@ -1109,12 +1105,10 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
 
   /// `05 학교 인증` (45:146) / `05-D` background (239:253).
   List<Widget> _evidenceFields() => [
-    Container(
+    AppleGlassBox(
+      radius: 18,
+      selected: true,
       padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: AppColors.p1Fill,
-        borderRadius: BorderRadius.circular(20),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1502,13 +1496,18 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
         searchWidth: 36,
       ),
       const SizedBox(height: 12),
-      Text(
-        rawQuery.isEmpty
-            ? '검색 결과 ${matches.length}개'
-            : '“$rawQuery” 검색 결과 ${matches.length}개',
-        style: text12.copyWith(fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 12),
+      // 06-AE 결과 없음: 검색창을 같은 자리에 둔 채 안내만 바꾼다
+      // (화면 전체를 바꾸면 웹에서 입력 중인 검색어가 지워진다).
+      if (_departmentShowEmpty && rawQuery.isNotEmpty && matches.isEmpty)
+        ..._departmentEmptyNotice()
+      // 검색어를 입력하기 전에는 결과 개수를 보여 주지 않는다.
+      else if (rawQuery.isNotEmpty) ...[
+        Text(
+          '“$rawQuery” 검색 결과 ${matches.length}개',
+          style: text12.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+      ],
       for (final department in matches) ...[
         _searchResultCard(
           label: department,
@@ -1530,30 +1529,9 @@ class _SignupDemoScreenState extends State<SignupDemoScreen> {
     ];
   }
 
-  /// `06-AE 학과 검색 결과 없음` (45:1323).
-  List<Widget> _departmentEmptyFields() => [
-    const Text(
-      '선택한 학교',
-      style: TextStyle(fontSize: 12, height: 18 / 12, color: AppColors.p1Text),
-    ),
-    const SizedBox(height: 16),
-    Text(
-      _school!.universityName,
-      style: const TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w700,
-        height: 24 / 16,
-        color: AppColors.p1Text,
-      ),
-    ),
-    const SizedBox(height: 16),
-    _searchBox(
-      fieldKey: _departmentFieldKey,
-      controller: _departmentSearch,
-      hint: '예: 컴퓨터',
-      fieldWidth: 324,
-    ),
-    const SizedBox(height: 16),
+  /// 06-AE 결과 없음 안내 (검색창 아래).
+  List<Widget> _departmentEmptyNotice() => [
+    const SizedBox(height: 4),
     const Text(
       '검색 결과가 없어요',
       style: TextStyle(

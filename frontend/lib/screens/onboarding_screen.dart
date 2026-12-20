@@ -846,7 +846,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       color: AppColors.surface,
       borderRadius: BorderRadius.circular(24),
       boxShadow: const [
-        BoxShadow(color: Color(0x331E1240), blurRadius: 24, offset: Offset(0, 8)),
+        BoxShadow(
+          color: Color(0x331E1240),
+          blurRadius: 24,
+          offset: Offset(0, 8),
+        ),
       ],
     ),
     child: Column(
@@ -1673,7 +1677,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             const SizedBox(width: 6),
-            for (final chip in const ['지역', '캠퍼스']) ...[
+            for (final chip in const ['로컬', '캠퍼스']) ...[
               Expanded(
                 child: Container(
                   padding: const EdgeInsets.all(6),
@@ -2185,7 +2189,6 @@ class _IntroductionScreenState extends State<IntroductionScreen> {
     );
   }
 }
-
 
 /// 강조 영역만 남기고 화면을 어둡게 덮는다.
 class _SpotlightPainter extends CustomPainter {

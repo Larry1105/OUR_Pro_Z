@@ -1,3 +1,5 @@
+import 'package:flutter/physics.dart';
+
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -571,28 +573,111 @@ class AppleCheck extends StatelessWidget {
 }
 
 /// 애플 라이트 글래스 면: 반투명 흰 면 + 흰 테두리 + 아주 옅은 그림자.
-BoxDecoration appleGlass(double radius, {bool selected = false}) =>
-    BoxDecoration(
-      borderRadius: BorderRadius.circular(radius),
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: selected
-            ? const [Color(0x2E8E72E8), Color(0x1A6B50C4)]
-            : const [Color(0xF2FFFFFF), Color(0xD9FFFFFF)],
-      ),
-      border: Border.all(
-        color: selected ? const Color(0x597A5AE6) : const Color(0xFFFFFFFF),
-        width: 1,
-      ),
-      boxShadow: [
-        BoxShadow(
-          color: selected ? const Color(0x2E7A5AE6) : const Color(0x0D1E1240),
-          blurRadius: selected ? 16 : 22,
-          offset: const Offset(0, 6),
+BoxDecoration appleGlass(
+  double radius, {
+  bool selected = false,
+  bool soft = false,
+}) => soft && !selected
+    // 살짝 연보라: 흰 유리에 로고색을 아주 옅게 섞은 면.
+    ? BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xF7F8F5FF), Color(0xEDF1ECFD)],
         ),
-      ],
-    );
+        border: Border.all(color: const Color(0x337A5AE6), width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x147A5AE6),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ],
+      )
+    : BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: selected
+              ? const [Color(0x2E8E72E8), Color(0x1A6B50C4)]
+              : const [Color(0xF2FFFFFF), Color(0xD9FFFFFF)],
+        ),
+        border: Border.all(
+          color: selected ? const Color(0x597A5AE6) : const Color(0xFFFFFFFF),
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: selected ? const Color(0x2E7A5AE6) : const Color(0x0D1E1240),
+            blurRadius: selected ? 16 : 22,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      );
+
+/// 애플식 별점: 로고 보라 그라데이션 별 + 살짝 연보라 유리 받침.
+class AppleRatingStars extends StatelessWidget {
+  const AppleRatingStars({
+    super.key,
+    required this.score,
+    this.onSelect,
+    this.size = 26,
+    this.trailing,
+  });
+
+  final int score;
+  final ValueChanged<int>? onSelect;
+  final double size;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: appleGlass(999, soft: true),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var star = 1; star <= 5; star++)
+            Semantics(
+              button: onSelect != null,
+              label: '$star점',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onSelect == null ? null : () => onSelect!(star),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: AnimatedScale(
+                    scale: star <= score ? 1 : 0.92,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutBack,
+                    child: star <= score
+                        ? ShaderMask(
+                            blendMode: BlendMode.srcIn,
+                            shaderCallback: (r) => const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFF9B82EE), Color(0xFF6C4DC4)],
+                            ).createShader(r),
+                            child: Icon(Icons.star_rounded, size: size),
+                          )
+                        : Icon(
+                            Icons.star_rounded,
+                            size: size,
+                            color: const Color(0x2B7A5AE6),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          if (trailing case final t?) ...[const SizedBox(width: 6), t],
+        ],
+      ),
+    ),
+  );
+}
 
 /// 글래스 면 위에 물결 효과를 그리는 카드 틀.
 class AppleGlassBox extends StatelessWidget {
@@ -603,6 +688,7 @@ class AppleGlassBox extends StatelessWidget {
     this.onTap,
     this.selected = false,
     this.padding = EdgeInsets.zero,
+    this.soft = false,
   });
 
   final Widget child;
@@ -611,12 +697,15 @@ class AppleGlassBox extends StatelessWidget {
   final bool selected;
   final EdgeInsetsGeometry padding;
 
+  /// 살짝 연보라 유리.
+  final bool soft;
+
   @override
   Widget build(BuildContext context) {
     final box = AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
-      decoration: appleGlass(radius, selected: selected),
+      decoration: appleGlass(radius, selected: selected, soft: soft),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: BorderRadius.circular(radius),
@@ -1936,5 +2025,23 @@ class AppleCheckLine extends StatelessWidget {
         Flexible(child: Text(label, style: style)),
       ],
     );
+  }
+}
+
+/// 애플식 스프링(살짝 튕기며 멈춤) 곡선.
+class AppleSpringCurve extends Curve {
+  const AppleSpringCurve({this.stiffness = 320, this.damping = 22});
+  final double stiffness;
+  final double damping;
+
+  @override
+  double transformInternal(double t) {
+    final sim = SpringSimulation(
+      SpringDescription(mass: 1, stiffness: stiffness, damping: damping),
+      0,
+      1,
+      0,
+    );
+    return sim.x(t * 0.55);
   }
 }

@@ -383,7 +383,7 @@ void main() {
 
       expect(find.text('팀원 모집 게시판'), findsOneWidget);
       expect(find.text('앱 서비스 기획자 한 분 구해요'), findsOneWidget);
-      expect(find.text('지역'), findsOneWidget);
+      expect(find.text('로컬'), findsOneWidget);
       expect(find.text('캠퍼스'), findsOneWidget);
 
       await tester.pumpWidget(

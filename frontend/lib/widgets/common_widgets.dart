@@ -712,6 +712,8 @@ class FigmaCard extends StatelessWidget {
       return AppleGlassBox(
         radius: math.min(radius, 20),
         onTap: onTap,
+        // 누를 수 없는 안내·확인용 상자는 연보라 유리로 강조한다.
+        selected: onTap == null,
         padding: padding,
         child: child,
       );

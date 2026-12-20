@@ -132,7 +132,7 @@ const _rejectText = Color(0xFF5B43A6);
 /// Placeholder color in 14-F inputs (388:796 `#8e92a0`); not in AppColors.
 const _hintText = Color(0xFF8E92A0);
 
-const _boards = {'ALL': '팀원 모집', 'REGION': '지역', 'CAMPUS': '캠퍼스'};
+const _boards = {'ALL': '팀원 모집', 'REGION': '로컬', 'CAMPUS': '캠퍼스'};
 const _campusFields = [
   '인문·사회',
   '경영·경제',
@@ -212,6 +212,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       )
       .key;
   String _search = '';
+  bool _segPressed = false;
   String _sort = '최신순';
   String _field = '전체 분야';
   Set<String> _regions = {};
@@ -389,47 +390,57 @@ class _CommunityScreenState extends State<CommunityScreen> {
         children: [
           const SizedBox(height: 6),
 
-          // 세그먼트: 흰 바탕 위 선택 칸(검정)이 미끄러지듯 이동한다.
+          // 세그먼트: 흰 유리 바탕 위 연보라 투명 유리 칸이 스프링처럼
+          // 튕기며 이동하고, 누르는 동안 살짝 눌린다 (iOS 세그먼트 느낌).
           LayoutBuilder(
             builder: (context, box) {
               final keys = _boards.keys.toList();
               final w = (box.maxWidth - 8) / keys.length;
-              return Container(
-                height: 46,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Stack(
-                  children: [
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 280),
-                      curve: const Cubic(0.2, 0.8, 0.2, 1),
-                      left: w * keys.indexOf(_tab),
-                      top: 0,
-                      bottom: 0,
-                      width: w,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppColors.p1Purple,
-                          borderRadius: BorderRadius.all(Radius.circular(9)),
+              return Listener(
+                onPointerDown: (_) => setState(() => _segPressed = true),
+                onPointerUp: (_) => setState(() => _segPressed = false),
+                onPointerCancel: (_) => setState(() => _segPressed = false),
+                child: Container(
+                  height: 46,
+                  padding: const EdgeInsets.all(4),
+                  decoration: appleGlass(14),
+                  child: Stack(
+                    children: [
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 520),
+                        curve: const AppleSpringCurve(),
+                        left: w * keys.indexOf(_tab),
+                        top: 0,
+                        bottom: 0,
+                        width: w,
+                        child: AnimatedScale(
+                          scale: _segPressed ? 0.95 : 1,
+                          duration: const Duration(milliseconds: 260),
+                          curve: _segPressed
+                              ? Curves.easeOut
+                              : const AppleSpringCurve(
+                                  stiffness: 420,
+                                  damping: 16,
+                                ),
+                          child: DecoratedBox(
+                            decoration: appleGlass(11, selected: true),
+                          ),
                         ),
                       ),
-                    ),
-                    Row(
-                      children: [
-                        for (final entry in _boards.entries)
-                          Expanded(
-                            child: _boardTab(
-                              entry.value,
-                              selected: _tab == entry.key,
-                              onTap: () => setState(() => _tab = entry.key),
+                      Row(
+                        children: [
+                          for (final entry in _boards.entries)
+                            Expanded(
+                              child: _boardTab(
+                                entry.value,
+                                selected: _tab == entry.key,
+                                onTap: () => setState(() => _tab = entry.key),
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -440,7 +451,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    _tab == 'REGION' ? '지역 구인글' : '캠퍼스 구인글',
+                    _tab == 'REGION' ? '로컬 구인글' : '캠퍼스 구인글',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -611,7 +622,7 @@ Widget _boardTab(
             fontSize: 13.5,
             height: 1.5,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? Colors.white : AppColors.p1TextSub,
+            color: selected ? AppColors.p1Purple : AppColors.p1TextSub,
           ),
           child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),

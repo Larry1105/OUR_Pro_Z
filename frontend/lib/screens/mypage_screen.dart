@@ -187,8 +187,8 @@ class _FillCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.radius = 20,
     this.onTap,
-    this.tinted = false,
-  });
+    bool? tinted,
+  }) : tinted = tinted ?? onTap == null;
 
   final Widget child;
   final EdgeInsets padding;
@@ -841,6 +841,7 @@ class _ExperienceScoreScreenState extends State<ExperienceScoreScreen> {
           // 경험치 궤도 게이지(우리 앱의 로켓 아이덴티티).
           AppleGlassBox(
             radius: 20,
+            selected: true,
             padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2366,20 +2367,16 @@ class _SchoolPickerState extends State<_SchoolPicker> {
       ),
       if (all.isNotEmpty) ...[
         const SizedBox(height: 8),
-        Text(
-          query.isEmpty
-              ? '검색 결과 ${matches.length}개'
-              : '“${_deptSearch.text.trim()}” 검색 결과 ${matches.length}개',
-          style: _note12,
-        ),
+        if (query.isNotEmpty)
+          Text(
+            '“${_deptSearch.text.trim()}” 검색 결과 ${matches.length}개',
+            style: _note12,
+          ),
         const SizedBox(height: 4),
         if (matches.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              '검색 결과가 없어요. 학과 이름의 일부로 다시 검색해 보세요.',
-              style: _note12,
-            ),
+            child: Text('검색 결과가 없어요. 학과 이름의 일부로 다시 검색해 보세요.', style: _note12),
           ),
         for (final department in matches.take(60))
           InkWell(
@@ -2571,6 +2568,7 @@ class _SchoolPickerState extends State<_SchoolPicker> {
 Widget _infoCard(String title, String body, {VoidCallback? onTap}) => _FillCard(
   padding: const EdgeInsets.all(14),
   onTap: onTap,
+  tinted: onTap == null,
   child: Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -4176,32 +4174,16 @@ Widget _progressCard(
         ),
       ),
   ];
-  return Material(
-    color: running ? AppColors.p1Fill : AppColors.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(8),
-      side: running
-          ? BorderSide.none
-          : rateable
-          ? const BorderSide(color: AppColors.p1Purple, width: 1.5)
-          : const BorderSide(color: AppColors.p1CardBorder),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: openTeam,
-      child: Padding(
-        padding: EdgeInsets.all(
-          running
-              ? 14
-              : rateable
-              ? 15.5
-              : 15,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      ),
+  // 진행 중·평가할 프로젝트는 학생증·합격증 칸처럼 연보라 유리로 강조하고,
+  // 평가를 마친 프로젝트는 흰 유리로 둔다.
+  return AppleGlassBox(
+    radius: 16,
+    selected: running || rateable,
+    onTap: openTeam,
+    padding: const EdgeInsets.all(15),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
     ),
   );
 }
@@ -4474,37 +4456,23 @@ class _TeamEvaluationScreenState extends State<TeamEvaluationScreen> {
               ],
             ),
             // Figma 280:609 별점: 22px ★/☆ + 13px bold score, gap4.
-            Row(
-              children: [
-                for (var score = 1; score <= 5; score++)
-                  Semantics(
-                    button: true,
-                    label: '$score점',
-                    child: GestureDetector(
-                      onTap: locked
-                          ? null
-                          : () => setState(() => member.score = score),
-                      child: Text(
-                        member.score >= score ? '★' : '☆',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          height: 1.5,
-                          color: AppColors.p1Text,
-                        ),
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: 4),
-                Text(
-                  '  ${member.score.toStringAsFixed(1)}',
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AppleRatingStars(
+                score: member.score.round(),
+                onSelect: locked
+                    ? null
+                    : (score) => setState(() => member.score = score),
+                trailing: Text(
+                  member.score.toStringAsFixed(1),
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     height: 1.5,
-                    color: AppColors.p1Text,
+                    color: AppColors.p1Purple,
                   ),
                 ),
-              ],
+              ),
             ),
             Wrap(
               spacing: 6,

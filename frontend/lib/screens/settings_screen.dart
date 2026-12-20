@@ -1167,7 +1167,7 @@ class _SettingsDetailScreenState extends State<SettingsDetailScreen> {
             _note('커뮤니티 탭을 열면 처음 보이는 게시판이에요.'),
             // Figma-only '공고' board: the app has no such board → disabled.
             _choice('공고', _demo.defaultBoard, null),
-            for (final value in ['지역', '캠퍼스', '팀원 모집'])
+            for (final value in ['로컬', '캠퍼스', '팀원 모집'])
               _choice(value, _demo.defaultBoard, _demo.setDefaultBoard),
           ]);
         case '화면 모드': // 16-S14 (285:1118)

@@ -474,25 +474,27 @@ class _ProposalScreenState extends State<ProposalScreen> {
                     color: AppColors.p1Text,
                   ),
                 ),
-                SizedBox(
-                  width: 300,
-                  child: Text.rich(
-                    const TextSpan(
-                      children: [
-                        TextSpan(text: '24시간 안에 확정하지 않아 이번 매칭이 취소됐어요.\n'),
-                        TextSpan(
-                          text: '⚠ 미응답으로 취소되면 다음 매칭에 불이익이 있어요.',
-                          style: TextStyle(color: _warningRed),
+                // 문장마다 한 줄로 보여 준다 (넘치면 글자만 살짝 줄인다).
+                Column(
+                  children: [
+                    for (final (line, color) in const [
+                      ('24시간 안에 확정하지 않아 이번 매칭이 취소됐어요.', AppColors.p1Gray),
+                      ('⚠ 미응답으로 취소되면 다음 매칭에 불이익이 있어요.', _warningRed),
+                    ])
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          line,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.5,
+                            color: color,
+                          ),
                         ),
-                      ],
-                    ),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      height: 1.5,
-                      color: AppColors.p1Gray,
-                    ),
-                  ),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -939,10 +941,7 @@ class _VacancyNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: AppColors.p1Fill,
-      borderRadius: BorderRadius.circular(8),
-    ),
+    decoration: appleGlass(14, selected: true),
     child: Padding(
       padding: const EdgeInsets.all(14),
       child: SizedBox(

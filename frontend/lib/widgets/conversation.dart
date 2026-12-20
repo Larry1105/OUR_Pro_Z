@@ -1014,10 +1014,7 @@ class TeamConfirmedNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: AppColors.p1Fill,
-      borderRadius: BorderRadius.circular(10),
-    ),
+    decoration: appleGlass(12, selected: true),
     child: const Padding(
       padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Column(
@@ -1328,6 +1325,8 @@ class P1InfoCard extends StatelessWidget {
   Widget build(BuildContext context) => AppleGlassBox(
     radius: radius > 18 ? 18 : radius,
     onTap: onTap,
+    // 안내용 텍스트 상자는 학생증·합격증 칸처럼 보라색 유리로 강조한다.
+    selected: onTap == null,
     child: Padding(
       padding: const EdgeInsets.all(14),
       child: SizedBox(
@@ -1440,10 +1439,7 @@ class P1DeadlineNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: AppColors.p1Fill,
-      borderRadius: BorderRadius.circular(lines == null ? 12 : 20),
-    ),
+    decoration: appleGlass(lines == null ? 12 : 18, selected: true),
     child: Padding(
       padding: const EdgeInsets.all(14),
       child: SizedBox(
@@ -1493,7 +1489,7 @@ class P1ProfileSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     // 애플 라이트 글래스: 경계가 분명히 보이도록 흰 면 + 테두리 + 옅은 그림자.
-    decoration: appleGlass(18),
+    decoration: appleGlass(18, selected: true),
     child: Padding(
       padding: const EdgeInsets.all(15),
       child: Column(

@@ -172,6 +172,7 @@ Widget _emptyBox({
 }) => AppleGlassBox(
   // 높이를 고정하지 않아 글자가 잘리지 않는다.
   radius: 16,
+  selected: true,
   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
   child: SizedBox(
     width: double.infinity,
@@ -1014,7 +1015,11 @@ class _CatalogScreenState extends State<_CatalogScreen> {
             padding: const EdgeInsets.only(left: 10),
             child: Row(
               children: [
-                const Icon(Icons.search_rounded, size: 20, color: Color(0xFF8E8E93)),
+                const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: Color(0xFF8E8E93),
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: TextField(
@@ -1029,7 +1034,11 @@ class _CatalogScreenState extends State<_CatalogScreen> {
                       isDense: true,
                       contentPadding: EdgeInsets.zero,
                       hintText: '자격증명 또는 직무 분야 검색',
-                      hintStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Color(0xFF8E8E93)),
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF8E8E93),
+                      ),
                     ),
                   ),
                 ),
@@ -1071,15 +1080,32 @@ class _CatalogScreenState extends State<_CatalogScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Row(
                     children: [
-                      const Icon(Icons.category_rounded, size: 18, color: AppColors.p1Purple),
+                      const Icon(
+                        Icons.category_rounded,
+                        size: 18,
+                        color: AppColors.p1Purple,
+                      ),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(_field, style: _ink12.copyWith(fontSize: 13))),
+                      Expanded(
+                        child: Text(
+                          _field,
+                          style: _ink12.copyWith(fontSize: 13),
+                        ),
+                      ),
                       Text(
                         '분야 선택',
-                        style: _ink11.copyWith(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.p1Purple),
+                        style: _ink11.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                          color: AppColors.p1Purple,
+                        ),
                       ),
                       const SizedBox(width: 2),
-                      const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.p1Purple),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: AppColors.p1Purple,
+                      ),
                     ],
                   ),
                 ),

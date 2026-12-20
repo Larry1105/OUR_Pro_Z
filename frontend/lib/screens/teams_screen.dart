@@ -2426,30 +2426,18 @@ class _TeamRatingsState extends State<_TeamRatings> {
             const SizedBox(height: 10),
             Row(
               children: [
-                for (var star = 1; star <= 5; star++)
-                  // Text stars as in Figma 16-K 별점 (280:609), no
-                  // Material icons.
-                  Tooltip(
-                    message: '$star점',
-                    child: GestureDetector(
-                      onTap: busy ? null : () => setState(() => _score = star),
-                      child: Text(
-                        star <= _score ? '★' : '☆',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          height: 1.5,
-                          color: AppColors.p1Text,
-                        ),
-                      ),
+                AppleRatingStars(
+                  score: _score,
+                  onSelect: busy
+                      ? null
+                      : (star) => setState(() => _score = star),
+                  trailing: Text(
+                    '$_score.0',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.p1Purple,
                     ),
-                  ),
-                const SizedBox(width: 4),
-                Text(
-                  '  $_score.0',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
                   ),
                 ),
               ],
